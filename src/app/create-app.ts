@@ -9,6 +9,9 @@ import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import swaggerUi from "swagger-ui-express";
 
+import { PrismaContractsRepository } from "../modules/contracts/contracts.repository.js";
+import { createContractsRouter } from "../modules/contracts/contracts.router.js";
+import { createContractsService } from "../modules/contracts/contracts.service.js";
 import { createErpSyncRouter } from "../modules/erp-sync/erp-sync.router.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
 import type { Environment } from "../shared/config/env.js";
@@ -44,6 +47,8 @@ interface CreateAppOptions {
   environment: Environment;
   // Shared with the scheduler so both respect the one-run-at-a-time rule.
   erpSyncService: ErpSyncService;
+  // Reference clock for contract dates; tests pass a fixed one.
+  now?: () => Date;
 }
 
 export function createApp(options: CreateAppOptions): Express {
@@ -153,6 +158,17 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(
     "/api/v1/invitations",
     createInvitationRouter(userAdministrationService),
+  );
+
+  // Manager-only access is added after F01 (tasks group 5).
+  app.use(
+    "/api/v1/contracts",
+    createContractsRouter({
+      service: createContractsService({
+        repository: new PrismaContractsRepository(database),
+        now: options.now ?? (() => new Date()),
+      }),
+    }),
   );
 
   app.use(notFoundHandler);
