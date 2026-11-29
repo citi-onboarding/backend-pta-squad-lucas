@@ -23,7 +23,7 @@ DistriLux currently notices customer churn only months after a buyer stops purch
   - Pure point-in-time monthly panel generation (`compute_churn_features`, `_compute_customer_month_row`, `_count_overdue_receivables_at`) from `2025-01` through the dataset cutoff month, preventing future data leakage for rolling windows (`ordersLast3m`, `revenueLast3mCents`, `revenuePrev3mCents`), `daysSinceLastOrder`, and `overdueReceivables`.
   - Rolling 90-day forward churn labeling (`_reaches_inactivity_threshold_in_horizon`, `RN-18`), leaving `daysSinceLastOrder` and `churned90d` as `null` prior to a customer's first invoiced order and leaving `churned90d` as `null` when fewer than 90 calendar days remain before the cutoff date.
   - Idempotent persistence (`InMemoryChurnFeatureStore` and `PostgresChurnFeatureStore` using `INSERT ... ON CONFLICT (customer_code, month) DO UPDATE`) and CLI (`--database-url`, `--start-month`, `--cutoff-date`, `--dry-run`).
-- Added automated tests in `data/tests/test_churn_features.py` (10 unit and idempotency tests) and `src/shared/database/churn-feature-storage.integration.test.ts` (3 PostgreSQL 17 integration tests via Testcontainers).
+- Added automated tests in `data/tests/test_churn_features.py` (11 unit and idempotency tests after the review fix, run in CI by the data pipeline job) and `src/shared/database/churn-feature-storage.integration.test.ts` (3 PostgreSQL 17 integration tests via Testcontainers).
 
 ## Resulting behavior
 
@@ -32,6 +32,7 @@ DistriLux currently notices customer churn only months after a buyer stops purch
 - Point-in-time `overdueReceivables` counts non-reversed receivables with `issued_at <= as_of`, `due_date <= as_of`, and `paid_at IS NULL OR paid_at > as_of`, so future payments never leak into past months.
 - Months prior to a customer's first invoiced order store `0` for order/revenue counters and `null` for `daysSinceLastOrder` and `churned90d`; recent months with fewer than 90 calendar days until `cutoff_date` store `null` for `churned90d`.
 - For active buyers with a full 90-day forward horizon, `churned90d` is `true` if and only if on any calendar day within `(as_of, as_of + 90 days]` the elapsed days since their latest invoiced order reaches 90 or more, and `false` otherwise.
+- Review fix (RN-18): a buyer is active at month-end only when their latest invoiced order is fewer than 90 days old. Months in which the customer is already lost keep their features but store `null` for `churned90d` (design D5).
 - Running the pipeline twice sequentially produces identical rows in `churn_features` without duplicates; direct duplicate inserts on `(customer_code, month)` are rejected by PostgreSQL (`P2002`).
 
 ## Impact
@@ -52,7 +53,8 @@ DistriLux currently notices customer churn only months after a buyer stops purch
   - `node node_modules/prisma/build/index.js generate` -> `Generated Prisma Client (7.10.1) to .\src\shared\database\generated in 522ms` (Exit code 0).
   - `.\node_modules\.bin\vitest.cmd run --config vitest.integration.config.ts src/shared/database/churn-feature-storage.integration.test.ts` -> Exit code 0 (`Test Files 1 passed (1), Tests 3 passed (3)`).
 - **Refactor (Python):** `.\data\.venv\Scripts\python.exe -m pytest data/tests/test_churn_features.py -v` -> Exit code 0 (`10 passed in 8.68s`).
-- **End-to-end execution against ERP + historical PostgreSQL 17 (2 consecutive runs):**
+- **Review fix (2026-11-29):** Red `1 failed, 10 passed` (`assert True is None` for an already lost month), Green `132 passed` across `data/tests` without changing the tests, refactor dispensed; see tasks 6.1 to 6.5.
+- **End-to-end execution against ERP + historical PostgreSQL 17 (2 consecutive runs, before the review fix):** the positive counts below still include months of customers who were already lost; the next real run will report fewer positive and labeled rows.
   - Executed `.\data\.venv\Scripts\python.exe -m data.pipeline.churn_features --database-url "postgresql://postgres:postgres@localhost:5433/node_boilerplate" --cutoff-date 2026-09-30` twice sequentially against the populated database (`665` ERP records + `23,545` historical records):
     - Run 1: `[PERSISTED] cutoff=2026-09-30 | customers=120 | months=21 | rows=2520 | labeled=2128 (churn=True: 218, churn=False: 1910) | null=392 | distinct_churned_customers=34`
     - Run 2: `[PERSISTED] cutoff=2026-09-30 | customers=120 | months=21 | rows=2520 | labeled=2128 (churn=True: 218, churn=False: 1910) | null=392 | distinct_churned_customers=34` (`SELECT COUNT(*) FROM churn_features` remained `2520`).

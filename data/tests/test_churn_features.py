@@ -627,3 +627,46 @@ class TestIdempotentPipelineExecution:
         assert summary_first.customers_count == 2
         assert summary_first.rows_written == 12
         assert summary_first.distinct_churned_customers == 1
+
+
+class TestAlreadyLostCustomerLabel:
+    """RN-18: risk applies to active customers, so already lost months have no label."""
+
+    def test_already_lost_customer_months_have_empty_label_even_if_customer_returns(
+        self,
+    ) -> None:
+        customers = [CustomerRecord(customer_code="C0070", segment="Revenda")]
+        orders = [
+            HistoricalOrderItemInput(
+                order_number=7000 + n,
+                customer_code="C0070",
+                order_date=order_date,
+                total_cents=100_000,
+                status="INVOICED",
+            )
+            # Stops after Mar 1 and only comes back on Aug 15 (167 days later).
+            for n, order_date in enumerate(
+                [date(2025, 1, 10), date(2025, 3, 1), date(2025, 8, 15)]
+            )
+        ]
+
+        rows = _by_key(
+            compute_churn_features(
+                customers=customers,
+                historical_order_items=orders,
+                erp_orders=[],
+                historical_receivables=[],
+                erp_receivables=[],
+                cutoff_date=date(2026, 9, 30),
+            )
+        )
+
+        # Active at month-end (30 and 60 days without orders): labeled.
+        assert rows[("C0070", "2025-03")].churned_90d is True
+        assert rows[("C0070", "2025-04")].churned_90d is True
+        # Already lost at month-end (91, 121 and 152 days): no label, features still stored.
+        for month, days in [("2025-05", 91), ("2025-06", 121), ("2025-07", 152)]:
+            assert rows[("C0070", month)].days_since_last_order == days
+            assert rows[("C0070", month)].churned_90d is None
+        # Active again after Aug 15, then silent until the horizon ends.
+        assert rows[("C0070", "2025-08")].churned_90d is True

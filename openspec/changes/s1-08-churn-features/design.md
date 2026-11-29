@@ -36,6 +36,12 @@ See `proposal.md` for motivation and scope. `s1-01-data-model` merged the core S
 - **Rationale:** Using today's `PAID` status on a receivable that was actually paid two months after `month_end` would leak future payment information into past months. Date-based reconstruction guarantees zero future leakage.
 - **Alternatives rejected:** Filtering by static `status == 'OVERDUE'` (leaks future payments and misses titles that were overdue at `month_end` and paid later).
 
+### D5: Customers already lost at month-end are not labeled (review fix)
+
+- **Choice:** `churned90d` is `null` when `daysSinceLastOrder >= 90` at month-end. The features of that month are still stored.
+- **Rationale:** RN-18 defines risk as the probability that an active customer becomes lost within 90 days. Labeling customers who are already lost made most positive rows trivial (a customer who stopped in March 2025 was positive in every month afterwards), so a model would learn "90 or more days without an order means churn" and overstate its quality.
+- **Alternatives rejected:** keeping those rows positive (inflates the positive class); dropping the rows (the features of lost customers are still useful for dashboards and reactivation analysis).
+
 ### D4: No new ADR required
 
 - **Choice:** Reuse the architectural boundary already established in `ADR-0001` (integer cents, additive Prisma migrations, unique business keys) and `ADR-0006` (Python + pandas + psycopg writing to backend PostgreSQL).

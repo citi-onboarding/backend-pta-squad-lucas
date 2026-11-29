@@ -338,7 +338,12 @@ def _compute_customer_month_row(
     overdue_receivables = _count_overdue_receivables_at(cust_receivables, as_of)
 
     horizon_end = as_of + timedelta(days=CHURN_INACTIVITY_DAYS)
-    if latest_order_on_or_before is None or cutoff_date < horizon_end:
+    # RN-18: only an active customer can become lost; one already lost has no label.
+    already_lost = (
+        days_since_last_order is not None
+        and days_since_last_order >= CHURN_INACTIVITY_DAYS
+    )
+    if latest_order_on_or_before is None or already_lost or cutoff_date < horizon_end:
         churned_90d: bool | None = None
     else:
         churned_90d = _reaches_inactivity_threshold_in_horizon(

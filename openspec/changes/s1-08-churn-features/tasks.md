@@ -22,3 +22,14 @@
 - [x] 5.1 Run full verification gates (`python -m pytest data/tests/ -v`, `pnpm format:check`, `pnpm typecheck`, `pnpm lint`, `pnpm verify`, `pnpm test:integration`, `openspec validate --all --strict --no-interactive`, and `pnpm build`).
 - [x] 5.2 Create `docs/changes/s1-08-churn-features.md` from `docs/templates/change.md` (recording that no new ADR is needed because `ADR-0001` and `ADR-0006` already govern the architecture).
 - [x] 5.3 Run `citi-review-change` and `citi-prepare-pr` (including the sample table screenshot and total churned customer count for the `01/12` ML workshop).
+
+## 6. Review fixes (pull request #14 review, 2026-11-29)
+
+- [x] 6.1 Merge `develop`, rename the migration to `20261129120000_s1_08_churn_features` so it runs after the s1-04 migrations, regenerate the Prisma client, point the change at ADR-0006, and run `data/tests/test_churn_features.py` in the CI data pipeline job.
+- [x] 6.2 Update the spec and design (D5): customers already lost at month-end get an empty churn label.
+- [x] 6.3 Red: add a test with a customer who stops buying and confirm it fails on its assertion.
+  - `pytest data/tests/test_churn_features.py` -> `1 failed, 10 passed`: `assert True is None` for `2025-05` with `days_since_last_order=91`.
+- [x] 6.4 Green: implement the minimal change in `data/pipeline/churn_features.py` until the Python suite passes.
+  - Confirmed by Lucas before Green. `pytest data/tests` -> `132 passed`, without changing the tests.
+- [x] 6.5 Refactor or dispense, rerun the suites, and update `docs/changes/s1-08-churn-features.md`.
+  - Refactor dispensed by Lucas: the change is one named condition. Suites rerun and summary updated.

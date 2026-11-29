@@ -63,16 +63,16 @@ The system SHALL combine pre-October 2026 historical invoiced orders and receiva
 
 ### Requirement: Ninety-day forward churn outcome labeling
 
-For each `(customer code, month)` row, the system SHALL compute `churned90d` as a nullable boolean representing whether an already-active buyer reaches 90 or more consecutive days without an invoiced order during the 90 calendar days following month-end, leaving `churned90d` empty (`null`) whenever the label cannot be validly determined.
+For each `(customer code, month)` row, the system SHALL compute `churned90d` as a nullable boolean representing whether an active buyer reaches 90 or more consecutive days without an invoiced order during the 90 calendar days following month-end, leaving `churned90d` empty (`null`) whenever the label cannot be validly determined. A buyer is active at month-end when their latest invoiced order on or before month-end is fewer than 90 days old (RN-18: risk is the probability that an active customer becomes lost).
 
 #### Scenario: Buyer reaches ninety consecutive days without an invoiced order within the forward window
 
-- **WHEN** a customer has at least one invoiced order on or before month-end, at least 90 calendar days exist between month-end and the dataset cutoff date, and at some day within `(month_end, month_end + 90 days]` the elapsed days since their latest invoiced order reaches 90 or more
+- **WHEN** a customer is an active buyer at month-end, at least 90 calendar days exist between month-end and the dataset cutoff date, and at some day within `(month_end, month_end + 90 days]` the elapsed days since their latest invoiced order reaches 90 or more
 - **THEN** `churned90d` for that row is `true`
 
 #### Scenario: Buyer keeps purchasing with gaps strictly below ninety days across the forward window
 
-- **WHEN** a customer has at least one invoiced order on or before month-end, at least 90 calendar days exist between month-end and the dataset cutoff date, and on every day within `(month_end, month_end + 90 days]` the elapsed days since their latest invoiced order stays below 90
+- **WHEN** a customer is an active buyer at month-end, at least 90 calendar days exist between month-end and the dataset cutoff date, and on every day within `(month_end, month_end + 90 days]` the elapsed days since their latest invoiced order stays below 90
 - **THEN** `churned90d` for that row is `false`
 
 #### Scenario: Months before the first invoiced order have an empty churn label
@@ -84,3 +84,8 @@ For each `(customer code, month)` row, the system SHALL compute `churned90d` as 
 
 - **WHEN** fewer than 90 calendar days exist between the last calendar day of month `M` and the dataset cutoff date
 - **THEN** `churned90d` for month `M` is empty (`null`)
+
+#### Scenario: Customer already lost at month-end has an empty churn label
+
+- **WHEN** the latest invoiced order on or before the last calendar day of month `M` is 90 or more days old
+- **THEN** `churned90d` for month `M` is empty (`null`), whether or not the customer buys again in the following 90 days, while the month's features are still computed
