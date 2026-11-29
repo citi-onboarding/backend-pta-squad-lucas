@@ -1,6 +1,6 @@
 ---
 title: ADR-0001
-status: proposed
+status: accepted
 date: 2026-11-25
 owners: [Benjamim]
 tags: [database, data-model, prisma, sprint-1]
@@ -72,7 +72,7 @@ It would block saving customers whose seller is not yet known to the system.
 
 ## References
 
-- OpenSpec change: `openspec/changes/s1-01-data-model/`
+- OpenSpec change: `openspec/changes/archive/2026-11-26-s1-01-data-model/`
 - Change summary: `docs/changes/s1-01-data-model.md`
 - Business rules RN-02, RN-08, RN-11, RN-12, RN-13, RN-15 and RN-16 (PRD)
 - ERP OpenAPI document, version 3.3.0

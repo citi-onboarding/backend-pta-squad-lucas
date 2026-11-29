@@ -4,7 +4,7 @@ date: 2026-11-27
 status: in-progress
 owners: [Gabriel]
 tags: [data-pipeline, etl, history, python, postgresql, sprint-1]
-related_adrs: [ADR-0004]
+related_adrs: [ADR-0006]
 openspec_change: openspec/changes/s1-07-history-load/
 ---
 
@@ -23,7 +23,7 @@ All DistriLux commercial and financial transactions prior to October 2026 exist 
   - Per-file accounting verification (`read = loaded + discarded + pending`) and net sales calculation strictly excluding `CANCELLED` items.
   - `InMemoryHistoryStore` (`--dry-run`) and `PostgresHistoryStore` (`--database-url`) aligned with the `s1-01-data-model` `snake_case` schema (`historical_order_items`, `historical_receivables`, `load_issues`).
 - Added automated test suites in `data/tests/test_cleaners.py` (112 parametrized unit tests), `data/tests/test_load_history.py` (6 pipeline and idempotency tests), and `data/tests/test_load_history_postgres.py` (PostgreSQL 17 Docker integration test).
-- Recorded the architectural decision in `docs/adr/0004-historical-data-pipeline.md` and updated `docs/adr/README.md`.
+- Recorded the architectural decision in `docs/adr/0006-historical-data-pipeline.md` and updated `docs/adr/README.md`.
 
 ## Resulting behavior
 
@@ -40,7 +40,7 @@ All DistriLux commercial and financial transactions prior to October 2026 exist 
 - **API / OpenAPI:** No HTTP routes, Zod schemas, or OpenAPI contract changes.
 - **Database / Migrations:** No new Prisma migration; reads `customers` and `products` and upserts into `historical_order_items`, `historical_receivables`, and `load_issues` created by `s1-01-data-model`. Rollback: truncate `historical_order_items`, `historical_receivables`, and `load_issues` without affecting ERP or portal tables.
 - **Security and privacy:** Raw spreadsheets (`data/raw/`), exploration notebooks (`data/notebooks/`), and virtual environments (`data/.venv/`) are git-ignored; database credentials come from `--database-url` and are never logged.
-- **ADR:** `docs/adr/0004-historical-data-pipeline.md` (renumbered from `0003` after `s1-03-erp-sync` claimed `ADR-0003`).
+- **ADR:** `docs/adr/0006-historical-data-pipeline.md` (renumbered from `0003`, then from `0004` after `s1-04-user-authentication` and `s1-04-user-administration` claimed `ADR-0004` and `ADR-0005`).
 
 ## Validations executed
 
@@ -64,7 +64,7 @@ All DistriLux commercial and financial transactions prior to October 2026 exist 
 - Specifications: `openspec/changes/s1-07-history-load/specs/historical-data-ingestion/spec.md`
 - Design: `openspec/changes/s1-07-history-load/design.md`
 - Tasks: `openspec/changes/s1-07-history-load/tasks.md`
-- ADR: `docs/adr/0004-historical-data-pipeline.md` (related: `ADR-0001`, `ADR-0003`)
+- ADR: `docs/adr/0006-historical-data-pipeline.md` (related: `ADR-0001`, `ADR-0003`)
 
 ## Usage
 

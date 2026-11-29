@@ -2,7 +2,7 @@
 
 - [x] 1.1 Explore the three historical spreadsheets in read-only mode to catalog every format anomaly, duplicate pattern, and noise row without altering raw files.
 - [x] 1.2 Create OpenSpec planning artifacts (`proposal.md`, `specs/historical-data-ingestion/spec.md`, `design.md`, and `tasks.md`) for `s1-07-history-load`.
-- [x] 1.3 Record the Python + pandas + psycopg architectural decision in `docs/adr/0004-historical-data-pipeline.md`.
+- [x] 1.3 Record the Python + pandas + psycopg architectural decision in `docs/adr/0006-historical-data-pipeline.md`.
 
 ## 2. Red — Failing Automated Tests
 
@@ -24,5 +24,5 @@
 ## 5. Consolidation and Verification
 
 - [x] 5.1 Run Python verification (`python -m pytest data/tests/ -v` and `python -m data.pipeline.load_history --database-url ...` twice) and repository gates (`pnpm format:check`, `pnpm typecheck`, `pnpm spec:validate`, `pnpm verify`, `pnpm build`).
-- [x] 5.2 Create `docs/changes/s1-07-history-load.md` from `docs/templates/change.md` linking OpenSpec artifacts and `docs/adr/0004-historical-data-pipeline.md`.
+- [x] 5.2 Create `docs/changes/s1-07-history-load.md` from `docs/templates/change.md` linking OpenSpec artifacts and `docs/adr/0006-historical-data-pipeline.md`.
 - [x] 5.3 Run branch review (`citi-review-change`) and prepare the pull request (`citi-prepare-pr`) with per-file accounting, test output, and Red/Green/Refactor evidence.
