@@ -77,7 +77,7 @@ All DistriLux commercial and financial transactions prior to October 2026 exist 
 python -m venv data/.venv
 data/.venv/bin/pip install -r data/requirements.txt   # Windows: data\.venv\Scripts\pip
 
-# Run the tests (CI runs the first two files; the PostgreSQL one needs Docker)
+# Run the tests (CI runs every file except the PostgreSQL one, which needs Docker)
 data/.venv/bin/python -m pytest data/tests
 
 # Audit spreadsheets in memory without touching PostgreSQL
