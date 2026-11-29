@@ -94,6 +94,6 @@ An administrator signs in, calls `POST /api/v1/users` with `{ name, email, role,
 ## Implementation notes
 
 - The backend returns the token and the web client builds the link; no email is sent.
-- Out of scope: editing, deactivating or deleting users, password reset or change, search and pagination, linking customers to the new seller (`Customer.sellerId`, a question for Benjamim, task 1.4), and invitation-specific throttling.
+- Out of scope: editing, deactivating or deleting users, password reset or change, search and pagination, linking customers to the new seller (decided in task 1.4: portfolios are filtered by `Customer.erpSellerName`, and `Customer.sellerId` stays unused), and invitation-specific throttling.
 - A local database that applied an earlier version of `20261128120000_s1_04_user_invitations` (before `created_by_id` was removed or the comment was added) has a different checksum and should be recreated. The migration was not applied to any published environment.
 - `s1-04-user-authentication` must be archived before this change, because this change adds requirements to a capability that one creates.

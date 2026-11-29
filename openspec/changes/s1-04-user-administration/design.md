@@ -3,7 +3,7 @@
 See `proposal.md` for motivation and `specs/` for the required behavior.
 
 - `User` (`s1-01-data-model`) has `passwordHash String` (`NOT NULL`), `email String @unique` with a case-sensitive unique index, `erpSellerName String? @unique` and `lastLoginAt`. There is no field or table for invitations. Benjamim owns the schema; his agreement on 27/11 covered only `sessions.token_digest`.
-- `Customer.erpSellerName` holds the seller text exactly as the ERP sends it. Nothing fills `Customer.sellerId` today; linking customers to sellers belongs to the ERP synchronization.
+- `Customer.erpSellerName` holds the seller text exactly as the ERP sends it. Nothing fills `Customer.sellerId` today. Decided on 2026-11-29 (task 1.4): portfolios are filtered by `Customer.erpSellerName` against the signed-in user's `erpSellerName`, so `Customer.sellerId` stays unused.
 - The seed creates the 8 prototype users with lowercase emails and bcrypt hashes (`src/shared/security/password.ts`, cost 10).
 - `src/modules/authentication` provides sign-in (exact email lookup, dummy-hash comparison for unknown emails), session resolution and `createAdminSessionGuard`. `create-app.ts` injects the guard into the `erp-sync` router as `adminGuard`; modules must not import each other.
 - Global rate limit of 100 requests per minute per IP; problem responses follow RFC 9457.
