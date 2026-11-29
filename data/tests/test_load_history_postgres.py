@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import time
@@ -170,11 +171,21 @@ def test_load_erp_catalog_and_idempotent_postgres_store(
             raw_payload={"Razão Social": "Iluminar Comercio Ltda"},
         )
 
+        discard = LoadIssueRecord(
+            source_file="titulos.csv",
+            row_number=12,
+            raw_key="893951",
+            reason="discarded_reversal_offset_row",
+            raw_payload={"id_titulo": "893951"},
+            outcome="discarded",
+        )
+
         # Upsert twice to verify idempotency against real PostgreSQL unique constraints
         for _ in range(2):
             store.upsert_order_item(order_item)
             store.upsert_receivable(receivable)
             store.upsert_issue(issue)
+            store.upsert_issue(discard)
         conn.commit()
 
         with conn.cursor() as cur:
@@ -186,6 +197,14 @@ def test_load_erp_catalog_and_idempotent_postgres_store(
             hr_row = cur.fetchone()
             assert hr_row == (1, 25000, "REVERSED")
 
-            cur.execute("SELECT COUNT(*), problem_type FROM load_issues GROUP BY problem_type")
-            li_row = cur.fetchone()
-            assert li_row == (1, "prospect_not_in_erp")
+            cur.execute(
+                "SELECT problem_type, resolution FROM load_issues ORDER BY problem_type"
+            )
+            rows = cur.fetchall()
+            assert [row[0] for row in rows] == [
+                "discarded_reversal_offset_row",
+                "prospect_not_in_erp",
+            ]
+            # The outcome tells a recorded discard apart from a pending issue.
+            assert json.loads(rows[0][1]).get("outcome") == "discarded"
+            assert "outcome" not in json.loads(rows[1][1])

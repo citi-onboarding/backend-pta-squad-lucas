@@ -22,7 +22,7 @@ All DistriLux commercial and financial transactions prior to October 2026 exist 
   - ERP catalog lookup (`load_erp_catalog_from_postgres`) reading synchronized `customers` and `products` directly from PostgreSQL without calling the live ERP HTTP API, enforcing ERP precedence (`RN-09`) and never mutating ERP-owned tables.
   - Per-file accounting verification (`read = loaded + discarded + pending`) and net sales calculation strictly excluding `CANCELLED` items.
   - `InMemoryHistoryStore` (`--dry-run`) and `PostgresHistoryStore` (`--database-url`) aligned with the `s1-01-data-model` `snake_case` schema (`historical_order_items`, `historical_receivables`, `load_issues`).
-- Added automated test suites in `data/tests/test_cleaners.py` (112 parametrized unit tests), `data/tests/test_load_history.py` (6 pipeline and idempotency tests), and `data/tests/test_load_history_postgres.py` (PostgreSQL 17 Docker integration test).
+- Added automated test suites in `data/tests/test_cleaners.py` (112 parametrized unit tests), `data/tests/test_load_history.py` (8 pipeline and idempotency tests after the review fixes), and `data/tests/test_load_history_postgres.py` (PostgreSQL 17 Docker integration test). Pinned dependencies live in `data/requirements.txt`, and CI runs the first two files.
 - Recorded the architectural decision in `docs/adr/0006-historical-data-pipeline.md` and updated `docs/adr/README.md`.
 
 ## Resulting behavior
@@ -34,6 +34,9 @@ All DistriLux commercial and financial transactions prior to October 2026 exist 
 - Running `python -m data.pipeline.load_history --database-url ...` sequentially multiple times against PostgreSQL leaves the exact same persisted totals (`historical_order_items = 15,329`, `historical_receivables = 8,216`, `load_issues = 57`) with zero duplicates.
 - Unresolvable records (such as the 3 commercial prospects absent from the ERP and receivables missing `id_cliente` or having conflicting duplicate amounts) are stored in `load_issues` with explicit `problem_type`, `raw_value`, and JSON row context in `resolution`.
 - Cancelled order items remain stored as `CANCELLED` and never contribute to net sales totals.
+- Review fix (RN-16): every discarded row is recorded in `load_issues` with reason `discarded_noise_row`, `discarded_duplicate_after_cleaning` or `discarded_reversal_offset_row`, and every ERP divergence on a kept customer row with reason `erp_override_credit_limit`, `erp_override_status` or `erp_override_seller` and the spreadsheet value. Their `resolution` JSON is `{"outcome": "discarded" | "erp_prevailed", "row": {...}}`; pending issues keep the row object as before. Only pending issues count under `pending`, so the per-file balance is unchanged.
+- Review fix: a receivable with an empty or non-integer order number is a pending issue (`missing_order_number`, `invalid_order_number`) instead of being stored with order number `0`.
+- The real-run figures above (`load_issues = 57`) predate the review fixes; the next real run adds the recorded discards and divergences (at least `16 + 30 + 43` discards) and may move receivables without a numeric order number to pending.
 
 ## Impact
 
@@ -51,6 +54,7 @@ All DistriLux commercial and financial transactions prior to October 2026 exist 
 - **End-to-end execution against ERP-synchronized PostgreSQL 17 (3 consecutive runs):**
   - Synchronized real ERP catalog once via `s1-03-erp-sync` (`SUCCESS`, `665` records read/changed: `120` customers, `60` products, `485` receivables).
   - Executed `.\data\.venv\Scripts\python.exe -m data.pipeline.load_history --database-url "postgresql://postgres:postgres@localhost:5433/node_boilerplate"` consecutively; persisted counts remained `{'order_items': 15329, 'receivables': 8216, 'issues': 57}` across runs, and 5 `load_issues` rows were inspected directly in PostgreSQL (`prospect_not_in_erp` on rows 8, 55, 129 of `Clientes - Comercial.xlsx`; `missing_customer_id` on rows 415, 572 of `titulos.csv`).
+- **Review fixes (2026-11-29):** Red `6 failed, 115 passed` (assertions only), Green `121 passed` without changing the tests, refactor dispensed; see tasks 6.1 to 6.5.
 - **Repository verification gates:**
   - `.\node_modules\.bin\openspec.cmd validate --all --strict --no-interactive` -> Exit code 0 (`Totals: 5 passed, 0 failed`).
   - `.\node_modules\.bin\tsc.cmd --noEmit` -> Exit code 0.

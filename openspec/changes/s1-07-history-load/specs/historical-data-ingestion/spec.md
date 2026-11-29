@@ -50,7 +50,7 @@ When historical spreadsheet customer data disagrees with synchronized ERP data, 
 #### Scenario: Spreadsheet customer limit or status disagrees with ERP
 
 - **WHEN** the commercial customers spreadsheet lists a different credit limit, status, or seller than the ERP customer record for the same customer code
-- **THEN** the ERP values are preserved unchanged and the divergence is noted without modifying the ERP customer record
+- **THEN** the ERP values are preserved unchanged, the ERP customer record is not modified, and each divergent field is recorded in the load issues with reason `erp_override_credit_limit`, `erp_override_status`, or `erp_override_seller`, the spreadsheet value, and outcome `erp_prevailed`, without counting as pending
 
 #### Scenario: Prospect customer does not exist in ERP
 
@@ -108,3 +108,32 @@ Re-running the ingestion process with the same inputs SHALL produce the exact sa
 
 - **WHEN** a row is missing a mandatory unresolvable identifier (such as an empty customer identifier in the receivables file) or has an unparseable mandatory value
 - **THEN** the row is recorded as a pending load issue with source file, row number, raw key, and explicit reason, and counted under `pending`
+
+#### Scenario: Receivable without a numeric order number is sent to load issues
+
+- **WHEN** a receivables row has an empty order number or an order number that is not an integer
+- **THEN** the row is not loaded with an invented order number, and it is recorded as a pending load issue with reason `missing_order_number` or `invalid_order_number`
+
+### Requirement: Recorded discards
+
+Every row the ingestion discards SHALL be recorded in the load issues with source file, row number, a reason, and outcome `discarded`, so that each discarded row can be explained after the run (RN-16). Discard records MUST NOT count as pending, MUST keep `read = loaded + discarded + pending` balanced, and MUST be idempotent across runs.
+
+#### Scenario: Duplicate row removed after cleaning is recorded
+
+- **WHEN** an order item, receivable, or commercial customer row is discarded because another row for the same key is kept
+- **THEN** the discarded row is recorded with reason `discarded_duplicate_after_cleaning` and outcome `discarded`
+
+#### Scenario: Offsetting reversal row is recorded
+
+- **WHEN** a receivable title and its reversal entry are reconciled into one `REVERSED` record
+- **THEN** each row that is not kept is recorded with reason `discarded_reversal_offset_row` and outcome `discarded`
+
+#### Scenario: Empty and footer rows are recorded
+
+- **WHEN** a completely empty row or a `TOTAL` footer row is discarded
+- **THEN** it is recorded with reason `discarded_noise_row` and outcome `discarded`
+
+#### Scenario: Recorded discards are not duplicated by a second run
+
+- **WHEN** the ingestion runs twice with the same inputs
+- **THEN** the number of recorded discards is the same after both runs

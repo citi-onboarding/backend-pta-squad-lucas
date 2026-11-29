@@ -40,6 +40,13 @@ See `proposal.md` for motivation and scope. The backend repository is primarily 
 - **Choice:** Align `PostgresHistoryStore` SQL queries to the snake_case PostgreSQL tables/columns and integer identifiers (`order_number`, `title_id`) established in `s1-01-data-model` (`historical_order_items`, `historical_receivables`, `load_issues`, `customers`, `products`), generating UUID primary keys on insert while upserting on the natural unique constraints (`(order_number, product_code)`, `title_id`, `(source_file, row_number, problem_type)`).
 - **Rationale:** Preserves `prisma/schema.prisma` as the single schema source of truth with zero conflicting migrations.
 
+### D5: Discards and ERP divergences go to `load_issues` with an outcome (review fix)
+
+- **Choice:** Every discarded row (`discarded_duplicate_after_cleaning`, `discarded_reversal_offset_row`, `discarded_noise_row`) and every ERP divergence on a kept customer row (`erp_override_credit_limit`, `erp_override_status`, `erp_override_seller`) becomes a `load_issues` row whose `resolution` JSON carries `outcome` (`discarded` or `erp_prevailed`) next to the source row. Pending issues keep their current shape. Only pending issues count under `pending`, so `read = loaded + discarded + pending` is unchanged, and the natural key `(source_file, row_number, problem_type)` keeps the records idempotent.
+- **Rationale:** RN-16 requires every correction and discard to be recorded with its reason; counting discards was not enough to explain, after a run, why a spreadsheet row disappeared or which customers diverged from the ERP. Reusing `load_issues` needs no migration.
+- **Alternatives rejected:** a new audit table (needs a migration and an owner review for the same information); logging to standard output only (not durable).
+- **Also fixed:** a receivable whose order number is empty or not an integer is a pending issue (`missing_order_number`, `invalid_order_number`) instead of being stored with order number `0`.
+
 ## Risks / Trade-offs
 
 - **[Schema drift between Prisma and raw SQL in Python]** → Mitigation: Keep all SQL statements centralized inside `PostgresHistoryStore` and verify against a real migrated PostgreSQL instance (running twice for idempotency) after `s1-01-data-model` merges.

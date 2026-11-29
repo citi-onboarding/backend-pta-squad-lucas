@@ -26,3 +26,14 @@
 - [x] 5.1 Run Python verification (`python -m pytest data/tests/ -v` and `python -m data.pipeline.load_history --database-url ...` twice) and repository gates (`pnpm format:check`, `pnpm typecheck`, `pnpm spec:validate`, `pnpm verify`, `pnpm build`).
 - [x] 5.2 Create `docs/changes/s1-07-history-load.md` from `docs/templates/change.md` linking OpenSpec artifacts and `docs/adr/0006-historical-data-pipeline.md`.
 - [x] 5.3 Run branch review (`citi-review-change`) and prepare the pull request (`citi-prepare-pr`) with per-file accounting, test output, and Red/Green/Refactor evidence.
+
+## 6. Review fixes (pull request #13 review, 2026-11-29)
+
+- [x] 6.1 Pin the pipeline dependencies in `data/requirements.txt` and run the cleaner and pipeline tests in CI.
+- [x] 6.2 Update the spec and design (D5): record discards and ERP divergences in `load_issues` with an outcome, and send receivables without a numeric order number to pending issues.
+- [x] 6.3 Red: add pipeline tests for recorded discards, recorded divergences, idempotent discard records and the receivable order number, adjust the existing assertions that expected no record for discarded rows, and confirm they fail on their assertions.
+  - Only the `outcome` field (default `pending`) existed. `pytest data/tests` -> `6 failed, 115 passed`, every failure an assertion (for example `assert [] == [(2, 'discarded_duplicate_after_cleaning')]`, `assert ['900101', '900102', '900103'] == ['900101']`, and on PostgreSQL `assert None == 'discarded'`).
+- [x] 6.4 Green: implement the minimal change in `data/pipeline/load_history.py` until the Python suite passes.
+  - Confirmed by Lucas before Green. `pytest data/tests` -> `121 passed`, without changing the tests.
+- [x] 6.5 Refactor or dispense, rerun the Python suite, and update `docs/changes/s1-07-history-load.md`.
+  - Refactor dispensed by Lucas: every discard point already uses the same `_discarded` helper. Rerun: `pytest data/tests` -> `121 passed`. Summary updated.

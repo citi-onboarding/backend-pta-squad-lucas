@@ -39,6 +39,8 @@ class LoadIssueRecord:
     raw_key: str | None
     reason: str
     raw_payload: dict[str, Any]
+    # pending | discarded | erp_prevailed; only pending counts under `pending`.
+    outcome: str = "pending"
 
 
 @dataclass
@@ -281,11 +283,6 @@ class PostgresHistoryStore:
             )
 
     def upsert_receivable(self, item: HistoricalReceivableRecord) -> None:
-        parsed_order = (
-            int(item.order_number)
-            if str(item.order_number).strip().isdigit()
-            else 0
-        )
         with self._conn.cursor() as cur:
             cur.execute(
                 """
@@ -312,7 +309,7 @@ class PostgresHistoryStore:
                     str(uuid.uuid4()),
                     int(item.title_number),
                     item.customer_erp_id,
-                    parsed_order,
+                    int(item.order_number),
                     item.installment,
                     item.amount_cents,
                     item.issue_date,
@@ -324,6 +321,12 @@ class PostgresHistoryStore:
             )
 
     def upsert_issue(self, issue: LoadIssueRecord) -> None:
+        # Pending issues keep the row as-is; recorded discards and divergences say what happened.
+        resolution: dict[str, Any] = (
+            issue.raw_payload
+            if issue.outcome == "pending"
+            else {"outcome": issue.outcome, "row": issue.raw_payload}
+        )
         with self._conn.cursor() as cur:
             cur.execute(
                 """
@@ -344,7 +347,7 @@ class PostgresHistoryStore:
                     issue.row_number,
                     issue.reason,
                     issue.raw_key,
-                    json.dumps(issue.raw_payload, ensure_ascii=False, default=str),
+                    json.dumps(resolution, ensure_ascii=False, default=str),
                 ),
             )
 
@@ -378,6 +381,15 @@ def _safe_payload(row: pd.Series) -> dict[str, Any]:
     return {str(k): (None if pd.isna(v) else str(v)) for k, v in row.items()}
 
 
+def _discarded(
+    source_file: str, row_number: int, raw_key: str | None, reason: str, row: pd.Series
+) -> LoadIssueRecord:
+    """RN-16: a discarded row is recorded with its reason, outside the pending count."""
+    return LoadIssueRecord(
+        source_file, row_number, raw_key, reason, _safe_payload(row), outcome="discarded"
+    )
+
+
 def calculate_net_sales_cents(items: list[HistoricalOrderItemRecord]) -> int:
     """Sum revenue in cents strictly for INVOICED items (excluding CANCELLED)."""
     return sum(item.total_cents for item in items if item.status == "INVOICED")
@@ -391,12 +403,16 @@ def audit_customers_sheet(
     """Clean, deduplicate, and audit Clientes against ERP (RN-09: ERP always wins)."""
     account = FileAccount(source_file=source_file, read_count=len(df))
     issues: list[LoadIssueRecord] = []
-    by_erp_id: dict[str, tuple[date, dict[str, Any]]] = {}
+    # erp_id -> (updated_at, entry, row_number, row, divergences as (reason, raw value))
+    by_erp_id: dict[
+        str, tuple[date, dict[str, Any], int, pd.Series, list[tuple[str, Any]]]
+    ] = {}
 
     for idx, row in df.iterrows():
         row_number = int(idx) + 1
         if is_noise_or_footer_row(row.values):
             account.discarded_count += 1
+            issues.append(_discarded(source_file, row_number, None, "discarded_noise_row", row))
             continue
 
         raw_code = normalize_code(row.get("Cód."), prefix="C", width=4)
@@ -455,18 +471,18 @@ def audit_customers_sheet(
             continue
 
         # RN-09: when spreadsheet and ERP disagree, ERP wins
-        divergences: list[str] = []
+        divergences: list[tuple[str, Any]] = []
         final_limit = erp_record.get("credit_limit_cents")
         if limit_cents is not None and final_limit is not None and limit_cents != final_limit:
-            divergences.append("erp_override_credit_limit")
+            divergences.append(("erp_override_credit_limit", row.get("Limite")))
 
         final_status = erp_record.get("status")
         if status is not None and final_status is not None and status != final_status:
-            divergences.append("erp_override_status")
+            divergences.append(("erp_override_status", row.get("Situação")))
 
         final_seller = erp_record.get("seller_name")
         if seller is not None and final_seller is not None and seller != final_seller:
-            divergences.append("erp_override_seller")
+            divergences.append(("erp_override_seller", row.get("Vendedor")))
 
         reconciled_entry = {
             "erp_id": resolved_id,
@@ -477,18 +493,42 @@ def audit_customers_sheet(
             "credit_limit_cents": final_limit if final_limit is not None else limit_cents,
             "status": final_status or status,
             "seller_name": final_seller or seller,
-            "divergences": divergences,
+            "divergences": [reason for reason, _ in divergences],
         }
 
-        if resolved_id in by_erp_id:
-            prev_date, _ = by_erp_id[resolved_id]
+        current = (updated_at, reconciled_entry, row_number, row, divergences)
+        previous = by_erp_id.get(resolved_id)
+        if previous is not None:
             account.discarded_count += 1
-            if updated_at >= prev_date:
-                by_erp_id[resolved_id] = (updated_at, reconciled_entry)
+            kept, dropped = (current, previous) if updated_at >= previous[0] else (previous, current)
+            by_erp_id[resolved_id] = kept
+            issues.append(
+                _discarded(
+                    source_file,
+                    dropped[2],
+                    resolved_id,
+                    "discarded_duplicate_after_cleaning",
+                    dropped[3],
+                )
+            )
         else:
-            by_erp_id[resolved_id] = (updated_at, reconciled_entry)
+            by_erp_id[resolved_id] = current
 
-    reconciled_list = [entry for _, entry in by_erp_id.values()]
+    # RN-09: the ERP value prevails, and the spreadsheet value is kept on record.
+    for _, _, row_number, row, divergences in by_erp_id.values():
+        for reason, raw_value in divergences:
+            issues.append(
+                LoadIssueRecord(
+                    source_file,
+                    row_number,
+                    None if pd.isna(raw_value) else str(raw_value),
+                    reason,
+                    _safe_payload(row),
+                    outcome="erp_prevailed",
+                )
+            )
+
+    reconciled_list = [entry for _, entry, _, _, _ in by_erp_id.values()]
     account.loaded_count = len(reconciled_list)
     return reconciled_list, issues, account
 
@@ -507,6 +547,7 @@ def process_orders_sheet(
         row_number = int(idx) + 1
         if is_noise_or_footer_row(row.values):
             account.discarded_count += 1
+            issues.append(_discarded(source_file, row_number, None, "discarded_noise_row", row))
             continue
 
         corrections: list[str] = []
@@ -629,6 +670,16 @@ def process_orders_sheet(
             # Identical after cleaning -> keep 1, discard duplicates
             loaded_items.append(entries[0][2])
             account.discarded_count += len(entries) - 1
+            for row_number, raw_row, _ in entries[1:]:
+                issues.append(
+                    _discarded(
+                        source_file,
+                        row_number,
+                        f"{order_number}:{product_code}",
+                        "discarded_duplicate_after_cleaning",
+                        raw_row,
+                    )
+                )
         else:
             # Conflicting duplicate for same (order_number, product_code) -> pendência
             for row_number, raw_row, _ in entries:
@@ -661,6 +712,7 @@ def process_receivables_csv(
         row_number = int(idx) + 1
         if is_noise_or_footer_row(row.values):
             account.discarded_count += 1
+            issues.append(_discarded(source_file, row_number, None, "discarded_noise_row", row))
             continue
 
         corrections: list[str] = []
@@ -668,6 +720,8 @@ def process_receivables_csv(
         title_number = None if pd.isna(raw_title) else str(raw_title).strip()
         raw_order = row.get("num_pedido")
         order_number = "" if pd.isna(raw_order) else str(raw_order).strip()
+        if order_number.endswith(".0"):
+            order_number = order_number[:-2]
 
         raw_customer = row.get("id_cliente")
         customer_code = normalize_code(raw_customer, prefix="C", width=4)
@@ -712,6 +766,7 @@ def process_receivables_csv(
 
         if (
             not title_number
+            or not order_number.isdigit()
             or installment is None
             or amount_cents is None
             or issue_date is None
@@ -721,6 +776,10 @@ def process_receivables_csv(
             reason = (
                 "missing_title_number"
                 if not title_number
+                else "missing_order_number"
+                if not order_number
+                else "invalid_order_number"
+                if not order_number.isdigit()
                 else "invalid_installment"
                 if installment is None
                 else "invalid_amount"
@@ -761,6 +820,16 @@ def process_receivables_csv(
         if len(fingerprints) == 1:
             loaded_receivables.append(entries[0][2])
             account.discarded_count += len(entries) - 1
+            for row_number, raw_row, _ in entries[1:]:
+                issues.append(
+                    _discarded(
+                        source_file,
+                        row_number,
+                        title_number,
+                        "discarded_duplicate_after_cleaning",
+                        raw_row,
+                    )
+                )
             continue
 
         # Check for reversal pair: original positive entry + negative REVERSED entry of equal magnitude
@@ -786,6 +855,17 @@ def process_receivables_csv(
             )
             loaded_receivables.append(reconciled)
             account.discarded_count += len(entries) - 1
+            for row_number, raw_row, record in entries:
+                if record is not base:
+                    issues.append(
+                        _discarded(
+                            source_file,
+                            row_number,
+                            title_number,
+                            "discarded_reversal_offset_row",
+                            raw_row,
+                        )
+                    )
             continue
 
         # Conflicting duplicate title (e.g., different amounts for same id_titulo) -> pendência
@@ -892,8 +972,12 @@ def print_report(summary: PipelineSummary) -> None:
     )
     print(f"Faturamento líquido (excluindo CANCELLED): R$ {summary.net_sales_cents / 100:,.2f}")
 
-    print(f"\nTotal de pendências (LoadIssue): {len(summary.issues)}")
-    for issue in summary.issues[:5]:
+    pending = [issue for issue in summary.issues if issue.outcome == "pending"]
+    discarded = sum(1 for issue in summary.issues if issue.outcome == "discarded")
+    prevailed = sum(1 for issue in summary.issues if issue.outcome == "erp_prevailed")
+    print(f"\nTotal de pendências (LoadIssue): {len(pending)}")
+    print(f"Descartes registrados: {discarded} | Divergências em que o ERP prevaleceu: {prevailed}")
+    for issue in pending[:5]:
         print(
             f"  - [{issue.source_file} linha {issue.row_number}] "
             f"chave={issue.raw_key!r} | motivo={issue.reason}"

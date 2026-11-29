@@ -3,6 +3,7 @@ from datetime import date, datetime
 import pandas as pd
 
 from data.pipeline.load_history import (
+    LoadIssueRecord,
     ErpCatalog,
     InMemoryHistoryStore,
     audit_customers_sheet,
@@ -11,6 +12,16 @@ from data.pipeline.load_history import (
     process_receivables_csv,
     run_pipeline,
 )
+
+
+def _pending(issues: list[LoadIssueRecord]) -> list[LoadIssueRecord]:
+    return [issue for issue in issues if issue.outcome == "pending"]
+
+
+def _recorded(issues: list[LoadIssueRecord], outcome: str) -> list[tuple[int, str]]:
+    return sorted(
+        (issue.row_number, issue.reason) for issue in issues if issue.outcome == outcome
+    )
 
 
 def _sample_catalog() -> ErpCatalog:
@@ -93,7 +104,9 @@ class TestOrderPipelineAndDeduplication:
 
         assert len(items) == 1
         assert items[0].total_cents == 9 * 5213
-        assert len(issues) == 0
+        assert _pending(issues) == []
+        # RN-16: the discarded copy is recorded with its reason.
+        assert _recorded(issues, "discarded") == [(2, "discarded_duplicate_after_cleaning")]
         assert account.read_count == 2
         assert account.loaded_count == 1
         assert account.discarded_count == 1
@@ -305,6 +318,12 @@ class TestReceivablesReconciliation:
         issue_reasons = [i.reason for i in issues]
         assert issue_reasons.count("conflicting_duplicate_title") == 2
         assert issue_reasons.count("missing_customer_id") == 1
+        assert len(_pending(issues)) == 3
+        # RN-16: the exact copy and the offsetting reversal row are recorded.
+        assert _recorded(issues, "discarded") == [
+            (2, "discarded_duplicate_after_cleaning"),
+            (4, "discarded_reversal_offset_row"),
+        ]
 
         assert account.read_count == 7
         assert account.loaded_count == 2
@@ -385,8 +404,23 @@ class TestCustomerAuditAndRn09:
         assert "erp_override_credit_limit" in reconciled[0]["divergences"]
         assert "erp_override_status" in reconciled[0]["divergences"]
 
-        assert len(issues) == 1
-        assert issues[0].reason == "prospect_not_in_erp"
+        pending = _pending(issues)
+        assert len(pending) == 1
+        assert pending[0].reason == "prospect_not_in_erp"
+        # RN-16: empty and footer rows are recorded as discarded.
+        assert _recorded(issues, "discarded") == [
+            (2, "discarded_noise_row"),
+            (3, "discarded_noise_row"),
+        ]
+        # RN-09: each divergence is recorded with the spreadsheet value.
+        divergences = {
+            issue.reason: issue.raw_key for issue in issues if issue.outcome == "erp_prevailed"
+        }
+        assert divergences == {
+            "erp_override_credit_limit": "R$ 375.000,00",
+            "erp_override_status": "Ativo",
+        }
+        assert all(issue.row_number == 1 for issue in issues if issue.outcome == "erp_prevailed")
 
         assert account.read_count == 4
         assert account.loaded_count == 1
@@ -471,3 +505,61 @@ class TestPipelineIdempotency:
         assert counts_after_second == counts_after_first
         assert all(acc.is_balanced for acc in first_summary.accounts)
         assert all(acc.is_balanced for acc in second_summary.accounts)
+
+    def test_recorded_discards_are_not_duplicated_by_a_second_run(self):
+        catalog = _sample_catalog()
+        store = InMemoryHistoryStore()
+        order = {
+            "Nº Pedido": 40481,
+            "Data": date(2025, 1, 2),
+            "Cliente": "C0067",
+            "Vendedor": "Marcos",
+            "Produto": "P00050",
+            "Descrição": "Interruptor paralelo",
+            "Qtd": 3,
+            "Un": "UN",
+            "Preço Unit.": 10.50,
+            "Total": float("nan"),
+            "Status": "Faturado",
+        }
+        df_orders = pd.DataFrame([order, {**order, "Status": "FATURADO"}])
+        empty = pd.DataFrame(columns=["Cód."])
+        empty_receivables = pd.DataFrame(columns=["id_titulo"])
+
+        run_pipeline(empty, df_orders, empty_receivables, catalog, store)
+        first = store.counts()
+        run_pipeline(empty, df_orders, empty_receivables, catalog, store)
+
+        assert first == {"order_items": 1, "receivables": 0, "issues": 1}
+        assert store.counts() == first
+
+
+class TestReceivableOrderNumber:
+    def test_receivable_without_numeric_order_number_is_pending(self):
+        base = {
+            "id_cliente": "C0067",
+            "parcela": "1/1",
+            "valor": "100,00",
+            "data_emissao": "02/01/2025",
+            "data_vencimento": "01/02/2025",
+            "data_pagamento": "01/02/2025",
+            "status": "Pago",
+        }
+        df = pd.DataFrame(
+            [
+                {**base, "id_titulo": "900101", "num_pedido": "40481"},
+                {**base, "id_titulo": "900102", "num_pedido": float("nan")},
+                {**base, "id_titulo": "900103", "num_pedido": "PED-41"},
+            ]
+        )
+
+        receivables, issues, account = process_receivables_csv(df, _sample_catalog())
+
+        assert [r.title_number for r in receivables] == ["900101"]
+        assert sorted((i.row_number, i.reason) for i in _pending(issues)) == [
+            (2, "missing_order_number"),
+            (3, "invalid_order_number"),
+        ]
+        assert account.loaded_count == 1
+        assert account.pending_count == 2
+        assert account.is_balanced
