@@ -4,7 +4,8 @@
   - Accepted by João on 2026-11-28, including the Portuguese texts and the grouped cycles.
 - [x] 1.2 Run `./node_modules/.bin/openspec validate s1-04-user-administration --strict --no-interactive` and confirm it passes.
   - `openspec validate s1-04-user-administration --strict --no-interactive` → `Change 's1-04-user-administration' is valid` (2026-11-28).
-- [ ] 1.3 João notifies Benjamim, owner of the schema, of the additive migration of design D1 (nullable `users.password_hash` and the `user_invitations` table) when the change is finished, before the pull request (decided by João on 2026-11-28). The review of the pull request is his acceptance; if he objects, update the spec through `/openspec-update-change` and add a corrective migration.
+- [x] 1.3 João notifies Benjamim, owner of the schema, of the additive migration of design D1 (nullable `users.password_hash` and the `user_invitations` table) when the change is finished, before the pull request (decided by João on 2026-11-28). The review of the pull request is his acceptance; if he objects, update the spec through `/openspec-update-change` and add a corrective migration.
+  - Migration `20261128120000_s1_04_user_invitations` approved by Lucas (squad manager), on behalf of the schema owner, on 2026-11-29 in pull request #15.
 - [x] 1.4 Ask Benjamim whether filling `Customer.sellerId` belongs to the ERP synchronization (proposal, Non-goals). Not blocking.
   - Decided by Lucas (squad manager), on behalf of the schema owner, on 2026-11-29: a seller's portfolio (RN-08) is filtered by `Customer.erpSellerName` equal to the `erpSellerName` of the signed-in user, read from the request identity. Nothing fills `Customer.sellerId`, and no code relies on it. The first change that filters by portfolio records this in an ADR.
 
