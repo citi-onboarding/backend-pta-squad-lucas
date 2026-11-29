@@ -81,7 +81,7 @@ Duplicates validation, errors and documentation for a single difference in trans
 
 - OpenSpec change: `openspec/changes/s1-04-user-authentication/`
 - Change summary: `docs/changes/s1-04-user-authentication.md` (written at consolidation)
-- Related: ADR-0001 (Sprint 1 data model), `openspec/changes/s1-01-data-model/specs/user-account-storage/spec.md`
+- Related: ADR-0001 (Sprint 1 data model), `openspec/specs/user-account-storage/spec.md`
 - Card S1-04 (F01), which foresaw `jsonwebtoken`; confirmed by João
 - João's decision message, 2026-11-27: "vamos usar token opaco" (choice between JWT with `Session` and opaque token with `Session`)
 - RFC 9457 (Problem Details), as adopted in `openspec/config.yaml` and `docs/architecture.md`
