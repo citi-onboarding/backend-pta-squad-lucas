@@ -28,6 +28,7 @@ Skip it for routine implementation details, formatting choices, or a local and r
 | 0003   | [ERP synchronization strategy and run results](0003-erp-sync-strategy.md)                                                                | Proposed | —             |
 | 0004   | Opaque session tokens for authentication, delivered per client                                                                           | Proposed | —             |
 | 0005   | [Account activation through invitations, with an optional password and a digest-only token](0005-invitation-based-account-activation.md) | Proposed | —             |
+| 0006   | [Historical data ingestion pipeline in Python with pandas](0006-historical-data-pipeline.md)                                             | Proposed | —             |
 
 <!--
 Add one row per ADR, newest first.
