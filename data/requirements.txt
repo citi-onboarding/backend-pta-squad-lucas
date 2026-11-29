@@ -1,0 +1,6 @@
+# Historical data pipeline (s1-07-history-load). Install in a virtual
+# environment: python -m venv data/.venv && data/.venv/bin/pip install -r data/requirements.txt
+openpyxl==3.1.5
+pandas==3.1.1
+psycopg[binary]==3.3.9
+pytest==9.2.0

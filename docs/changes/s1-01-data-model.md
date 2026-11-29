@@ -1,11 +1,11 @@
 ---
 change_id: s1-01-data-model
 date: 2026-11-25
-status: in-progress
+status: shipped
 owners: [Benjamim]
 tags: [database, data-model, prisma, sprint-1]
 related_adrs: [ADR-0001]
-openspec_change: openspec/changes/s1-01-data-model/
+openspec_change: openspec/changes/archive/2026-11-26-s1-01-data-model/
 ---
 
 # Sprint 1 data model
@@ -84,10 +84,11 @@ Design the whole Sprint 1 database once, so that login, ERP synchronization and 
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/s1-01-data-model/proposal.md`
-- Specifications: `openspec/changes/s1-01-data-model/specs/`
-- Design: `openspec/changes/s1-01-data-model/design.md`
-- Tasks: `openspec/changes/s1-01-data-model/tasks.md`
+- Proposal: `openspec/changes/archive/2026-11-26-s1-01-data-model/proposal.md`
+- Specifications: `openspec/changes/archive/2026-11-26-s1-01-data-model/specs/`
+- Design: `openspec/changes/archive/2026-11-26-s1-01-data-model/design.md`
+- Tasks: `openspec/changes/archive/2026-11-26-s1-01-data-model/tasks.md`
+- Consolidated specifications: `openspec/specs/contract-tracking-storage/spec.md`, `openspec/specs/erp-record-storage/spec.md`, `openspec/specs/historical-load-storage/spec.md`, `openspec/specs/order-state-storage/spec.md`, `openspec/specs/user-account-storage/spec.md`
 - ADR: `docs/adr/0001-sprint-1-data-model.md`
 
 ## Usage

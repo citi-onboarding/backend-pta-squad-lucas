@@ -4,7 +4,7 @@ date: 2026-11-26
 status: in-progress
 owners: [Gabriel]
 tags: [data-pipeline, churn, features, prisma, python, sprint-1]
-related_adrs: [ADR-0001]
+related_adrs: [ADR-0001, ADR-0006]
 openspec_change: openspec/changes/s1-08-churn-features/
 ---
 
@@ -17,7 +17,7 @@ DistriLux currently notices customer churn only months after a buyer stops purch
 ## Change made
 
 - Added the additive Prisma model `ChurnFeature` (`@@map("churn_features")`, `@@unique([customerCode, month])`, `@@index([month])`) to `prisma/schema.prisma`, storing monetary amounts in integer cents (`RN-13`) and keeping `daysSinceLastOrder` (`Int?`) and `churned90d` (`Boolean?`) nullable.
-- Added the additive migration `prisma/migrations/20261127223500_s1_08_churn_features/migration.sql` and regenerated the Prisma client in `src/shared/database/generated/`.
+- Added the additive migration `prisma/migrations/20261129120000_s1_08_churn_features/migration.sql` and regenerated the Prisma client in `src/shared/database/generated/`.
 - Implemented `data/pipeline/churn_features.py` with:
   - Historical + ERP source unification (`unify_invoiced_orders`, `unify_receivables`) excluding `CANCELLED` historical items, unapproved portal orders, and `REVERSED` receivables, and deduplicating overlapping October 2026 receivables by title number with ERP precedence (`RN-09`).
   - Pure point-in-time monthly panel generation (`compute_churn_features`, `_compute_customer_month_row`, `_count_overdue_receivables_at`) from `2025-01` through the dataset cutoff month, preventing future data leakage for rolling windows (`ordersLast3m`, `revenueLast3mCents`, `revenuePrev3mCents`), `daysSinceLastOrder`, and `overdueReceivables`.
@@ -37,10 +37,10 @@ DistriLux currently notices customer churn only months after a buyer stops purch
 ## Impact
 
 - **API / OpenAPI:** No HTTP endpoints, Zod validation schemas, or OpenAPI contract changes.
-- **Database / Migrations:** Adds one strictly additive table (`churn_features`) via `20261127223500_s1_08_churn_features`; no existing tables or applied migrations are modified. Rollback is a corrective migration dropping `churn_features` (or truncating it) with zero effect on ERP or portal tables.
+- **Database / Migrations:** Adds one strictly additive table (`churn_features`) via `20261129120000_s1_08_churn_features`; no existing tables or applied migrations are modified. Rollback is a corrective migration dropping `churn_features` (or truncating it) with zero effect on ERP or portal tables.
 - **Security and privacy:** Reads database credentials from `--database-url` or `DATABASE_URL` without logging secrets, connection strings, or customer payloads.
 - **Observability:** CLI reports cutoff date, customer count, month count, total rows written, labeled vs. `null` rows, and distinct churned customers.
-- **ADR decision:** Not applicable — no ADR trigger in `docs/adr/README.md` fires because this change reuses the durable database contract established in `ADR-0001` (additive Prisma migrations, integer cents, composite unique keys), the ERP precedence contract in `ADR-0003`, and the Python/pandas/psycopg pipeline boundary established in `ADR-0004` (`s1-07-history-load`), introducing no new dependency, runtime, or cross-cutting architectural boundary.
+- **ADR decision:** Not applicable — no ADR trigger in `docs/adr/README.md` fires because this change reuses the durable database contract established in `ADR-0001` (additive Prisma migrations, integer cents, composite unique keys), the ERP precedence contract in `ADR-0003`, and the Python/pandas/psycopg pipeline boundary established in `ADR-0006` (`s1-07-history-load`), introducing no new dependency, runtime, or cross-cutting architectural boundary.
 
 ## Validations executed
 
