@@ -30,8 +30,8 @@
 - [x] 5.1 Run `pnpm format:check`, `pnpm verify` (typecheck and lint), `pnpm test:coverage`, `pnpm test:integration` and `pnpm build`; all must pass.
 - [x] 5.2 Recreate the local database from scratch, run the seed and open Prisma Studio (`pnpm db:studio`) to capture the screenshot for the pull request.
 - [x] 5.3 Write `docs/adr/0001-sprint-1-data-model.md` and `docs/changes/s1-01-data-model.md` from the templates.
-- [ ] 5.4 Run `pnpm exec openspec validate s1-01-data-model --strict --no-interactive` again; archive only after explicit confirmation from the developer.
-- [ ] 5.5 Open the pull request against `develop` with the screenshot, the note on how AI was used, João and Gabriel as reviewers and the open assumptions listed; after merge, announce in the squad group that everyone can write to the database.
+- [x] 5.4 Run `pnpm exec openspec validate s1-01-data-model --strict --no-interactive` again; archive only after explicit confirmation from the developer.
+- [x] 5.5 Open the pull request against `develop` with the screenshot, the note on how AI was used, João and Gabriel as reviewers and the open assumptions listed; after merge, announce in the squad group that everyone can write to the database. Pull request #7 was squash-merged into `develop` on 2026-11-26. The announcement in the squad group happens outside the repository and is still pending.
 
 ## 6. Review change: historical keys (Gabriel's review)
 

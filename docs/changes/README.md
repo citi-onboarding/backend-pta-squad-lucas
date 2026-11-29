@@ -31,6 +31,7 @@ to date as the change evolves.
 | Change ID                 | Title                         | Status      | Related ADRs |
 | ------------------------- | ----------------------------- | ----------- | ------------ |
 | create-backend-foundation | Create the backend foundation | shipped     | —            |
+| s1-01-data-model          | Sprint 1 data model           | shipped     | ADR-0001     |
 | s1-02-erp-client          | ERP read client               | in-progress | ADR-0002     |
 | s1-03-erp-sync            | ERP synchronization           | in-progress | ADR-0003     |
 
