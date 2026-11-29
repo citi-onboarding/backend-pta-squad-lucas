@@ -69,6 +69,13 @@ All DistriLux commercial and financial transactions prior to October 2026 exist 
 ## Usage
 
 ```bash
+# Install the pinned dependencies once
+python -m venv data/.venv
+data/.venv/bin/pip install -r data/requirements.txt   # Windows: data\.venv\Scripts\pip
+
+# Run the tests (CI runs the first two files; the PostgreSQL one needs Docker)
+data/.venv/bin/python -m pytest data/tests
+
 # Audit spreadsheets in memory without touching PostgreSQL
 python -m data.pipeline.load_history --dry-run
 
