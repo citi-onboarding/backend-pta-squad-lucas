@@ -42,6 +42,7 @@ to date as the change evolves.
 | s1-08-churn-features            | Monthly customer churn feature computation    | in-progress | ADR-0001, ADR-0006 |
 | add-contract-status-calculation | Contract notice status calculation            | shipped     | ADR-0007           |
 | add-contract-list               | Contract list with notice deadline and status | shipped     | ADR-0007           |
+| fix-contract-seed-customer-link | Link seeded contracts to customers by CNPJ    | in-progress | —                  |
 
 <!--
 Add one row per change doc.

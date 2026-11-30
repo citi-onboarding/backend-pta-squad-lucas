@@ -64,7 +64,11 @@ describe("client contract seed", () => {
   it("keeps a customer already synchronized from the ERP", async () => {
     const { database } = testDatabase;
     await database.customer.create({
-      data: customerData({ erpId: "C0091", name: "Name from the ERP" }),
+      data: customerData({
+        erpId: "C0091",
+        name: "Name from the ERP",
+        cnpj: "61636375000137",
+      }),
     });
 
     await seedContracts(database);
@@ -75,5 +79,39 @@ describe("client contract seed", () => {
     });
     expect(customer.name).toBe("Name from the ERP");
     expect(customer.contracts.map((c) => c.number)).toEqual(["CF-2025-011"]);
+  });
+
+  it("links the contract to the customer the ERP synchronized under another code", async () => {
+    const { database } = testDatabase;
+    await database.customer.create({
+      data: customerData({
+        erpId: "C0028",
+        name: "Construtora Maracatu Ltda (ERP)",
+        cnpj: "85320070000180",
+      }),
+    });
+
+    await seedContracts(database);
+
+    const contract = await database.contract.findUniqueOrThrow({
+      where: { number: "CF-2025-014" },
+      include: { customer: true },
+    });
+    expect(contract.customer.erpId).toBe("C0028");
+    expect(contract.customer.name).toBe("Construtora Maracatu Ltda (ERP)");
+    expect(
+      await database.customer.findUnique({ where: { erpId: "C0032" } }),
+    ).toBeNull();
+  });
+
+  it("refuses a prototype code that belongs to a customer with another CNPJ", async () => {
+    const { database } = testDatabase;
+    await database.customer.create({
+      data: customerData({ erpId: "C0032", cnpj: "99999999000199" }),
+    });
+
+    await expect(seedContracts(database)).rejects.toThrow(/C0032.*CF-2025-014/);
+    expect(await database.contract.count()).toBe(0);
+    expect(await database.customer.count()).toBe(1);
   });
 });

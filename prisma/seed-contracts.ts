@@ -23,7 +23,8 @@ interface SeedContract {
   minVolumeCents: number;
 }
 
-// Customers are created only when missing: the ERP sync owns them afterwards.
+// Customers are created only when no customer has their CNPJ: the ERP sync owns
+// them afterwards.
 // Data comes from the prototype; credit limits are in cents.
 const customers: SeedCustomer[] = [
   {
@@ -159,33 +160,65 @@ const contracts: SeedContract[] = [
   },
 ];
 
-export async function seedContracts(database: Database): Promise<void> {
-  const customerIds = new Map<string, string>();
-  for (const customer of customers) {
-    const stored = await database.customer.upsert({
-      where: { erpId: customer.erpId },
-      update: {},
-      create: { ...customer, status: "ACTIVE" },
-    });
-    customerIds.set(customer.erpId, stored.id);
-  }
+type Transaction = Parameters<Parameters<Database["$transaction"]>[0]>[0];
 
-  for (const { customerErpId, startDate, endDate, ...terms } of contracts) {
-    const customerId = customerIds.get(customerErpId);
-    if (customerId === undefined) {
-      throw new Error(`Seed customer ${customerErpId} is missing.`);
-    }
-    const data = {
-      ...terms,
-      customerId,
-      startDate: new Date(`${startDate}T00:00:00.000Z`),
-      endDate: new Date(`${endDate}T00:00:00.000Z`),
-      file: `contracts/${terms.number}.pdf`,
-    };
-    await database.contract.upsert({
-      where: { number: terms.number },
-      update: data,
-      create: data,
-    });
+// The ERP code comes from the prototype and is not verified, so the CNPJ decides
+// which customer a contract belongs to; the code only names a new customer.
+async function resolveCustomerId(
+  transaction: Transaction,
+  customer: SeedCustomer,
+  contractNumber: string,
+): Promise<string> {
+  const byCnpj = await transaction.customer.findFirst({
+    where: { cnpj: customer.cnpj },
+    select: { id: true },
+  });
+  if (byCnpj) {
+    return byCnpj.id;
   }
+  const byCode = await transaction.customer.findUnique({
+    where: { erpId: customer.erpId },
+    select: { id: true },
+  });
+  if (byCode) {
+    throw new Error(
+      `Seed customer ${customer.erpId} for contract ${contractNumber} belongs to another CNPJ.`,
+    );
+  }
+  const created = await transaction.customer.create({
+    data: { ...customer, status: "ACTIVE" },
+    select: { id: true },
+  });
+  return created.id;
+}
+
+export async function seedContracts(database: Database): Promise<void> {
+  const customersByCode = new Map(customers.map((c) => [c.erpId, c]));
+
+  // One transaction: a refused code leaves no contract or customer behind.
+  await database.$transaction(async (transaction) => {
+    for (const { customerErpId, startDate, endDate, ...terms } of contracts) {
+      const customer = customersByCode.get(customerErpId);
+      if (customer === undefined) {
+        throw new Error(`Seed customer ${customerErpId} is missing.`);
+      }
+      const customerId = await resolveCustomerId(
+        transaction,
+        customer,
+        terms.number,
+      );
+      const data = {
+        ...terms,
+        customerId,
+        startDate: new Date(`${startDate}T00:00:00.000Z`),
+        endDate: new Date(`${endDate}T00:00:00.000Z`),
+        file: `contracts/${terms.number}.pdf`,
+      };
+      await transaction.contract.upsert({
+        where: { number: terms.number },
+        update: data,
+        create: data,
+      });
+    }
+  });
 }
