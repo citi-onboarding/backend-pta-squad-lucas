@@ -1,4 +1,5 @@
 import { createDatabase } from "../src/shared/database/create-database.js";
+import { seedContracts } from "./seed-contracts.js";
 import { hashPassword } from "../src/shared/security/password.js";
 
 const database = createDatabase();
@@ -48,6 +49,7 @@ try {
       create: { ...user, passwordHash, erpSellerName },
     });
   }
+  await seedContracts(database);
   // <example-item-seed>
   await database.exampleItem.upsert({
     where: { id: "00000000-0000-4000-8000-000000000001" },

@@ -290,6 +290,85 @@
           "additionalProperties": false
         }
       },
+      "ContractListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "customer": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "noticeDays": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "noticeDeadline": {
+            "type": "string",
+            "format": "date"
+          },
+          "autoRenew": {
+            "type": "boolean"
+          },
+          "hasAmendment": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "EXPIRED",
+                  "NOTICE_OVERDUE",
+                  "NOTIFY_BY",
+                  "ON_TRACK"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "daysUntilDeadline": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "customer",
+          "endDate",
+          "noticeDays",
+          "noticeDeadline",
+          "autoRenew",
+          "hasAmendment",
+          "status",
+          "daysUntilDeadline"
+        ],
+        "additionalProperties": false
+      },
       "SyncStatus": {
         "type": "object",
         "properties": {
@@ -1145,6 +1224,133 @@
           },
           "404": {
             "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/contracts": {
+      "get": {
+        "tags": [
+          "Contracts"
+        ],
+        "summary": "List the supply contracts with notice deadline and status, ordered by deadline",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contracts ordered by notice deadline, then by number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "number": {
+                        "type": "string"
+                      },
+                      "customer": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "endDate": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "noticeDays": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "noticeDeadline": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "autoRenew": {
+                        "type": "boolean"
+                      },
+                      "hasAmendment": {
+                        "type": "boolean"
+                      },
+                      "status": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "EXPIRED",
+                              "NOTICE_OVERDUE",
+                              "NOTIFY_BY",
+                              "ON_TRACK"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "daysUntilDeadline": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "number",
+                      "customer",
+                      "endDate",
+                      "noticeDays",
+                      "noticeDeadline",
+                      "autoRenew",
+                      "hasAmendment",
+                      "status",
+                      "daysUntilDeadline"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Manager credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manager role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
