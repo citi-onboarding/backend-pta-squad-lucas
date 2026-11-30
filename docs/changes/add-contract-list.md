@@ -33,7 +33,7 @@ client as test data.
 - Date handling follows ADR-0007. The helpers are in
   `src/modules/contracts/contract-dates.ts`.
 - Added an idempotent seed of the six client contracts and their customers
-  (`src/shared/database/seed-contracts.ts`, called from `prisma/seed.ts`).
+  (`prisma/seed-contracts.ts`, called from `prisma/seed.ts`; its integration test is `src/shared/database/seed-contracts.integration.test.ts`).
   Customers are upserted by `erpId` with an empty update, so the ERP sync is
   never overwritten. Contracts are upserted by `number`. `file` holds the path
   `contracts/<number>.pdf`; no PDF is stored.
@@ -81,14 +81,10 @@ pnpm 12.5.1.
 - `pnpm format:check` → clean.
 - `pnpm verify` → exit 0, `Tests 347 passed (347)` in 34 files,
   `openspec validate --all --strict` → 18 passed.
-- `pnpm test:integration` → `Tests 196 passed (196)` in 19 files.
+- `pnpm test:integration` → `Tests 196 passed (196)` in 19 files (rerun after moving the seed to `prisma/`).
 - `pnpm build` → exit 0.
 - `openspec validate add-contract-list --strict` → valid.
-- `pnpm test:coverage` → 347 tests passed, but the global thresholds fail:
-  statements 89.89% and lines 89.58% against 90%. The cause is
-  `src/shared/database/seed-contracts.ts`, covered only by an integration test
-  while coverage counts unit tests of `src/shared`. See the implementation
-  notes.
+- `pnpm test:coverage` → exit 0, `Tests 347 passed (347)`; all files 95.69% statements, 95.04% branches, 93.33% functions, 95.55% lines (thresholds met).
 - `pnpm test:container`: Not applicable. No runtime delivery, migration or
   health-check behavior changed.
 
@@ -113,9 +109,6 @@ to run twice.
 
 ## Implementation notes
 
-- The coverage threshold failure above needs a decision: move the seed out of
-  `src/shared`, add a unit test for it, or exclude it from coverage like
-  `create-database.ts`.
 - The 30-day notice window is fixed. Whether it varies per client is an open
   product question owned by Fernanda Cavalcanti.
 - The seeded customers are a copy of the prototype data, created only when

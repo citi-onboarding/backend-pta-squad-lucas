@@ -1,5 +1,5 @@
 import { createDatabase } from "../src/shared/database/create-database.js";
-import { seedContracts } from "../src/shared/database/seed-contracts.js";
+import { seedContracts } from "./seed-contracts.js";
 import { hashPassword } from "../src/shared/security/password.js";
 
 const database = createDatabase();

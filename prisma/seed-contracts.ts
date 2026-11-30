@@ -1,4 +1,4 @@
-import type { Database } from "./create-database.js";
+import type { Database } from "../src/shared/database/create-database.js";
 
 interface SeedCustomer {
   erpId: string;

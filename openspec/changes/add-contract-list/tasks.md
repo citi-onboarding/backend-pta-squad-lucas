@@ -35,6 +35,6 @@
 
 ## 6. Consolidation
 
-- [ ] 6.1 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration` and `pnpm build`, and `openspec validate add-contract-list --strict`
-- [ ] 6.2 Write `docs/changes/add-contract-list.md` from `docs/templates/change.md`
-- [ ] 6.3 Evaluate whether an ADR is needed (time-zone convention) and record the result
+- [x] 6.1 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration` and `pnpm build`, and `openspec validate add-contract-list --strict`
+- [x] 6.2 Write `docs/changes/add-contract-list.md` from `docs/templates/change.md`
+- [x] 6.3 Evaluate whether an ADR is needed (time-zone convention) and record the result

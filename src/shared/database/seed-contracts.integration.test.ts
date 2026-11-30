@@ -5,7 +5,7 @@ import {
   startTestDatabase,
   type TestDatabase,
 } from "../../../tests/support/test-database.js";
-import { seedContracts } from "./seed-contracts.js";
+import { seedContracts } from "../../../prisma/seed-contracts.js";
 
 let testDatabase: TestDatabase;
 
