@@ -4,17 +4,16 @@ date: 2026-11-25
 status: in-progress
 owners: []
 tags: [contracts, f21, us-021, rn-11]
-related_adrs: []
+related_adrs: [ADR-0007]
 openspec_change: openspec/changes/add-contract-status-calculation/
 ---
 
 # Add the contract status calculation
 
 > **Partial delivery of F21.** This change delivers only the calculation of a
-> contract's status. The rest of F21 is still pending: the six sample contracts
-> in the test database (seed), the Prisma model, `GET /api/v1/contracts` with
-> ascending ordering by notice deadline, permissions, the web table, and the
-> status legend.
+> contract's status. The listing, the seed and the manager-only access are in
+> `add-contract-list` (`docs/changes/add-contract-list.md`). The web table and
+> the status legend are still pending.
 
 ## Objective
 
@@ -108,6 +107,9 @@ Run on branch `S1-06-contracts-list` with Node.js 22.22.1 and pnpm 12.5.1.
       gain `date-fns@4.4.0`.
     - No surviving entry changed.
     - The root importer only gains `date-fns`.
+- Re-run on 2026-11-29 after rebasing onto `develop` (F01 merged):
+  `pnpm verify` → exit 0, `Tests 347 passed (347)`;
+  `openspec validate add-contract-status-calculation --strict` → valid.
 - `pnpm test:integration` and `pnpm test:container`: Not applicable. No
   database, migration, runtime delivery, or health-check behavior changed.
 
@@ -117,16 +119,11 @@ Run on branch `S1-06-contracts-list` with Node.js 22.22.1 and pnpm 12.5.1.
 - Specification: `openspec/changes/add-contract-status-calculation/specs/contract-status/spec.md`
 - Design: `openspec/changes/add-contract-status-calculation/design.md`
 - Tasks: `openspec/changes/add-contract-status-calculation/tasks.md`
-- ADR: Not applicable. The ADR triggers in `docs/adr/README.md` do not fire:
-  - It changes no durable system boundary or data contract. The function is
-    internal to one module and has no callers.
-  - `date-fns` is a small, replaceable date utility used by a single function.
-    It is not a significant dependency or infrastructure provider.
-  - It establishes no security, privacy, or compatibility invariant.
-  - It resolves no recurring disagreement.
-
-  The time-zone convention for dates at the API and database boundary is still
-  undecided. It may warrant an ADR when that boundary is implemented.
+- ADR: none for the calculation itself. The ADR triggers in
+  `docs/adr/README.md` do not fire for a pure function and a small date
+  utility (`date-fns`). The time-zone convention for dates at the API and
+  database boundary was decided with the listing, in
+  `docs/adr/0007-contract-day-time-zone-convention.md` (ADR-0007).
 
 ## Usage
 
@@ -145,14 +142,13 @@ when there is one, and an explicit reference date.
 ## Implementation notes
 
 - `Date` values are read as calendar days in the process's local time zone. The
-  boundary that builds them from stored or received data must define that
-  convention. The tests use local-time constructors only.
-- The result carries the deadline only for `NOTIFY_BY`. The future listing needs
-  it for every contract, for the table column and for sorting. That is to be
-  resolved when the endpoint is implemented.
+  boundary that builds them from stored or received data defines the
+  convention, now ADR-0007. The tests use local-time constructors only.
+- The result carries the deadline only for `NOTIFY_BY`. The listing computes the
+  deadline for every row itself, without changing this function.
 - The 30-day window is fixed, as the task states. The PRD lists whether it
   varies per client as an open question owned by Fernanda Cavalcanti.
-- The expected statuses of the six sample contracts (today = 2026-11-22) are not
-  verified, because their documents have not been provided yet.
+- The expected statuses of the six sample contracts (today = 2026-11-22) are
+  verified by the listing tests of `add-contract-list`.
 - The index in `docs/changes/README.md` is updated after merge, as that README
   prescribes.
