@@ -12,7 +12,7 @@ openspec_change: openspec/changes/archive/2026-11-29-add-contract-list/
 
 > **Backend of F21.** This change completes the backend of F21 (card S1-06) on
 > top of `add-contract-status-calculation`. The web table, the legend and the
-> menu entry are a separate web task.
+> menu entry are in the web change `add-contract-list-page`.
 
 ## Objective
 
@@ -66,7 +66,8 @@ name }, endDate, noticeDays, noticeDeadline, autoRenew, hasAmendment, status:
 - Security: contract terms are commercial data, so only `MANAGER` reads them.
   No contract or customer data is logged.
 - Dependencies: none new (`date-fns` came with the calculation change).
-- Web and mobile clients can now consume the list. The web table is pending.
+- Web and mobile clients can now consume the list. The web table, legend and
+  manager-only menu entry are in the web change `add-contract-list-page`.
 
 ## Validations executed
 
