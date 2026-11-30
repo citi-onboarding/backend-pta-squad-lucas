@@ -26,12 +26,12 @@
 - [x] 4.1 Improve naming and structure without changing behavior (the seed data table, the date conversion helpers)
 - [x] 4.2 Rerun the tests and confirm they stay green
 
-## 5. Manager-only access (BLOCKED until F01 is merged or this branch is rebased on `S1-04-auth-roles`)
+## 5. Manager-only access
 
-- [ ] 5.1 Rebase on the F01 work and resolve conflicts in `src/app/create-app.ts`, `openapi.json` and `pnpm-lock.yaml` (regenerate, do not hand-merge); do not start the remaining tasks of this group before it is done
-- [ ] 5.2 Developer writes failing tests: 401 without a session, 403 for `SELLER`, `FINANCE` and `ADMIN`, 200 for `MANAGER`; confirm they fail, then obtain explicit confirmation before Green
-- [ ] 5.3 Apply the F01 session and `MANAGER` role guard to the route; add 401 and 403 to the OpenAPI registration and regenerate `openapi.json`
-- [ ] 5.4 Rerun the tests and confirm they pass; refactor if needed with the tests green
+- [x] 5.1 Rebase on the F01 work and resolve conflicts in `src/app/create-app.ts`, `openapi.json` and `pnpm-lock.yaml` (regenerate, do not hand-merge); do not start the remaining tasks of this group before it is done
+- [x] 5.2 Developer writes failing tests: 401 without a session, 403 for `SELLER`, `FINANCE` and `ADMIN`, 200 for `MANAGER`; confirm they fail, then obtain explicit confirmation before Green
+- [x] 5.3 Apply the F01 session and `MANAGER` role guard to the route; add 401 and 403 to the OpenAPI registration and regenerate `openapi.json`
+- [x] 5.4 Rerun the tests and confirm they pass; refactor if needed with the tests green (refactor: named pass-through guard in the router test; no behavior change)
 
 ## 6. Consolidation
 

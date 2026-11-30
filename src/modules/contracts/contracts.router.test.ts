@@ -1,4 +1,5 @@
 import express from "express";
+import type { RequestHandler } from "express";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 
@@ -26,12 +27,21 @@ function item(overrides: Partial<ContractListItem> = {}): ContractListItem {
 }
 
 // The service is the boundary of this module's HTTP layer, so it is the double.
+// Access control is covered by the app integration tests; the router is
+// exercised here with a guard that lets every request through.
+const allowEveryone: RequestHandler = (_request, _response, next) => {
+  next();
+};
+
 function createTestApp(list: unknown) {
   const service = {
     list: vi.fn(() => Promise.resolve(list)),
   } as unknown as ContractsService;
   const app = express();
-  app.use("/api/v1/contracts", createContractsRouter({ service }));
+  app.use(
+    "/api/v1/contracts",
+    createContractsRouter({ service, managerGuard: allowEveryone }),
+  );
   app.use(notFoundHandler);
   app.use(problemHandler);
   return app;

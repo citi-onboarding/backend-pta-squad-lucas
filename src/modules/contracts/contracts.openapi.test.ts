@@ -21,4 +21,22 @@ describe("contracts OpenAPI contract", () => {
       expect(serialized).toContain(`"${field}"`);
     }
   });
+
+  it("documents the manager-only access with 401 and 403 problem answers", () => {
+    const operation = createOpenApiDocument().paths?.["/api/v1/contracts"]?.get;
+    const problem = {
+      "application/problem+json": {
+        schema: { $ref: "#/components/schemas/Problem" },
+      },
+    };
+
+    expect(operation?.security).toEqual([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+    expect(operation?.responses).toMatchObject({
+      401: { content: problem },
+      403: { content: problem },
+    });
+  });
 });

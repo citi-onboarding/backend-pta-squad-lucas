@@ -160,10 +160,10 @@ export function createApp(options: CreateAppOptions): Express {
     createInvitationRouter(userAdministrationService),
   );
 
-  // Manager-only access is added after F01 (tasks group 5).
   app.use(
     "/api/v1/contracts",
     createContractsRouter({
+      managerGuard: requireRole("MANAGER"),
       service: createContractsService({
         repository: new PrismaContractsRepository(database),
         now: options.now ?? (() => new Date()),
