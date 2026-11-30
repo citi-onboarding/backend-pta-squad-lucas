@@ -11,7 +11,7 @@
 - [x] 2.3 Developer writes the integration tests (`pnpm test:integration`): repository against the test database, and the seed (six contracts, cents, idempotent, existing customer preserved)
 - [x] 2.4 Add signature-only placeholders so the tests compile and fail on behavior
 - [x] 2.5 Run the narrowest tests and confirm every new test fails for the right reason
-- [ ] 2.6 Obtain explicit confirmation before Green
+- [x] 2.6Obtain explicit confirmation before Green
 
 ## 3. Green
 
@@ -19,7 +19,7 @@
 - [x] 3.2 Wire the module and an injectable clock in `src/app/create-app.ts`
 - [x] 3.3 Implement the idempotent seed in `prisma/seed.ts` for the six contracts and their customers
 - [x] 3.4 Run `pnpm openapi:generate` and rerun the tests until they pass
-- [ ] 3.5 Obtain explicit confirmation before Refactor
+- [x] 3.5Obtain explicit confirmation before Refactor
 
 ## 4. Refactor
 

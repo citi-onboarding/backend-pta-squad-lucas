@@ -70,6 +70,6 @@ The clock is injected: `createApp({ now })` and the contracts service receive `(
 
 ## References
 
-- `openspec/changes/add-contract-list/design.md` ("Reference day in America/Recife")
-- `openspec/changes/add-contract-status-calculation/design.md`
+- `openspec/changes/archive/2026-11-29-add-contract-list/design.md` ("Reference day in America/Recife")
+- `openspec/changes/archive/2026-11-29-add-contract-status-calculation/design.md`
 - `docs/changes/add-contract-list.md`

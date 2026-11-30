@@ -40,8 +40,8 @@ to date as the change evolves.
 | s1-04-role-guard                | Role guard for any set of roles               | in-progress | ADR-0004           |
 | s1-07-history-load              | Historical spreadsheet cleaning and load      | in-progress | ADR-0006           |
 | s1-08-churn-features            | Monthly customer churn feature computation    | in-progress | ADR-0001, ADR-0006 |
-| add-contract-status-calculation | Contract notice status calculation            | in-progress | ADR-0007           |
-| add-contract-list               | Contract list with notice deadline and status | in-progress | ADR-0007           |
+| add-contract-status-calculation | Contract notice status calculation            | shipped     | ADR-0007           |
+| add-contract-list               | Contract list with notice deadline and status | shipped     | ADR-0007           |
 
 <!--
 Add one row per change doc.

@@ -1,11 +1,11 @@
 ---
 change_id: add-contract-status-calculation
 date: 2026-11-25
-status: in-progress
+status: shipped
 owners: []
 tags: [contracts, f21, us-021, rn-11]
 related_adrs: [ADR-0007]
-openspec_change: openspec/changes/add-contract-status-calculation/
+openspec_change: openspec/changes/archive/2026-11-29-add-contract-status-calculation/
 ---
 
 # Add the contract status calculation
@@ -115,10 +115,10 @@ Run on branch `S1-06-contracts-list` with Node.js 22.22.1 and pnpm 12.5.1.
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/add-contract-status-calculation/proposal.md`
-- Specification: `openspec/changes/add-contract-status-calculation/specs/contract-status/spec.md`
-- Design: `openspec/changes/add-contract-status-calculation/design.md`
-- Tasks: `openspec/changes/add-contract-status-calculation/tasks.md`
+- Proposal: `openspec/changes/archive/2026-11-29-add-contract-status-calculation/proposal.md`
+- Specification: `openspec/changes/archive/2026-11-29-add-contract-status-calculation/specs/contract-status/spec.md`
+- Design: `openspec/changes/archive/2026-11-29-add-contract-status-calculation/design.md`
+- Tasks: `openspec/changes/archive/2026-11-29-add-contract-status-calculation/tasks.md`
 - ADR: none for the calculation itself. The ADR triggers in
   `docs/adr/README.md` do not fire for a pure function and a small date
   utility (`date-fns`). The time-zone convention for dates at the API and

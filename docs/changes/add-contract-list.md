@@ -1,11 +1,11 @@
 ---
 change_id: add-contract-list
 date: 2026-11-29
-status: in-progress
+status: shipped
 owners: []
 tags: [contracts, f21, us-021, rn-11, s1-06]
 related_adrs: [ADR-0007]
-openspec_change: openspec/changes/add-contract-list/
+openspec_change: openspec/changes/archive/2026-11-29-add-contract-list/
 ---
 
 # List contracts with notice deadline and status
@@ -90,10 +90,10 @@ pnpm 12.5.1.
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/add-contract-list/proposal.md`
-- Specification: `openspec/changes/add-contract-list/specs/contract-list/spec.md`
-- Design: `openspec/changes/add-contract-list/design.md`
-- Tasks: `openspec/changes/add-contract-list/tasks.md`
+- Proposal: `openspec/changes/archive/2026-11-29-add-contract-list/proposal.md`
+- Specification: `openspec/changes/archive/2026-11-29-add-contract-list/specs/contract-list/spec.md`
+- Design: `openspec/changes/archive/2026-11-29-add-contract-list/design.md`
+- Tasks: `openspec/changes/archive/2026-11-29-add-contract-list/tasks.md`
 - ADR: `docs/adr/0007-contract-day-time-zone-convention.md`
 - Previous change: `docs/changes/add-contract-status-calculation.md`
 
@@ -113,4 +113,4 @@ to run twice.
   product question owned by Fernanda Cavalcanti.
 - The seeded customers are a copy of the prototype data, created only when
   missing. The ERP sync replaces them.
-- `add-contract-status-calculation` is archived separately from this change.
+- `add-contract-status-calculation` and this change were archived together on 2026-11-29.
