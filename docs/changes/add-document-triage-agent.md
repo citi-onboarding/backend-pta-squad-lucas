@@ -20,14 +20,14 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - **Module `src/modules/triage`.**
   - `triage.router.ts` handles only HTTP and the upload errors.
   - `triage.service.ts` orchestrates the request: file check, model availability, agent run, response validation, and the mapping of every outcome to a Problem Details answer.
-  - `triage.agent.ts` is the loop. It runs at most 6 model calls under one 60-second deadline passed to every call as an abort signal.
+  - `triage.agent.ts` is the loop. It runs at most 6 model calls under one 60-second deadline passed to every call as an abort signal. A tool or a customer lookup that never finishes is no longer waited for, and a result that became ready only after the deadline is not returned.
   - `triage.tools.ts` offers four read-only tools: `find_customer`, `list_receivables`, `list_products`, and `list_contracts`. Each returns at most 20 rows in a fixed order.
   - `triage.anthropic-client.ts` is the only code that talks to the provider SDK. It sets `maxRetries: 0` and turns provider failures into two safe errors: a rejected document or a generic failure.
   - `triage-customer-decision.ts` and `cnpj.ts` decide the customer outcome in code.
   - `triage.repository.ts` reads the existing tables and the customer lookup. `triage.unread-documents.repository.ts` writes the not-read record.
-  - `triage.schemas.ts` and `triage.openapi.ts` hold the Zod schemas that both validate the result and generate `openapi.json`.
+  - `triage.schemas.ts` and `triage.openapi.ts` hold the Zod schemas that both validate the result and generate `openapi.json`. `scripts/generate-openapi.ts` and `scripts/check-openapi.ts` import `triage.openapi.js`, so the route is in the committed `openapi.json` and `pnpm openapi:check` compares it.
 - **The PDF is sent natively to the model** as a base64 document block. The backend has no OCR or text extraction.
-- **The customer is decided by code, not by the model.** The model only reports the CNPJs and the customer name written in the document. Code keeps valid 14-digit CNPJs and decides `confirmed`, `needs_choice` (at most 10 options), or `not_found`.
+- **The customer is decided by code, not by the model.** The model only reports the CNPJs and the customer name written in the document. The code does not check them against the text of the PDF (see the risks). Code keeps valid 14-digit CNPJs and decides `confirmed`, `needs_choice` (at most 10 options), or `not_found`.
 - **Additive migration** `20261202120000_s2_03_unread_documents`: the enum `UnreadDocumentReason` (`not_a_pdf`, `unreadable_pdf`) and the table `unread_documents` (`id`, `created_at`, `reason`, `mime_type`, `size_bytes`, `requested_by_id`, with a foreign key to `users`). No applied migration was touched.
 - **Configuration and wiring.** `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` are optional environment variables. `create-app.ts` builds the provider client from them, or accepts a simulated `triageModel` in tests. Dependencies added: `@anthropic-ai/sdk` 1.15.0, `multer` 2.5.0, `@types/multer` 2.3.0.
 - **Privacy details beyond the specification.**
@@ -56,12 +56,14 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - **Security.** Only administrators can call it. The agent has read-only tools and the customer outcome is decided by code, which limits the effect of prompt injection. The key is used only to build the provider client.
 - **Privacy risk, for the requirement owner to assess before real use.** The uploaded PDF, and the customer, receivable, product, and contract rows the tools return, are sent to the model provider (Anthropic). This change does not decide whether that is acceptable for real customer documents.
 - **Known risks and observations.**
+  - **A manipulated model can make code confirm a customer that the PDF does not name.** A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and an administrator sees the result, with its reason and steps, before any later change persists it.
   - **Markdown around the JSON.** A real model may wrap its JSON answer in a markdown code block. That makes the answer invalid, and the corrective retry costs a turn out of the 6. The prompt asks for plain JSON, but no real model has been run yet.
   - **"Read-only" is guaranteed by tests, not by the compiler.** The read repository receives the whole database client, so a future edit could add a write without a type error. Tests prove that the offered tools only read.
   - **Long PDFs may end in `504`.** No page-count rule exists.
   - **Provider error text may change.** The "unreadable PDF" case is recognized from a `400` whose message mentions the PDF, in one adapter with its own test. An unrecognized failure becomes `502`.
   - **`x-request-id` (pending observation, not changed).** The application copies the `x-request-id` request header into the response and into the logs. This predates this change and applies to all routes. The squad decides whether and how to limit it.
   - **`steps` text.** `reason`, `notes`, and `steps` contain text written by the model, which a person reads and must confirm before anything is saved in a later change.
+- **Known limits (recorded in `design.md`, not changed).** No Zod on the provider response or on the upload mime type and size; the `as unknown as` cast in `create-app.ts`; `413` beating `400` when two files are sent and the first is too big; a provider `400` about pages recorded as `unreadable_pdf`; and the PDF sent again in every turn, up to 6 times (cost).
 - **Pending: model choice and the 18 test PDFs.** No real model was called in this change, so there is no accuracy, cost, or latency result. To finish it, the team needs the 18 test PDFs, a non-production key and model name set in `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`, the requirement owner's decision that the test documents may be sent to the provider, and agreed pass criteria. The run must then record what was measured. After that, a separate ADR chooses the production model. It is out of this change and is not written here.
 
 ## Validations executed
@@ -77,22 +79,43 @@ Run in the final pass of this change, on 2026-12-02:
 | `pnpm test:architecture`                                                          | `Test Files 1 passed (1)`, `Tests 3 passed (3)`       |
 | `pnpm openapi:check`                                                              | `scripts/check-openapi.ts` finished without errors    |
 
-Run after the ADR and the indexes were written (Docker available):
+Run right after the fixes of the independent review (the OpenAPI scripts, the deadline for tools and lookups, and three new tests):
 
-| Command                                           | Result                                                                                                                                   |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm verify`                                     | exit 0: 526 tests in 41 files, 3 architecture tests, `Totals: 20 passed, 0 failed`, `openapi:check` and skills check passed              |
-| `pnpm test:coverage`                              | exit 0: 526 tests in 41 files; `All files` 97.87% statements, 96% branches, 97.87% functions, 97.8% lines                                |
-| `pnpm build`                                      | exit 0: `tsc --noEmit` and `tsc -p tsconfig.build.json` finished without errors                                                          |
-| `pnpm test:container`                             | exit 0: image built, all migrations applied including `20261202120000_s2_03_unread_documents`, `Production container smoke test passed.` |
-| `pnpm format:check`                               | exit 1: `Code style issues found in 233 files`                                                                                           |
-| `pnpm exec prettier --check . --end-of-line auto` | exit 0: `All matched files use Prettier code style!`                                                                                     |
+- `pnpm lint`: finished without findings. `pnpm typecheck`: finished without errors.
+- `pnpm test`: `Test Files 41 passed (41)`, `Tests 533 passed (533)`.
+- `pnpm test:architecture`: `Tests 3 passed (3)`.
+- `pnpm openapi:check`: passed, with the triage route now in the committed `openapi.json`.
+- `pnpm spec:validate`: `Totals: 20 passed, 0 failed (20 items)`. `openspec validate add-document-triage-agent --strict --no-interactive`: `Change 'add-document-triage-agent' is valid`.
+- Integration files run by the author with Docker (`create-app-triage`, the triage repositories, and the not-read table): `Test Files 4 passed (4)`, `Tests 32 passed (32)`. The full `pnpm test:integration` is still run by the owner.
+
+Run on the final code, after the review fixes and the last edit of `design.md`:
+
+| Command                                           | Result                                                                                                                                         |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm verify`                                     | exit 0: 533 tests in 41 files, 3 architecture tests, `Totals: 20 passed, 0 failed`, `openapi:check` and skills check passed                    |
+| `pnpm test:coverage`                              | exit 0: 533 tests in 41 files; `All files` 97.87% statements, 96% branches, 97.87% functions, 97.8% lines                                      |
+| `pnpm build`                                      | exit 0: `tsc --noEmit` and `tsc -p tsconfig.build.json` finished without errors                                                                |
+| `pnpm test:container`                             | exit 0: all migrations applied including `20261202120000_s2_03_unread_documents`, `Production container smoke test passed.`, no container left |
+| `pnpm format:check`                               | exit 1: `Code style issues found in 233 files` (earlier run)                                                                                   |
+| `pnpm exec prettier --check . --end-of-line auto` | exit 0: `All matched files use Prettier code style!` (earlier run)                                                                             |
 
 The `format:check` failure comes from line endings: the working copy on this Windows machine uses CRLF (`core.autocrlf=true`) and Prettier expects LF. With `--end-of-line auto` every file passes. CI checks out on Linux, so this was not reproduced there.
 
 Not run by the author of this change:
 
 - `pnpm test:integration`: needs Docker and covers the not-read table, its repository, and the application with the real session guard and database. The owner runs it. Pending.
+
+## Points for the specification owner (task 1.3 stays open)
+
+Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. These assumptions are in `design.md` under "Assumptions awaiting owner review" and were needed to write testable scenarios. They are numbered here only for reference; `design.md` has seven of them, not eight, and does not number them.
+
+- **A1.** The outcome value for "a person must choose" is `needs_choice`; the others are `confirmed` and `not_found`. The customer object is `{ outcome, match, options }`.
+- **A2.** `reason`, `notes`, and the step descriptions are written in Brazilian Portuguese, like the error messages.
+- **A3.** A PDF that the provider rejects as unreadable is recorded as not read with reason `unreadable_pdf`; every other failure is not recorded.
+- **A4.** The texts proposed for the statuses the brief did not word: `400` "Envie exatamente um arquivo PDF no campo file.", `413` "O arquivo excede o limite de 10 MiB.", `503` "A triagem não está disponível neste ambiente.", `504` "A triagem excedeu o limite de 60 segundos. Tente novamente."
+- **A5.** A missing `ANTHROPIC_API_KEY` is treated like a missing model: `503` after the file check.
+- **A6.** The 60-second deadline starts after the file check passes, not when the request arrives.
+- **A7.** Customers are not filtered by status, so inactive customers can be options.
 
 ## Related artifacts
 

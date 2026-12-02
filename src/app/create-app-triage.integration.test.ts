@@ -16,6 +16,7 @@ import type {
   AgentModelClient,
   ModelResponse,
 } from "../modules/triage/triage.agent.js";
+import { parseEnvironment } from "../shared/config/env.js";
 import { hashPassword } from "../shared/security/password.js";
 import { createApp } from "./create-app.js";
 
@@ -373,5 +374,50 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
     expect(response.status).toBe(200);
     const body = response.body as { paths: Record<string, unknown> };
     expect(body.paths["/api/v1/triage"]).toBeDefined();
+  });
+});
+
+// The provider client is built from the environment variables themselves, as
+// the server does at startup: here they are parsed, not hand-made.
+function buildAppFromVariables(variables: Record<string, string>) {
+  return createApp({
+    database: testDatabase.database,
+    environment: parseEnvironment({
+      NODE_ENV: "test",
+      LOG_LEVEL: "silent",
+      DATABASE_URL: testDatabase.databaseUrl,
+      ERP_API_URL: "https://erp.example.invalid",
+      ERP_API_KEY: "fake-erp-key-for-tests",
+      ERP_SYNC_ENABLED: "false",
+      ...variables,
+    }),
+    erpSyncService: erpDouble(),
+  });
+}
+
+describe("POST /api/v1/triage with the model configured by environment variables", () => {
+  it.each([
+    ["a model name but no key", { ANTHROPIC_MODEL: "test-model" }],
+    [
+      "a model name and a blank key",
+      { ANTHROPIC_MODEL: "test-model", ANTHROPIC_API_KEY: "  " },
+    ],
+    ["a key but no model name", { ANTHROPIC_API_KEY: KEY_SENTINEL }],
+  ])("answers 503 with %s", async (_label, variables) => {
+    const app = buildAppFromVariables(variables);
+    const { authorization } = await signIn(app, "ADMIN");
+    const before = await snapshot();
+
+    const response = await request(app)
+      .post("/api/v1/triage")
+      .set("Authorization", authorization)
+      .attach("file", validPdf, "order.pdf");
+
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({
+      detail: "A triagem não está disponível neste ambiente.",
+    });
+    expect(response.text).not.toContain(KEY_SENTINEL);
+    expect(await snapshot()).toEqual(before);
   });
 });

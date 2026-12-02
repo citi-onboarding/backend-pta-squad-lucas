@@ -738,6 +738,86 @@ describe("the 60 second limit", () => {
     expect(model.signals[1]?.aborted).toBe(true);
   });
 
+  it("fails with deadline_exceeded at 60 s when a tool never answers", async () => {
+    vi.useFakeTimers();
+    const repository = fakeRepository();
+    repository.listProducts.mockReturnValue(new Promise(() => undefined));
+    const model = scriptedModel([
+      usingTools(toolCall("t1", "list_products", { search: "rice" })),
+      answer(),
+    ]);
+
+    const promise = run(model, { repository });
+    const assertion = expect(promise).rejects.toMatchObject({
+      code: "deadline_exceeded",
+    });
+    const state = watch(promise);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(state.settled).toBe(true);
+    await assertion;
+    expect(model.requests).toHaveLength(1);
+  });
+
+  it("fails with deadline_exceeded when the customer lookup ends after 60 s", async () => {
+    vi.useFakeTimers();
+    const model = scriptedModel([answer()]);
+    const lateLookup: CustomerLookup = {
+      findByCnpjs: () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve([alfa]);
+          }, 70_000);
+        }),
+      findNameCandidates: () => Promise.resolve([]),
+    };
+
+    const promise = runTriageAgent({
+      pdf,
+      model: model.client,
+      tools: createTriageTools(fakeRepository()),
+      customers: lateLookup,
+    });
+    const assertion = expect(promise).rejects.toMatchObject({
+      code: "deadline_exceeded",
+    });
+    const state = watch(promise);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(state.settled).toBe(true);
+    await assertion;
+  });
+
+  it("does not return a result that was ready only after the deadline", async () => {
+    vi.useFakeTimers();
+    const model = scriptedModel([answer()]);
+    const slowButFinishing: CustomerLookup = {
+      findByCnpjs: () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve([alfa]);
+          }, 60_001);
+        }),
+      findNameCandidates: () => Promise.resolve([]),
+    };
+
+    const promise = runTriageAgent({
+      pdf,
+      model: model.client,
+      tools: createTriageTools(fakeRepository()),
+      customers: slowButFinishing,
+    });
+    const assertion = expect(promise).rejects.toMatchObject({
+      code: "deadline_exceeded",
+    });
+
+    await vi.advanceTimersByTimeAsync(70_000);
+
+    await assertion;
+  });
+
   it("finishes normally when the answers arrive before 60 s", async () => {
     vi.useFakeTimers();
     const model = scriptedModel([slow(20_000, answer())]);

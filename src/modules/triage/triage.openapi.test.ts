@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { createOpenApiDocument } from "../../shared/http/openapi.js";
@@ -89,4 +91,38 @@ describe("document triage OpenAPI contract", () => {
 
     expect(document).not.toMatch(/ANTHROPIC_API_KEY|sk-ant/);
   });
+
+  it("is in the committed openapi.json, with every documented status", () => {
+    const committed = JSON.parse(
+      readFileSync(new URL("../../../openapi.json", import.meta.url), "utf8"),
+    ) as {
+      paths: Record<string, { post?: { responses: Record<string, unknown> } }>;
+    };
+
+    const operation = committed.paths["/api/v1/triage"]?.post;
+
+    expect(Object.keys(operation?.responses ?? {}).sort()).toEqual([
+      "200",
+      "400",
+      "401",
+      "403",
+      "413",
+      "422",
+      "502",
+      "503",
+      "504",
+    ]);
+  });
+
+  it.each(["generate-openapi.ts", "check-openapi.ts"])(
+    "is registered by scripts/%s, so the generated and the checked documents include it",
+    (script) => {
+      const source = readFileSync(
+        new URL(`../../../scripts/${script}`, import.meta.url),
+        "utf8",
+      );
+
+      expect(source).toContain("triage/triage.openapi.js");
+    },
+  );
 });

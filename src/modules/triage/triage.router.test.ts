@@ -247,6 +247,27 @@ describe("a readable PDF is triaged", () => {
     expect(response.status).toBe(200);
   });
 
+  it("does not reject a PDF for having more than 3 pages", async () => {
+    const { app, entries } = createTestApp();
+    const pages = Array.from(
+      { length: 5 },
+      (_, index) => `${String(index + 3)} 0 obj
+<< /Type /Page >>
+endobj
+`,
+    );
+    const fivePages = Buffer.from(
+      `%PDF-1.4
+${pages.join("")}%%EOF`,
+      "latin1",
+    );
+
+    const response = await upload(app, { content: fivePages });
+
+    expect(response.status).toBe(200);
+    expect(entries).toHaveLength(0);
+  });
+
   it("accepts a PDF of exactly 10 MiB", async () => {
     const { app } = createTestApp();
 

@@ -32,7 +32,7 @@ These choices cut across the module, the data contract, and the privacy posture 
 We adopt four decisions as one architecture. Future changes must preserve them unless a new ADR supersedes this one.
 
 1. **The PDF goes to the model natively.** The PDF bytes are sent as a base64 document block. The backend has no OCR and no text extraction, and the file stays in memory and is never stored.
-2. **The customer outcome is decided by code, never by the model.** The model only reports what the document says: the CNPJs and the customer name as written. A pure function keeps valid 14-digit CNPJs and decides `confirmed`, `needs_choice` (at most 10 options), or `not_found`. Nothing the model says about the customer changes that outcome.
+2. **The customer outcome is decided by code, never by the model.** The model only reports what the document says: the CNPJs and the customer name as written. A pure function keeps valid 14-digit CNPJs and decides `confirmed`, `needs_choice` (at most 10 options), or `not_found`. The model never states a customer decision. It does report the CNPJs, and code does not check them against the text of the PDF.
 3. **The agent has only read-only tools.** There are four, each limited to 20 rows in a fixed order: `find_customer`, `list_receivables`, `list_products`, and `list_contracts`. They return stored rows and never a computed credit, overdue, or contract status. No write tool exists.
 4. **Document data goes to an external provider, under limits.**
    - The uploaded PDF, and the customer, receivable, product, and contract rows that the tools return, are sent to Anthropic.
@@ -47,7 +47,7 @@ Whether sending real customer documents to the provider is acceptable has **not*
 
 ### Positive
 
-- A manipulated model cannot change which customer is proposed, and it cannot write anything. The effect of prompt injection is limited to the text of `reason`, `notes`, and `steps`, which a person reads.
+- A manipulated model cannot write anything and cannot state a customer. The effect of prompt injection is limited to the text of `reason`, `notes`, and `steps`, and to the CNPJs it reports, which an administrator sees in the result.
 - Scanned photos and text PDFs follow one path, and the backend has no OCR dependency.
 - The provider is hidden behind one adapter, so a provider failure maps to a safe `502` and no provider message reaches a client or a log.
 - The customer rules are pure code, easy to test and independent of the model chosen later.
@@ -58,6 +58,7 @@ Whether sending real customer documents to the provider is acceptable has **not*
 - The agent depends on a third-party service and its availability, cost, and file limits. A long PDF may end in `504`, because no page-count rule exists.
 - A real model may wrap its JSON answer in a markdown code block. The answer is then invalid, and the corrective retry costs a turn out of the 6.
 - "Read-only" is guaranteed by tests and not by the compiler, because the read repository receives the whole database client.
+- **Residual risk: the reported CNPJ is not verified.** A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and an administrator sees the result, with its reason and steps, before any later change persists it.
 - A new write capability, or sending more data to the provider, needs a new ADR and cannot be added as a routine change.
 
 ## Alternatives considered

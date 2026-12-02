@@ -14,7 +14,7 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 
 - Keep every decision that matters (customer confirmation, error mapping, limits, what is stored) in plain code that unit tests exercise with a simulated model, so the model can be replaced or misbehave without changing the rules.
 - Keep the module isolated: `src/modules/triage` depends only on `src/shared`, and `src/app` wires it.
-- Make a misbehaving or manipulated model unable to do harm: it can only read, and its words never become the customer decision.
+- Make a misbehaving or manipulated model unable to do harm: it can only read, and the customer outcome is decided by code from what the document says. Residual risk: the model reports the CNPJs, and nothing checks them against the PDF (see Risks).
 
 **Non-Goals:**
 
@@ -53,7 +53,7 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 
   Options are the matches ordered by `name` then `erpId`, cut at 10. `match` is filled only for `confirmed`.
 
-- **Rationale:** RN-10 and the prompt-injection requirement need a decision a manipulated model cannot change. The model can still help by querying customers (the find customer tool) to reason, but the result never depends on its claim. The ERP guarantees 14-digit CNPJs, so equality on digits is correct and uses the existing `cnpj` index.
+- **Rationale:** RN-10 and the prompt-injection requirement need a decision that does not take the model's word about the customer. The model can still help by querying customers (the find customer tool) to reason, but the outcome never depends on a customer claim, only on the CNPJs and the name it reports. Those reports are not verified against the PDF (see Risks). The ERP guarantees 14-digit CNPJs, so equality on digits is correct and uses the existing `cnpj` index.
 - **Alternatives rejected:** Letting the model return the customer id (a document could steer it); fuzzy name matching (surprising matches, needs its own spec); confirming a unique name match (the owner decided it is never confirmed).
 
 ### D5: Read-only tools, limited and stable
@@ -70,7 +70,7 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 
 ### D7: One 60-second deadline for the whole triage
 
-- **Choice:** The deadline starts after the file check and is shared by all turns and tools. It is enforced with an abort signal passed to every model call, with SDK automatic retries disabled so the deadline cannot be exceeded. When it fires, the service answers `504`. No page-count rule exists, so a long PDF may end in `504`.
+- **Choice:** The deadline starts after the file check and is shared by all turns and tools. It is enforced with an abort signal passed to every model call, with SDK automatic retries disabled so the deadline cannot be exceeded. A tool or a customer lookup that does not finish is no longer waited for: the wait is cut by the same signal, and a result that became ready only after the deadline is never returned. When it fires, the service answers `504`. No page-count rule exists, so a long PDF may end in `504`.
 - **Rationale:** A single hard limit is simple and honest about the real cost of long documents. Abort on the model call stops spending after the deadline.
 - **Alternatives rejected:** A per-turn timeout (total time would be unbounded); enforcing 3 pages (the owner decided not to, and it would require parsing the PDF).
 
@@ -101,7 +101,7 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 ## Risks / Trade-offs
 
 - [Documents and customer records go to a third-party provider] → For the requirement owner to assess before real use. Only administrators can call the endpoint, only the data the tools return is shared, and the key is server-side. The change does not decide acceptability.
-- [Prompt injection through the PDF] → The model cannot write, cannot decide the customer, and its output is validated and limited to the documented fields. Residual risk: a manipulated model can write misleading `reason`, `notes`, or `steps` text, which a person reads and must confirm before anything is saved in a later change.
+- [Prompt injection through the PDF] → The model cannot write, the outcome is decided by code, and its output is validated and limited to the documented fields. Residual risk: a manipulated model can write misleading `reason`, `notes`, or `steps` text, which a person reads and must confirm before anything is saved in a later change.
 - [Model answers drift from the schema] → Turn-limited retry with corrective feedback and `502` after 6 turns; the loop is tested with scripted models.
 - [Long PDFs end in `504`] → Accepted by the owner. The client can retry; nothing was saved.
 - [A real model may wrap the JSON answer in a markdown code block] → D6 requires the final answer to be plain JSON, so a fenced answer would count as invalid and consume a turn, and a model that always fences would end in `502`. To verify in the round with the 18 test PDFs (measure how often it happens per candidate model). The system prompt already asks for JSON only, with no markdown. If it happens in practice, tolerating a single surrounding code fence must first become a spec change; the tests are not changed before that evidence exists.
@@ -109,7 +109,21 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 - ["Read-only" is guaranteed by tests, not by the compiler] → The read repository receives the whole `Database` type, which also exposes write methods. Today the guarantee comes from the integration test that spies on every database call and checks that only read operations run and no row changes. A future hardening can pass only a read-only `Pick` type of the four tables, so a write would not compile. It is not done here to keep the cycle small.
 - [Cost abuse] → Only administrators, a 10 MiB limit, a 6-turn cap, and the 60-second limit bound the cost per request. No per-user rate limit is added here.
 - [Name search returns noise for short fragments] → The person chooses among at most 10 options and nothing is confirmed from a name.
+- [A manipulated model can make code confirm a customer that the PDF does not name] → A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and an administrator sees the result, with its reason and steps, before any later change persists it. This is not changed here.
 - [Pending observation: `x-request-id` echoed from the client] The application copies the `x-request-id` request header into the response and into the logs. This predates this change and applies to all routes, not only triage. It was not changed here; the squad decides whether and how to limit it.
+
+## Known limits
+
+These were found in an independent review and are recorded, not changed here. Each one is for the squad to decide later.
+
+- **No Zod on the provider response.** `triage.anthropic-client.ts` reads the response fields by hand and skips anything it does not recognize. The model's final answer is validated with Zod, but the provider envelope is not.
+- **No Zod on the upload metadata.** `file.mimetype` and `file.size` from `multer` are used directly. The mime type is only cut at 100 characters before it is recorded.
+- **`as unknown as AnthropicSdk` in `create-app.ts`.** The real SDK client does not match the small `AnthropicSdk` interface by type, so a cast joins them. A change in the SDK signature would not be caught by the compiler.
+- **`413` beats `400` when two files are sent and the first is too big.** Checked: a first file above 10 MiB answers `413`, while a too big second file answers `400`. Both are refusals, but the status depends on the file order.
+- **A provider `400` about pages is recorded as `unreadable_pdf`.** The adapter treats any `400` whose message mentions a PDF as an unreadable document, so a limit on the number of pages (or any other PDF limit) is stored and answered as `422` like a corrupted file.
+- **Cost: the PDF is sent again in every turn.** The first message holds the document and the conversation is sent whole at each model call, so a triage of up to 6 turns sends the same PDF up to 6 times.
+- **Stuck work keeps running after the deadline.** When the 60-second deadline cuts the wait for a stuck tool or customer lookup, that work keeps running in the background and triage only stops waiting for it.
+- **No check of the CNPJ against the PDF.** See the risk above.
 
 ## Migration Plan
 

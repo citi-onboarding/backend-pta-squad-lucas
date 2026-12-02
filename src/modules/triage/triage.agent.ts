@@ -167,16 +167,37 @@ function customerConclusion(decision: CustomerDecision): string {
   }
 }
 
+// Stops waiting for work that does not honor the deadline (a stuck tool or
+// lookup). The work itself may go on, but the triage no longer waits for it.
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(signal.reason as Error);
+    };
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+    work
+      .finally(() => {
+        signal.removeEventListener("abort", onAbort);
+      })
+      .then(resolve, reject);
+  });
+}
+
 // Runs the calls one by one, in order. Each call adds one query step and one
 // result for the model; an invalid request is reported to the model, not thrown.
 async function executeToolCalls(
   tools: TriageTools,
   calls: ToolUseBlock[],
   steps: TriageStep[],
+  signal: AbortSignal,
 ): Promise<ContentBlock[]> {
   const results: ContentBlock[] = [];
   for (const call of calls) {
-    const result = await tools.run(call.name, call.input);
+    const result = await untilAborted(tools.run(call.name, call.input), signal);
     const shownName = safeToolName(tools, call.name);
     steps.push({
       kind: "query",
@@ -233,7 +254,12 @@ async function runLoop(
 
     if (calls.length > 0) {
       messages.push({ role: "assistant", content: response.content });
-      const results = await executeToolCalls(params.tools, calls, steps);
+      const results = await executeToolCalls(
+        params.tools,
+        calls,
+        steps,
+        signal,
+      );
       messages.push({ role: "user", content: results });
       continue;
     }
@@ -245,9 +271,12 @@ async function runLoop(
 
     if (parsed.ok) {
       const { answer } = parsed;
-      const customer = await decideCustomer(
-        { cnpjs: answer.cnpjs, customerName: answer.customerName },
-        params.customers,
+      const customer = await untilAborted(
+        decideCustomer(
+          { cnpjs: answer.cnpjs, customerName: answer.customerName },
+          params.customers,
+        ),
+        signal,
       );
       steps.push(
         {
@@ -256,6 +285,8 @@ async function runLoop(
         },
         { kind: "conclusion", description: customerConclusion(customer) },
       );
+      // A result that became ready only after the deadline is never returned.
+      signal.throwIfAborted();
       return {
         classification: answer.classification,
         reason: answer.reason,
