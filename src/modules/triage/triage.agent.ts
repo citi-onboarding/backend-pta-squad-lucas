@@ -171,13 +171,17 @@ async function executeToolCalls(
   steps: TriageStep[],
 ): Promise<ContentBlock[]> {
   const results: ContentBlock[] = [];
+  const offered = new Set(tools.definitions.map((tool) => tool.name));
   for (const call of calls) {
     const result = await tools.run(call.name, call.input);
+    // The name comes from the model, which reads untrusted text: a name that is
+    // not an offered tool is never shown.
+    const shownName = offered.has(call.name) ? call.name : "unknown";
     steps.push({
       kind: "query",
       description: result.ok
-        ? `Consulta à ferramenta ${call.name}.`
-        : `Consulta à ferramenta ${call.name}: pedido inválido, recusado.`,
+        ? `Consulta à ferramenta ${shownName}.`
+        : `Consulta à ferramenta ${shownName}: pedido inválido, recusado.`,
     });
     results.push({
       type: "tool_result",

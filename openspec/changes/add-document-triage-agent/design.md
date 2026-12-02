@@ -109,6 +109,7 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 - ["Read-only" is guaranteed by tests, not by the compiler] → The read repository receives the whole `Database` type, which also exposes write methods. Today the guarantee comes from the integration test that spies on every database call and checks that only read operations run and no row changes. A future hardening can pass only a read-only `Pick` type of the four tables, so a write would not compile. It is not done here to keep the cycle small.
 - [Cost abuse] → Only administrators, a 10 MiB limit, a 6-turn cap, and the 60-second limit bound the cost per request. No per-user rate limit is added here.
 - [Name search returns noise for short fragments] → The person chooses among at most 10 options and nothing is confirmed from a name.
+- [Pending observation: `x-request-id` echoed from the client] The application copies the `x-request-id` request header into the response and into the logs. This predates this change and applies to all routes, not only triage. It was not changed here; the squad decides whether and how to limit it.
 
 ## Migration Plan
 

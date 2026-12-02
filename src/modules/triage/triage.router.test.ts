@@ -669,4 +669,33 @@ describe("logs hold no document content or personal data", () => {
       }
     }
   });
+
+  it("never logs a tool name that the model invented", async () => {
+    const injected: ModelResponse = {
+      content: [
+        {
+          type: "tool_use",
+          id: "t1",
+          name: "SECRET-TEXT-FROM-THE-DOCUMENT",
+          input: {},
+        },
+        {
+          type: "tool_use",
+          id: "t2",
+          name: "find_customer",
+          input: { name: "Alfa" },
+        },
+      ],
+    };
+    const { app, logLines } = createTestApp({
+      model: modelReturning(injected, answerWith()),
+    });
+
+    const response = await upload(app, { content: validPdf });
+
+    expect(response.status).toBe(200);
+    const everything = logLines.join(" ");
+    expect(everything).not.toContain("SECRET");
+    expect(everything).toContain("find_customer");
+  });
 });

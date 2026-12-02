@@ -58,6 +58,9 @@ export function createTriageService(
   options: TriageServiceOptions,
 ): TriageService {
   const { model, logger } = options;
+  const offeredToolNames = new Set(
+    options.tools.definitions.map((definition) => definition.name),
+  );
 
   // Only the refused file's facts are kept. A failure to save must not change
   // the answer the person gets.
@@ -126,7 +129,9 @@ export function createTriageService(
           tools: {
             definitions: options.tools.definitions,
             run(name, input) {
-              tools.push(name);
+              // The name comes from the model, which reads untrusted text: only
+              // a tool this service offers is ever logged.
+              tools.push(offeredToolNames.has(name) ? name : "unknown");
               return options.tools.run(name, input);
             },
           },

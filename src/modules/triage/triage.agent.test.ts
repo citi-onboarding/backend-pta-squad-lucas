@@ -467,6 +467,26 @@ describe("tools used by the agent", () => {
     expect(text).not.toContain("rec-1");
     expect(text).not.toContain("2020-01-01");
   });
+
+  it("never puts a tool name invented by the model in the steps", async () => {
+    const model = scriptedModel([
+      usingTools(
+        toolCall("t1", "SECRET-TEXT-FROM-THE-DOCUMENT", {}),
+        toolCall("t2", "find_customer", {}),
+      ),
+      answer(),
+    ]);
+
+    const result = await run(model);
+
+    const queries = result.steps
+      .filter((step) => step.kind === "query")
+      .map((step) => step.description);
+    expect(queries).toHaveLength(2);
+    expect(JSON.stringify(result.steps)).not.toContain("SECRET");
+    expect(queries[0]).toContain("unknown");
+    expect(queries[1]).toContain("find_customer");
+  });
 });
 
 describe("the final answer is validated", () => {
