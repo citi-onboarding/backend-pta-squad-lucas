@@ -1,0 +1,85 @@
+import request from "supertest";
+import { describe, expect, it, vi } from "vitest";
+
+import { createTestEnvironment } from "../../tests/support/test-environment.js";
+import { createSessionToken } from "../modules/authentication/session-token.js";
+import type { Database } from "../shared/database/create-database.js";
+import type { Role } from "../shared/database/generated/enums.js";
+import { createLogger } from "../shared/logging/logger.js";
+import { createApp } from "./create-app.js";
+import { createDefaultErpSyncService } from "./erp-sync-runtime.js";
+
+const environment = createTestEnvironment();
+
+function createDatabaseForRole(role: Role | null) {
+  return {
+    $queryRaw: vi.fn().mockResolvedValue(
+      role
+        ? [
+            {
+              id: "user-1",
+              name: "Test User",
+              email: "user@distrilux.com.br",
+              role,
+              erpSellerName: null,
+            },
+          ]
+        : [],
+    ),
+    receivable: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    user: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+  } as unknown as Database;
+}
+
+function createTestApp(role: Role | null) {
+  const database = createDatabaseForRole(role);
+  const erpSyncService = createDefaultErpSyncService({
+    database,
+    environment,
+    logger: createLogger(environment),
+  });
+  return createApp({
+    database,
+    environment,
+    erpSyncService,
+    now: () => new Date("2026-11-19T15:00:00.000Z"),
+  });
+}
+
+describe("createApp /api/v1/overdue-customers role access", () => {
+  it("answers 401 without credentials", async () => {
+    const response = await request(createTestApp(null)).get(
+      "/api/v1/overdue-customers",
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it.each(["SELLER", "ADMIN"] as const)(
+    "answers 403 for %s role",
+    async (role) => {
+      const token = createSessionToken();
+      const response = await request(createTestApp(role))
+        .get("/api/v1/overdue-customers")
+        .set("Authorization", `Bearer ${token}`);
+
+      expect(response.status).toBe(403);
+    },
+  );
+
+  it.each(["MANAGER", "FINANCE"] as const)(
+    "answers 200 for %s role",
+    async (role) => {
+      const token = createSessionToken();
+      const response = await request(createTestApp(role))
+        .get("/api/v1/overdue-customers")
+        .set("Authorization", `Bearer ${token}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ sellers: [], items: [] });
+    },
+  );
+});
