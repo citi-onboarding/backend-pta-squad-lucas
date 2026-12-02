@@ -22,12 +22,12 @@ Every cycle below follows the strict Red-Green-Refactor flow of `AGENTS.md`: the
 
 - [x] 4.1 Red: the developer writes tests for `find_customer`, `list_receivables`, `list_products`, and `list_contracts` against an in-memory read-only repository: Zod validation of inputs, at most 20 records, stable order, raw fields only, error result for invalid arguments and for an unknown tool name, and exactly four tools offered. Run them and record the failing output.
 - [x] 4.2 Green: implement `triage.tools.ts` and the read-only repository interface; add the Prisma implementation with a database integration test for ordering and the 20-record cut.
-- [ ] 4.3 Refactor with all tests green and record the evidence.
+- [x] 4.3 Refactor dispensed by the owner: the structure is clean and has no duplication; the only loose end is the placement of one small error class, which does not justify a cycle. The compiler-level read-only hardening is recorded as a known limitation in design.md.
 
 ## 5. Cycle 4 — Agent loop with a simulated model (spec: result, untrusted content, turns, steps, time limit)
 
-- [ ] 5.1 Red: the developer writes `triage.agent.test.ts` with a scripted simulated model covering: valid answer on the first turn; tool calls followed by an answer; invalid answer retried with corrective feedback; turns exhausted at 6 and never a 7th call; classification as `order`, `contract`, and `other` with a reason; the Escada discount request shown only as a note with no effect; an injected instruction that the model obeys but cannot change the customer outcome; steps listing one read, one query per tool call in order, and the conclusions; no computed credit, overdue, or contract status in the result; deadline of 60 seconds counted across turns with no call after it fires. Run them and record the failing output.
-- [ ] 5.2 Green: implement `triage.agent.ts` and `triage.prompt.ts` with the model client as an injected interface, until those tests pass.
+- [x] 5.1 Red: the developer writes `triage.agent.test.ts` with a scripted simulated model covering: valid answer on the first turn; tool calls followed by an answer; invalid answer retried with corrective feedback; turns exhausted at 6 and never a 7th call; classification as `order`, `contract`, and `other` with a reason; the Escada discount request shown only as a note with no effect; an injected instruction that the model obeys but cannot change the customer outcome; steps listing one read, one query per tool call in order, and the conclusions; no computed credit, overdue, or contract status in the result; deadline of 60 seconds counted across turns with no call after it fires. Run them and record the failing output.
+- [x] 5.2 Green: implement `triage.agent.ts` and `triage.prompt.ts` with the model client as an injected interface, until those tests pass.
 - [ ] 5.3 Refactor with all tests green and record the evidence.
 
 ## 6. Cycle 5 — Endpoint, upload, errors, and the not-read record (spec: access, upload contract, unreadable files, provider failures, model availability, nothing saved)
