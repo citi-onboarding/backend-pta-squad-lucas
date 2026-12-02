@@ -14,6 +14,9 @@ import { createContractsRouter } from "../modules/contracts/contracts.router.js"
 import { createContractsService } from "../modules/contracts/contracts.service.js";
 import { createErpSyncRouter } from "../modules/erp-sync/erp-sync.router.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
+import { PrismaOverdueCustomersRepository } from "../modules/overdue-customers/overdue-customers.repository.js";
+import { createOverdueCustomersRouter } from "../modules/overdue-customers/overdue-customers.router.js";
+import { createOverdueCustomersService } from "../modules/overdue-customers/overdue-customers.service.js";
 import type { Environment } from "../shared/config/env.js";
 import type { Database } from "../shared/database/create-database.js";
 import { createOpenApiDocument } from "../shared/http/openapi.js";
@@ -166,6 +169,17 @@ export function createApp(options: CreateAppOptions): Express {
       managerGuard: requireRole("MANAGER"),
       service: createContractsService({
         repository: new PrismaContractsRepository(database),
+        now: options.now ?? (() => new Date()),
+      }),
+    }),
+  );
+
+  app.use(
+    "/api/v1/overdue-customers",
+    createOverdueCustomersRouter({
+      accessGuard: requireRole("MANAGER", "FINANCE"),
+      service: createOverdueCustomersService({
+        repository: new PrismaOverdueCustomersRepository(database),
         now: options.now ?? (() => new Date()),
       }),
     }),

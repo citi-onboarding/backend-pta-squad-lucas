@@ -485,6 +485,101 @@
         ],
         "additionalProperties": false
       },
+      "OverdueCustomerItem": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "code",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "seller": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "overdueCents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxDaysLate": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "receivables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "erpId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "installment": {
+                  "type": "string"
+                },
+                "dueDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "daysLate": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "amountCents": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "erpId",
+                "installment",
+                "dueDate",
+                "daysLate",
+                "amountCents"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "customer",
+          "seller",
+          "overdueCents",
+          "maxDaysLate",
+          "receivables"
+        ],
+        "additionalProperties": false
+      },
       "UserListItem": {
         "type": "object",
         "properties": {
@@ -1596,6 +1691,199 @@
           },
           "409": {
             "description": "A synchronization is already in progress"
+          }
+        }
+      }
+    },
+    "/api/v1/overdue-customers": {
+      "get": {
+        "tags": [
+          "Overdue Customers"
+        ],
+        "summary": "List customers with unpaid past-due receivables ordered from longest delay to shortest",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": false,
+            "name": "sellerId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Overdue customers ordered by maxDaysLate descending with portfolio filter metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sellers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "customer": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "code",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "seller": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "overdueCents": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "maxDaysLate": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0
+                          },
+                          "receivables": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "erpId": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0
+                                },
+                                "installment": {
+                                  "type": "string"
+                                },
+                                "dueDate": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "daysLate": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0
+                                },
+                                "amountCents": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "erpId",
+                                "installment",
+                                "dueDate",
+                                "daysLate",
+                                "amountCents"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "customer",
+                          "seller",
+                          "overdueCents",
+                          "maxDaysLate",
+                          "receivables"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sellers",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manager or finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
