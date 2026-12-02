@@ -76,6 +76,18 @@ export interface TriageTools {
   run(name: string, input: unknown): Promise<ToolResult>;
 }
 
+// The one rule for showing a tool name outside the model exchange (logs and
+// steps). The name comes from the model, which reads untrusted text, so only
+// a tool that is offered is ever shown.
+export function safeToolName(
+  tools: Pick<TriageTools, "definitions">,
+  name: string,
+): string {
+  return tools.definitions.some((tool) => tool.name === name)
+    ? name
+    : "unknown";
+}
+
 interface Tool {
   name: string;
   description: string;
