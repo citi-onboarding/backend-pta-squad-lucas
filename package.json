@@ -41,6 +41,7 @@
     "prepare": "husky && node scripts/check-agent-skills.mjs --sync"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.15.0",
     "@asteasolutions/zod-to-openapi": "9.1.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
@@ -51,6 +52,7 @@
     "express": "5.3.0",
     "express-rate-limit": "8.7.4",
     "helmet": "8.3.0",
+    "multer": "2.5.0",
     "node-cron": "4.6.0",
     "pg": "8.23.1",
     "pino": "9.14.0",
@@ -63,6 +65,7 @@
     "@fission-ai/openspec": "1.9.0",
     "@types/cors": "2.8.19",
     "@types/express": "5.0.6",
+    "@types/multer": "2.3.0",
     "@types/node": "22.19.15",
     "@types/pg": "8.23.1",
     "@types/supertest": "6.0.3",
