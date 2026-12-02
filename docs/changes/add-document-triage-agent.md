@@ -1,0 +1,130 @@
+---
+change_id: add-document-triage-agent
+date: 2026-12-02
+status: in-progress
+owners: []
+tags: [triage, ai-agent, pdf, f18, s2-03, rn-10, rn-19]
+related_adrs: [ADR-0008]
+openspec_change: openspec/changes/add-document-triage-agent/
+---
+
+# Document triage agent
+
+## Objective
+
+Purchase orders, contracts, and scanned photos arrive as PDF files that a person reads, classifies, and matches to a customer by hand. This change adds an administrator-only endpoint where a read-only AI agent reads one PDF and proposes its classification and its customer, while a person stays in control: nothing read from the document is saved or acted on (`RN-10`, `RN-19`).
+
+## Change made
+
+- **Endpoint.** `POST /api/v1/triage` receives one PDF in the `file` field of a `multipart/form-data` request (10 MiB limit, kept in memory and never written to disk). It sits behind `requireRole("ADMIN")`, so the guard runs before the upload is read.
+- **Module `src/modules/triage`.**
+  - `triage.router.ts` handles only HTTP and the upload errors.
+  - `triage.service.ts` orchestrates the request: file check, model availability, agent run, response validation, and the mapping of every outcome to a Problem Details answer.
+  - `triage.agent.ts` is the loop. It runs at most 6 model calls under one 60-second deadline passed to every call as an abort signal.
+  - `triage.tools.ts` offers four read-only tools: `find_customer`, `list_receivables`, `list_products`, and `list_contracts`. Each returns at most 20 rows in a fixed order.
+  - `triage.anthropic-client.ts` is the only code that talks to the provider SDK. It sets `maxRetries: 0` and turns provider failures into two safe errors: a rejected document or a generic failure.
+  - `triage-customer-decision.ts` and `cnpj.ts` decide the customer outcome in code.
+  - `triage.repository.ts` reads the existing tables and the customer lookup. `triage.unread-documents.repository.ts` writes the not-read record.
+  - `triage.schemas.ts` and `triage.openapi.ts` hold the Zod schemas that both validate the result and generate `openapi.json`.
+- **The PDF is sent natively to the model** as a base64 document block. The backend has no OCR or text extraction.
+- **The customer is decided by code, not by the model.** The model only reports the CNPJs and the customer name written in the document. Code keeps valid 14-digit CNPJs and decides `confirmed`, `needs_choice` (at most 10 options), or `not_found`.
+- **Additive migration** `20261202120000_s2_03_unread_documents`: the enum `UnreadDocumentReason` (`not_a_pdf`, `unreadable_pdf`) and the table `unread_documents` (`id`, `created_at`, `reason`, `mime_type`, `size_bytes`, `requested_by_id`, with a foreign key to `users`). No applied migration was touched.
+- **Configuration and wiring.** `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` are optional environment variables. `create-app.ts` builds the provider client from them, or accepts a simulated `triageModel` in tests. Dependencies added: `@anthropic-ai/sdk` 1.15.0, `multer` 2.5.0, `@types/multer` 2.3.0.
+- **Privacy details beyond the specification.**
+  - A tool name chosen by the model is shown in the steps and in the logs only when it is one of the offered tools. Otherwise it appears as `unknown`. A single function, `safeToolName`, applies this rule in both places.
+  - The sweep of the privacy requirements found this leak: the model reads untrusted text and could name a tool after document content.
+
+## Resulting behavior
+
+- A readable PDF answers `200` with `classification` (`order`, `contract`, or `other`), `reason`, `customer` (`outcome`, `match`, `options`), `notes`, and `steps`.
+- Exactly one valid CNPJ that matches exactly one customer answers `confirmed`. Several valid CNPJs, several matches, or a name-only match answer `needs_choice`. Nothing found answers `not_found`.
+- A request written inside the document, such as a discount, appears only as a note and changes nothing. Computed credit, overdue, or contract status never appear in the result.
+- Without credentials the answer is `401`. For a non-administrator it is `403`. The static administrator token grants nothing here. Both happen before any upload parsing or model call.
+- A missing file, a file in another field, more than one file, or a request that is not multipart answers `400`. A file above 10 MiB answers `413`, and `413` wins over `422` and `503`. A file of exactly 10 MiB is accepted.
+- A file that is not a PDF (checked by its `%PDF-` signature, whatever its name or declared type) or that is empty answers `422` "Não foi possível ler este arquivo", and one not-read record is saved. A PDF that the provider rejects as unreadable answers the same `422` and is saved as `unreadable_pdf`. A failure to save the record does not change the `422`.
+- When no model is configured, a readable PDF answers `503`. The file check happens first, so an unreadable file still answers `422` and is recorded.
+- Exceeding 60 seconds answers `504`. A provider failure, six turns without a valid answer, a database failure inside a tool, or a result that breaks the published schema answers `502`. No provider or database message reaches the client. Nothing is recorded on these failures.
+- Logs carry only status, duration, number of turns, and tool names. The PDF content, filename, CNPJ, customer name, key, and provider messages never appear in logs, response bodies, response headers, or `openapi.json`.
+- The not-read record keeps only the reason, the declared mime type cut at 100 characters, the size, the date, and the requesting user.
+
+## Impact
+
+- **API.** One new route, documented in the generated `openapi.json` with `200`, `400`, `401`, `403`, `413`, `422`, `502`, `503`, and `504`. No existing route changed.
+- **Database.** One additive migration (a table, an enum, and a foreign key). Rollback would be a corrective migration that drops the table; the previous code ignores it.
+- **Environment and compatibility.** Two optional variables. Environments without them keep working, and only this endpoint answers `503`. The Prisma client was regenerated.
+- **Dependencies.** Three packages added, listed above.
+- **Security.** Only administrators can call it. The agent has read-only tools and the customer outcome is decided by code, which limits the effect of prompt injection. The key is used only to build the provider client.
+- **Privacy risk, for the requirement owner to assess before real use.** The uploaded PDF, and the customer, receivable, product, and contract rows the tools return, are sent to the model provider (Anthropic). This change does not decide whether that is acceptable for real customer documents.
+- **Known risks and observations.**
+  - **Markdown around the JSON.** A real model may wrap its JSON answer in a markdown code block. That makes the answer invalid, and the corrective retry costs a turn out of the 6. The prompt asks for plain JSON, but no real model has been run yet.
+  - **"Read-only" is guaranteed by tests, not by the compiler.** The read repository receives the whole database client, so a future edit could add a write without a type error. Tests prove that the offered tools only read.
+  - **Long PDFs may end in `504`.** No page-count rule exists.
+  - **Provider error text may change.** The "unreadable PDF" case is recognized from a `400` whose message mentions the PDF, in one adapter with its own test. An unrecognized failure becomes `502`.
+  - **`x-request-id` (pending observation, not changed).** The application copies the `x-request-id` request header into the response and into the logs. This predates this change and applies to all routes. The squad decides whether and how to limit it.
+  - **`steps` text.** `reason`, `notes`, and `steps` contain text written by the model, which a person reads and must confirm before anything is saved in a later change.
+- **Pending: model choice and the 18 test PDFs.** No real model was called in this change, so there is no accuracy, cost, or latency result. To finish it, the team needs the 18 test PDFs, a non-production key and model name set in `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`, the requirement owner's decision that the test documents may be sent to the provider, and agreed pass criteria. The run must then record what was measured. After that, a separate ADR chooses the production model. It is out of this change and is not written here.
+
+## Validations executed
+
+Run in the final pass of this change, on 2026-12-02:
+
+| Command                                                                           | Result                                                |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `pnpm exec openspec validate add-document-triage-agent --strict --no-interactive` | `Change 'add-document-triage-agent' is valid`         |
+| `pnpm lint`                                                                       | `eslint .` finished without findings                  |
+| `pnpm typecheck`                                                                  | `tsc --noEmit` finished without errors                |
+| `pnpm test`                                                                       | `Test Files 41 passed (41)`, `Tests 526 passed (526)` |
+| `pnpm test:architecture`                                                          | `Test Files 1 passed (1)`, `Tests 3 passed (3)`       |
+| `pnpm openapi:check`                                                              | `scripts/check-openapi.ts` finished without errors    |
+
+Run after the ADR and the indexes were written (Docker available):
+
+| Command                                           | Result                                                                                                                                   |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm verify`                                     | exit 0: 526 tests in 41 files, 3 architecture tests, `Totals: 20 passed, 0 failed`, `openapi:check` and skills check passed              |
+| `pnpm test:coverage`                              | exit 0: 526 tests in 41 files; `All files` 97.87% statements, 96% branches, 97.87% functions, 97.8% lines                                |
+| `pnpm build`                                      | exit 0: `tsc --noEmit` and `tsc -p tsconfig.build.json` finished without errors                                                          |
+| `pnpm test:container`                             | exit 0: image built, all migrations applied including `20261202120000_s2_03_unread_documents`, `Production container smoke test passed.` |
+| `pnpm format:check`                               | exit 1: `Code style issues found in 233 files`                                                                                           |
+| `pnpm exec prettier --check . --end-of-line auto` | exit 0: `All matched files use Prettier code style!`                                                                                     |
+
+The `format:check` failure comes from line endings: the working copy on this Windows machine uses CRLF (`core.autocrlf=true`) and Prettier expects LF. With `--end-of-line auto` every file passes. CI checks out on Linux, so this was not reproduced there.
+
+Not run by the author of this change:
+
+- `pnpm test:integration`: needs Docker and covers the not-read table, its repository, and the application with the real session guard and database. The owner runs it. Pending.
+
+## Related artifacts
+
+- Proposal: `openspec/changes/add-document-triage-agent/proposal.md`
+- Design: `openspec/changes/add-document-triage-agent/design.md`
+- Tasks: `openspec/changes/add-document-triage-agent/tasks.md`
+- Specification: `openspec/changes/add-document-triage-agent/specs/document-triage/`
+- Related ADRs: [ADR-0008](../adr/0008-document-triage-agent-architecture.md), proposed, for the agent architecture. The ADR for the production model (0009) is pending: it depends on the run with the 18 test PDFs and does not exist yet.
+
+## Usage
+
+- Set `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` in the backend environment. Both are optional; without them the endpoint answers `503` for a readable PDF.
+- Sign in as an administrator and send `POST /api/v1/triage` as `multipart/form-data` with one PDF in the field `file`. The Bearer access token or the session cookie is accepted. The static administrator token is not.
+- The result is a proposal only: a person confirms it in a later change before anything is saved.
+
+## Implementation notes
+
+- **ADR assessment.** `docs/adr/` went up to `0007`, so the new record is `0008`, created with status Proposed.
+  - **Deserves an ADR, as one record titled "Document triage agent architecture" (`0008`, Proposed).** It records four choices with real alternatives, and the triggers of `docs/adr/README.md` fire: a durable boundary (the native PDF and the read-only tools), a security and privacy invariant (the customer decided by code, never by the model), and a significant provider and dependency (Anthropic).
+    - The PDF goes natively to the model, with no OCR.
+    - The customer outcome is decided by code.
+    - The agent has only read-only tools.
+    - Document data is sent to an external provider.
+  - **Does not deserve an ADR; recorded in the design of this change.**
+    - The 6-turn cap and the 60-second deadline are local limits that are easy to change.
+    - The `multer` memory storage and the 10 MiB limit are a routine implementation detail.
+    - The `%PDF-` signature check is a routine implementation detail.
+    - The `unread_documents` table is a local, additive, reversible storage choice.
+    - The error mapping to Problem Details follows the existing pattern.
+    - Logging only status, duration, turns, and tool names applies the existing rule.
+    - The Zod and OpenAPI contract follows `AGENTS.md`.
+    - `safeToolName` is a local rule.
+  - **Not decided here: the production model.** The ADR that chooses it depends on the 18-PDF run and is separate. It must not be written as accepted before that run exists.
+- The `x-request-id` observation is also recorded in the risks of `design.md`.
+- The integration tests and the change archive are not done. Archiving needs its own explicit confirmation.
