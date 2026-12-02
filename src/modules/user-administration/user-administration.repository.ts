@@ -1,4 +1,8 @@
 import type { Database } from "../../shared/database/create-database.js";
+import {
+  lockCustomerPortfolio,
+  reconcileCustomerPortfolio,
+} from "../../shared/database/customer-portfolio.js";
 import type {
   IssueOutcome,
   NewInvitation,
@@ -101,9 +105,19 @@ export class UserAdministrationRepository implements UserAdministrationStore {
     now: Date,
   ): Promise<RegisterOutcome> {
     try {
-      const row = await this.database.user.create({
-        data: { ...user, invitations: { create: invitation } },
-        select: accountSelect(now),
+      // Account, invitation and portfolio links commit together or not at all.
+      const row = await this.database.$transaction(async (transaction) => {
+        if (user.role === "SELLER") {
+          await lockCustomerPortfolio(transaction);
+        }
+        const created = await transaction.user.create({
+          data: { ...user, invitations: { create: invitation } },
+          select: accountSelect(now),
+        });
+        if (user.role === "SELLER" && user.erpSellerName !== null) {
+          await reconcileCustomerPortfolio(transaction, user.erpSellerName);
+        }
+        return created;
       });
       return { kind: "created", account: toAccount(row) };
     } catch (error) {

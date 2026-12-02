@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                       | Title                                         | Status      | Related ADRs       |
 | ------------------------------- | --------------------------------------------- | ----------- | ------------------ |
+| link-customer-seller-portfolio  | Link synchronized customers to sellers        | in-progress | ADR-0008           |
 | create-backend-foundation       | Create the backend foundation                 | shipped     | —                  |
 | s1-01-data-model                | Sprint 1 data model                           | shipped     | ADR-0001           |
 | s1-02-erp-client                | ERP read client                               | in-progress | ADR-0002           |
