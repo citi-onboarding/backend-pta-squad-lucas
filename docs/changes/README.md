@@ -28,21 +28,22 @@ to date as the change evolves.
 
 ## Index
 
-| Change ID                       | Title                                         | Status      | Related ADRs       |
-| ------------------------------- | --------------------------------------------- | ----------- | ------------------ |
-| create-backend-foundation       | Create the backend foundation                 | shipped     | —                  |
-| s1-01-data-model                | Sprint 1 data model                           | shipped     | ADR-0001           |
-| s1-02-erp-client                | ERP read client                               | in-progress | ADR-0002           |
-| s1-03-erp-sync                  | ERP synchronization                           | in-progress | ADR-0003           |
-| s1-04-user-authentication       | User authentication (backend)                 | in-progress | ADR-0004           |
-| s1-04-role-authorization        | Role authorization (sync routes)              | in-progress | ADR-0003, ADR-0004 |
-| s1-04-user-administration       | User administration and invitations           | in-progress | ADR-0005           |
-| s1-04-role-guard                | Role guard for any set of roles               | in-progress | ADR-0004           |
-| s1-07-history-load              | Historical spreadsheet cleaning and load      | in-progress | ADR-0006           |
-| s1-08-churn-features            | Monthly customer churn feature computation    | in-progress | ADR-0001, ADR-0006 |
-| add-contract-status-calculation | Contract notice status calculation            | shipped     | ADR-0007           |
-| add-contract-list               | Contract list with notice deadline and status | shipped     | ADR-0007           |
-| fix-contract-seed-customer-link | Link seeded contracts to customers by CNPJ    | in-progress | —                  |
+| Change ID                       | Title                                         | Status      | Related ADRs                 |
+| ------------------------------- | --------------------------------------------- | ----------- | ---------------------------- |
+| create-backend-foundation       | Create the backend foundation                 | shipped     | —                            |
+| s1-01-data-model                | Sprint 1 data model                           | shipped     | ADR-0001                     |
+| s1-02-erp-client                | ERP read client                               | in-progress | ADR-0002                     |
+| s1-03-erp-sync                  | ERP synchronization                           | in-progress | ADR-0003                     |
+| s1-04-user-authentication       | User authentication (backend)                 | in-progress | ADR-0004                     |
+| s1-04-role-authorization        | Role authorization (sync routes)              | in-progress | ADR-0003, ADR-0004           |
+| s1-04-user-administration       | User administration and invitations           | in-progress | ADR-0005                     |
+| s1-04-role-guard                | Role guard for any set of roles               | in-progress | ADR-0004                     |
+| s1-07-history-load              | Historical spreadsheet cleaning and load      | in-progress | ADR-0006                     |
+| s1-08-churn-features            | Monthly customer churn feature computation    | in-progress | ADR-0001, ADR-0006           |
+| add-contract-status-calculation | Contract notice status calculation            | shipped     | ADR-0007                     |
+| add-contract-list               | Contract list with notice deadline and status | shipped     | ADR-0007                     |
+| fix-contract-seed-customer-link | Link seeded contracts to customers by CNPJ    | in-progress | —                            |
+| s2-08-overdue-customers         | List customers with overdue receivables       | in-progress | ADR-0001, ADR-0004, ADR-0007 |
 
 <!--
 Add one row per change doc.
