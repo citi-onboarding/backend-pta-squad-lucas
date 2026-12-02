@@ -1,0 +1,128 @@
+## Context
+
+See `proposal.md` for motivation and `specs/document-triage/spec.md` for the observable behavior. This document explains how to build it inside the existing architecture.
+
+- The data the agent reads already exists: `Customer` (`erpId`, `name`, 14-digit `cnpj` guaranteed by the ERP schema), `Receivable`, `Product`, and `Contract` in `prisma/schema.prisma`. The `contracts`, `erp-sync`, `authentication`, and `user-administration` modules exist, and modules must not import each other.
+- Administrator-only routes are wired in `src/app/create-app.ts` with `requireRole("ADMIN")`, which composes the role guard from the authentication service. The synchronization router receives the guard as `adminGuard`; the triage router will do the same.
+- Errors are RFC 9457 through `HttpProblem` and `problemHandler` in `src/shared/http/problem.ts`. OpenAPI is generated from Zod schemas (`@asteasolutions/zod-to-openapi`).
+- Environment variables are validated in `src/shared/config/env.ts`. `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` are optional there, with empty strings read as not configured (Red tests already exist in `env.test.ts`).
+- `@anthropic-ai/sdk` 1.15.0, `multer` 2.5.0, and `@types/multer` 2.3.0 are approved and installed.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Keep every decision that matters (customer confirmation, error mapping, limits, what is stored) in plain code that unit tests exercise with a simulated model, so the model can be replaced or misbehave without changing the rules.
+- Keep the module isolated: `src/modules/triage` depends only on `src/shared`, and `src/app` wires it.
+- Make a misbehaving or manipulated model unable to do harm: it can only read, and its words never become the customer decision.
+
+**Non-Goals:**
+
+- A read-only database role for the agent tools. The tools expose only read queries by construction; a dedicated database role is a separate hardening step.
+- Streaming the step by step while the agent works. Steps are returned with the final result.
+- Retries of a failed triage on the server side. The client is told to try again.
+- Choosing the production model. Until the later ADR, the model name is whatever `ANTHROPIC_MODEL` holds.
+
+## Decisions
+
+### D1: One module with injected ports; reads go through shared database access
+
+- **Choice:** Create `src/modules/triage` with `triage.router.ts` (HTTP only), `triage.agent.ts` (the loop), `triage.tools.ts` (the four read tools), `triage.prompt.ts` (system prompt text), `triage.agent.test.ts` (loop tests with a simulated model), plus schemas, a service that orchestrates the request, a customer-resolution function, a read-only repository over the shared Prisma client, a repository for the not-read record, and the OpenAPI registration, all with kebab-case names and no barrel files. The agent receives a model-client interface and the tools receive a read-only repository interface; `src/app` creates the real implementations (Anthropic SDK client, Prisma) and injects them. Tests inject a scripted model.
+- **Rationale:** `AGENTS.md` forbids instantiating external libraries inside controllers and use cases and forbids module-to-module imports. "Use the existing modules" is met by reading the existing tables, not by importing the `contracts` module.
+- **Alternatives rejected:** Importing the contracts or erp-sync repositories (breaks module isolation); calling the HTTP endpoints of other modules from the tools (couples the agent to routes and sessions); one large file for agent, tools, and prompt (mixes responsibilities).
+
+### D2: Request pipeline and order of checks
+
+- **Choice:** Router order: administrator guard → upload parsing with `multer` memory storage (`limits: { fileSize: 10 MiB, files: 1 }`, field `file`) → file check → model availability → agent run → response validation. `multer` errors map to Problem Details: missing or extra file `400`, size limit `413`. The file check reads the content: a PDF must start with the `%PDF-` signature, and an empty or unmatched content is `not_a_pdf`. The declared mime type is stored as sent by the client (truncated to 100 characters) and is never trusted for the decision. The model-availability check comes after the file check, as the owner decided, so a bad file is always recorded.
+- **Rationale:** The order is observable behavior in the spec. Checking by signature defeats a PNG named `order.pdf`. Memory storage avoids writing documents to disk, which supports "the PDF is never stored".
+- **Alternatives rejected:** Disk storage (leaves document copies on the server); trusting `Content-Type` or the extension (trivially forged); checking the model before the file (a misconfigured environment would hide unreadable-file records).
+
+### D3: The PDF goes to the model natively
+
+- **Choice:** The PDF bytes are sent to the model as a base64 `document` content block in the first user message. No OCR or text extraction exists in the backend.
+- **Rationale:** Scanned photos have no text layer; native reading handles text and images in one path and removes a dependency. The 10 MiB upload cap keeps the request under the provider's file limits. The provider rejecting a PDF maps to `unreadable_pdf` (D8).
+- **Alternatives rejected:** Local OCR plus text prompts (new dependency, worse accuracy on photos, more code); page splitting (not needed, and page counts are not enforced).
+
+### D4: Customer confirmation is code, not model output
+
+- **Choice:** The model's final answer carries `classification`, `reason`, `notes`, and the extracted identifiers `cnpjs` (list of strings as written in the document) and `customerName` (string or null), plus nothing that states a customer decision. A pure function then decides the outcome:
+  1. Normalize each CNPJ to digits, keep only 14-digit values with valid check digits, remove duplicates.
+  2. Exactly one valid CNPJ: look up customers by those digits. One customer → `confirmed`; several → `needs_choice`; none → `not_found`.
+  3. Two or more valid CNPJs: look up customers by any of them. At least one → `needs_choice` (never `confirmed`); none → `not_found`.
+  4. No valid CNPJ: search by name with case-insensitive containment, no accent folding. At least one match → `needs_choice`; none, or a blank name → `not_found`.
+
+  Options are the matches ordered by `name` then `erpId`, cut at 10. `match` is filled only for `confirmed`.
+
+- **Rationale:** RN-10 and the prompt-injection requirement need a decision a manipulated model cannot change. The model can still help by querying customers (the find customer tool) to reason, but the result never depends on its claim. The ERP guarantees 14-digit CNPJs, so equality on digits is correct and uses the existing `cnpj` index.
+- **Alternatives rejected:** Letting the model return the customer id (a document could steer it); fuzzy name matching (surprising matches, needs its own spec); confirming a unique name match (the owner decided it is never confirmed).
+
+### D5: Read-only tools, limited and stable
+
+- **Choice:** Four tools, each with a Zod input schema and a Zod output schema: `find_customer` (by CNPJ digits or name fragment), `list_receivables` (by customer id), `list_products` (by description fragment), and `list_contracts` (by customer id). Each returns at most 20 rows with a fixed order (customers by name then `erpId`; receivables by due date then `erpId`; products by description then `erpId`; contracts by start date then number) and the raw stored fields only. No tool computes credit, overdue, or contract status (`RN-19`), and no tool writes. An invalid call or unknown tool name returns an error result to the model and the loop continues.
+- **Rationale:** The tools give the model context to describe a document (for example that an order's customer has contracts) while the rules stay in code. A fixed order makes the 20-record cut reproducible and testable. The result shown to the administrator never includes tool rows, only the steps that describe the calls.
+- **Alternatives rejected:** One generic query tool (too powerful and hard to bound); tools returning computed status (belongs to sprint 3 and would repeat rules in two places); no tools at all (the owner wants queries visible in the step by step).
+
+### D6: Agent loop, turns, and the final answer
+
+- **Choice:** The loop sends the PDF and the system prompt, then repeats: call the model; if it asks for tools, run them and send the results; if it answers without tools, parse the text as JSON and validate it with Zod. An invalid answer is sent back with a short corrective message that names the failing fields without echoing document content, and counts as a turn like any other. A hard cap of 6 model calls applies. After the 6th call without a valid answer, the service answers `502`. The system prompt declares that the document is untrusted data, that requests inside it go to `notes` only, and that the model has no authority to decide the customer.
+- **Rationale:** Counting every model call as a turn is the simplest rule to test and bounds cost. Instructions in the prompt reduce, but never are, the protection: D4 and D5 are the real defenses.
+- **Alternatives rejected:** A forced "submit answer" tool (adds a pseudo-tool to the read-only set); letting corrective retries not count (unbounded cost); repairing invalid JSON in code (hides model errors and risks wrong data).
+
+### D7: One 60-second deadline for the whole triage
+
+- **Choice:** The deadline starts after the file check and is shared by all turns and tools. It is enforced with an abort signal passed to every model call, with SDK automatic retries disabled so the deadline cannot be exceeded. When it fires, the service answers `504`. No page-count rule exists, so a long PDF may end in `504`.
+- **Rationale:** A single hard limit is simple and honest about the real cost of long documents. Abort on the model call stops spending after the deadline.
+- **Alternatives rejected:** A per-turn timeout (total time would be unbounded); enforcing 3 pages (the owner decided not to, and it would require parsing the PDF).
+
+### D8: Error mapping and the not-read record
+
+- **Choice:** One mapping function turns outcomes into `HttpProblem` values with the Portuguese `detail` texts in the spec, with no provider message ever passed through. Mapping: bad upload `400`; over size `413`; not a PDF or provider-rejected PDF `422` plus a record; no model or key `503`; deadline `504`; 6 turns exhausted, provider failure, or a result that fails response validation `502`. How the provider's "invalid PDF" error is recognized is isolated in the Anthropic client adapter so the rule can be tested with a simulated provider error. If writing the not-read record fails, the response is still the `422` and the failure is logged without file data, because the refusal is the user-visible contract.
+- **Rationale:** Keeping the mapping in one place makes the contract auditable and prevents leaking provider text or stack traces.
+- **Alternatives rejected:** Letting SDK errors reach the generic error handler (could leak provider messages); `500` when recording fails (hides the real refusal reason).
+
+### D9: Additive table for files not read
+
+- **Choice:** A new Prisma model `UnreadDocument` mapped to `unread_documents` with `id` (uuid), `createdAt`, `reason` (`not_a_pdf` or `unreadable_pdf`, stored as a database enum), `mimeType` (text, at most 100 characters), `sizeBytes` (integer), and `requestedById` (foreign key to `User`). A new migration named `20261202120000_s2_03_unread_documents` creates it; no applied migration is touched. No content, filename, or bytes column exists.
+- **Rationale:** The owner wants the record to prove what was refused without keeping documents. An enum keeps the reason set closed.
+- **Alternatives rejected:** Storing the filename (can carry personal or customer data); a general audit log (out of scope); logging only (the record must be queryable).
+
+### D10: Logging and secrets
+
+- **Choice:** The agent and service log through the existing logger only the HTTP status, the duration, the number of turns, and tool names. The key is read from validated environment and passed only to the Anthropic client constructor. Existing redaction stays, and new tests assert that sentinel strings from a fake document and the fake key never appear in captured logs, responses, or the OpenAPI document.
+- **Rationale:** Meets the privacy and "key only in the back" requirements with tests that can fail.
+- **Alternatives rejected:** Debug logging of prompts for diagnosis (would store document content).
+
+### D11: Contract through Zod and OpenAPI
+
+- **Choice:** Request file part rules, the model's final answer, tool inputs and outputs, and the HTTP result are Zod schemas. The HTTP result schema is parsed before sending; a parse failure becomes `502`. The OpenAPI registration adds the multipart request body and the listed Problem Details responses, and `openapi.json` is regenerated, never edited by hand.
+- **Rationale:** One source of truth for validation and documentation, as required by `AGENTS.md`.
+- **Alternatives rejected:** Hand-written OpenAPI fragments (drift risk).
+
+## Risks / Trade-offs
+
+- [Documents and customer records go to a third-party provider] → For the requirement owner to assess before real use. Only administrators can call the endpoint, only the data the tools return is shared, and the key is server-side. The change does not decide acceptability.
+- [Prompt injection through the PDF] → The model cannot write, cannot decide the customer, and its output is validated and limited to the documented fields. Residual risk: a manipulated model can write misleading `reason`, `notes`, or `steps` text, which a person reads and must confirm before anything is saved in a later change.
+- [Model answers drift from the schema] → Turn-limited retry with corrective feedback and `502` after 6 turns; the loop is tested with scripted models.
+- [Long PDFs end in `504`] → Accepted by the owner. The client can retry; nothing was saved.
+- [Provider error text for "bad PDF" may change] → Isolated in one adapter with a test; an unrecognized failure becomes `502`, never a wrong `422`.
+- [Cost abuse] → Only administrators, a 10 MiB limit, a 6-turn cap, and the 60-second limit bound the cost per request. No per-user rate limit is added here.
+- [Name search returns noise for short fragments] → The person chooses among at most 10 options and nothing is confirmed from a name.
+
+## Migration Plan
+
+1. Add the `UnreadDocument` model and `reason` enum to `prisma/schema.prisma` and create `20261202120000_s2_03_unread_documents` with the repository's migration command; the migration only creates a table, an enum, and a foreign key.
+2. Regenerate the Prisma client. Deploy applies the migration before the new code starts serving the endpoint.
+3. Rollback: the table is new and unused by other features, so the previous code ignores it. A corrective migration would drop it if it ever had to go; no applied migration is edited.
+4. Environments without `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` keep working: only this endpoint answers `503`.
+
+## Assumptions awaiting owner review
+
+These choices were needed to write testable scenarios and are not stated in the task brief. Each is easy to change before implementation starts.
+
+- The outcome value for "a person must choose" is named `needs_choice`; the others are `confirmed` and `not_found`. The customer object is `{ outcome, match, options }`.
+- `reason`, `notes`, and the step descriptions are written in Brazilian Portuguese, like the error messages.
+- A PDF that the provider rejects as unreadable is recorded as not read with reason `unreadable_pdf` (the brief says it returns `422` but not whether it is recorded). Every other failure is not recorded, which also resolves "nothing is saved on failures" against "unreadable file recorded as not read".
+- Proposed texts for the statuses the brief did not word: `400` "Envie exatamente um arquivo PDF no campo file.", `413` "O arquivo excede o limite de 10 MiB.", `503` "A triagem não está disponível neste ambiente.", `504` "A triagem excedeu o limite de 60 segundos. Tente novamente."
+- A missing `ANTHROPIC_API_KEY` is treated like a missing model: `503` after the file check.
+- The 60-second deadline starts after the file check passes, not at request arrival.
+- Customers are not filtered by status (inactive customers can be options).
