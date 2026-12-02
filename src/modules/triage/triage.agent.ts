@@ -74,6 +74,15 @@ export interface TriageResult {
   steps: TriageStep[];
 }
 
+// Thrown by a model client when the provider says the PDF itself cannot be read
+// (corrupted, protected). It is not a provider outage, so it is not retried.
+export class DocumentRejectedError extends Error {
+  constructor() {
+    super("The model provider rejected the document.");
+    this.name = "DocumentRejectedError";
+  }
+}
+
 export class TriageAgentError extends Error {
   constructor(public readonly code: "turns_exhausted" | "deadline_exceeded") {
     super(code);
@@ -154,6 +163,32 @@ function customerConclusion(decision: CustomerDecision): string {
   }
 }
 
+// Runs the calls one by one, in order. Each call adds one query step and one
+// result for the model; an invalid request is reported to the model, not thrown.
+async function executeToolCalls(
+  tools: TriageTools,
+  calls: ToolUseBlock[],
+  steps: TriageStep[],
+): Promise<ContentBlock[]> {
+  const results: ContentBlock[] = [];
+  for (const call of calls) {
+    const result = await tools.run(call.name, call.input);
+    steps.push({
+      kind: "query",
+      description: result.ok
+        ? `Consulta à ferramenta ${call.name}.`
+        : `Consulta à ferramenta ${call.name}: pedido inválido, recusado.`,
+    });
+    results.push({
+      type: "tool_result",
+      toolUseId: call.id,
+      content: result.ok ? JSON.stringify(result.records) : result.error,
+      isError: !result.ok,
+    });
+  }
+  return results;
+}
+
 async function runLoop(
   params: TriageAgentParams,
   signal: AbortSignal,
@@ -193,22 +228,7 @@ async function runLoop(
 
     if (calls.length > 0) {
       messages.push({ role: "assistant", content: response.content });
-      const results: ContentBlock[] = [];
-      for (const call of calls) {
-        const result = await params.tools.run(call.name, call.input);
-        steps.push({
-          kind: "query",
-          description: result.ok
-            ? `Consulta à ferramenta ${call.name}.`
-            : `Consulta à ferramenta ${call.name}: pedido inválido, recusado.`,
-        });
-        results.push({
-          type: "tool_result",
-          toolUseId: call.id,
-          content: result.ok ? JSON.stringify(result.records) : result.error,
-          isError: !result.ok,
-        });
-      }
+      const results = await executeToolCalls(params.tools, calls, steps);
       messages.push({ role: "user", content: results });
       continue;
     }

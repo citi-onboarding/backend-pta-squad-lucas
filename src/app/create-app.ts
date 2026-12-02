@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import Anthropic from "@anthropic-ai/sdk";
 import cors from "cors";
 import express from "express";
 import type { Express } from "express";
@@ -14,6 +15,19 @@ import { createContractsRouter } from "../modules/contracts/contracts.router.js"
 import { createContractsService } from "../modules/contracts/contracts.service.js";
 import { createErpSyncRouter } from "../modules/erp-sync/erp-sync.router.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
+import type { AgentModelClient } from "../modules/triage/triage.agent.js";
+import {
+  createAnthropicModelClient,
+  type AnthropicSdk,
+} from "../modules/triage/triage.anthropic-client.js";
+import {
+  createCustomerLookup,
+  createTriageReadRepository,
+} from "../modules/triage/triage.repository.js";
+import { createTriageRouter } from "../modules/triage/triage.router.js";
+import { createTriageService } from "../modules/triage/triage.service.js";
+import { createTriageTools } from "../modules/triage/triage.tools.js";
+import { createUnreadDocumentRepository } from "../modules/triage/triage.unread-documents.repository.js";
 import type { Environment } from "../shared/config/env.js";
 import type { Database } from "../shared/database/create-database.js";
 import { createOpenApiDocument } from "../shared/http/openapi.js";
@@ -49,6 +63,26 @@ interface CreateAppOptions {
   erpSyncService: ErpSyncService;
   // Reference clock for contract dates; tests pass a fixed one.
   now?: () => Date;
+  // Replaces the provider client built from the environment; tests pass a simulated one.
+  triageModel?: AgentModelClient;
+}
+
+// Null when the provider is not configured: triage then answers 503.
+function resolveTriageModel(
+  options: CreateAppOptions,
+): AgentModelClient | null {
+  if (options.triageModel !== undefined) {
+    return options.triageModel;
+  }
+  const { ANTHROPIC_API_KEY: apiKey, ANTHROPIC_MODEL: model } =
+    options.environment;
+  if (apiKey === undefined || model === undefined) {
+    return null;
+  }
+  return createAnthropicModelClient({
+    sdk: new Anthropic({ apiKey }) as unknown as AnthropicSdk,
+    model,
+  });
 }
 
 export function createApp(options: CreateAppOptions): Express {
@@ -167,6 +201,20 @@ export function createApp(options: CreateAppOptions): Express {
       service: createContractsService({
         repository: new PrismaContractsRepository(database),
         now: options.now ?? (() => new Date()),
+      }),
+    }),
+  );
+
+  app.use(
+    "/api/v1/triage",
+    createTriageRouter({
+      adminGuard: requireRole("ADMIN"),
+      service: createTriageService({
+        model: resolveTriageModel(options),
+        tools: createTriageTools(createTriageReadRepository(database)),
+        customers: createCustomerLookup(database),
+        unreadDocuments: createUnreadDocumentRepository(database),
+        logger,
       }),
     }),
   );

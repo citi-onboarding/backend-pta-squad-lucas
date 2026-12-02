@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+
+import { createOpenApiDocument } from "../../shared/http/openapi.js";
+import "./triage.openapi.js";
+
+function triageOperation() {
+  const operation = createOpenApiDocument().paths?.["/api/v1/triage"]?.post;
+  if (operation === undefined) {
+    throw new Error("POST /api/v1/triage is not documented.");
+  }
+  return operation;
+}
+
+function responseOf(status: string): unknown {
+  return triageOperation().responses?.[status];
+}
+
+describe("document triage OpenAPI contract", () => {
+  it("documents the operation for administrators with bearer or cookie credentials", () => {
+    const operation = triageOperation();
+
+    expect(operation.security).toEqual([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+  });
+
+  it("documents a multipart body with one binary file in the field file", () => {
+    const body = triageOperation().requestBody as {
+      content: Record<string, { schema: unknown }>;
+    };
+
+    const multipart = body.content["multipart/form-data"];
+    expect(multipart).toBeDefined();
+    const schema = JSON.stringify(multipart?.schema);
+    expect(schema).toContain('"file"');
+    expect(schema).toContain('"binary"');
+  });
+
+  it.each(["200", "400", "401", "403", "413", "422", "502", "503", "504"])(
+    "documents the %s response",
+    (status) => {
+      expect(responseOf(status)).toBeDefined();
+    },
+  );
+
+  it.each(["400", "401", "403", "413", "422", "502", "503", "504"])(
+    "documents the %s response as Problem Details",
+    (status) => {
+      const response = responseOf(status) as {
+        content?: Record<string, unknown>;
+      };
+
+      expect(response.content?.["application/problem+json"]).toBeDefined();
+    },
+  );
+
+  it("documents the result with its classifications, outcomes, and step kinds", () => {
+    const success = JSON.stringify(responseOf("200"));
+
+    for (const value of [
+      "classification",
+      "reason",
+      "customer",
+      "notes",
+      "steps",
+      "order",
+      "contract",
+      "other",
+      "confirmed",
+      "needs_choice",
+      "not_found",
+      "read",
+      "query",
+      "conclusion",
+    ]) {
+      expect(success).toContain(`"${value}"`);
+    }
+  });
+
+  it("documents no credit, overdue, or contract status in the result", () => {
+    const success = JSON.stringify(responseOf("200"));
+
+    expect(success).not.toMatch(/credit|overdue|noticeStatus/i);
+  });
+
+  it("never mentions the model key or any secret", () => {
+    const document = JSON.stringify(createOpenApiDocument());
+
+    expect(document).not.toMatch(/ANTHROPIC_API_KEY|sk-ant/);
+  });
+});
