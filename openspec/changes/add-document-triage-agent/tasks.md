@@ -10,12 +10,12 @@ Every cycle below follows the strict Red-Green-Refactor flow of `AGENTS.md`: the
 
 - [x] 2.1 Red (already written): the tests in `src/shared/config/env.test.ts` for optional `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` (absent, present, empty string read as not configured). Re-run them and record the failing output.
 - [x] 2.2 Green: add both variables as optional to `src/shared/config/env.ts`, with empty values read as `undefined` and both keys always present on the parsed object. Confirm `.env.example` lists both variables empty with the backend-only comment and that `.env` is ignored by git.
-- [ ] 2.3 Refactor or dispense with a recorded reason; rerun `pnpm exec vitest run src/shared/config/env.test.ts`.
+- [x] 2.3 Refactor dispensed by the owner: the Green was one small helper plus two optional fields, with no duplication or unclear name to clean up. Reran `pnpm exec vitest run src/shared/config/env.test.ts`.
 
 ## 3. Cycle 2 — Customer decision rules (spec: single CNPJ, person chooses, not found, options)
 
-- [ ] 3.1 Red: the developer writes unit tests for the pure customer-decision rules with an in-memory customer lookup: normalization of formatted CNPJs, check-digit validation, duplicates counted once, one CNPJ with one customer (`confirmed`), one CNPJ with several customers, two or more valid CNPJs (never confirmed, even with a single match), invalid check digits counting as no CNPJ, name search without CNPJ (single match never confirmed, case-insensitive containment without accent folding), blank name, `not_found` with empty options, at most 10 options ordered by name then ERP code, and a model claim that never confirms. Run them and record the failing output.
-- [ ] 3.2 Green: implement the minimal decision function and the CNPJ helpers in `src/modules/triage` until those tests pass.
+- [x] 3.1 Red: the developer writes unit tests for the pure customer-decision rules with an in-memory customer lookup: normalization of formatted CNPJs, check-digit validation, duplicates counted once, one CNPJ with one customer (`confirmed`), one CNPJ with several customers, two or more valid CNPJs (never confirmed, even with a single match), invalid check digits counting as no CNPJ, name search without CNPJ (single match never confirmed, case-insensitive containment without accent folding), blank name, `not_found` with empty options, at most 10 options ordered by name then ERP code, and a model claim that never confirms. Run them and record the failing output.
+- [x] 3.2 Green: implement the minimal decision function and the CNPJ helpers in `src/modules/triage` until those tests pass.
 - [ ] 3.3 Refactor with all tests green and record the evidence.
 
 ## 4. Cycle 3 — Read-only tools (spec: the agent can only read)
