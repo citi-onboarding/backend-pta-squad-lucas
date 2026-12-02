@@ -16,12 +16,12 @@ Every cycle below follows the strict Red-Green-Refactor flow of `AGENTS.md`: the
 
 - [x] 3.1 Red: the developer writes unit tests for the pure customer-decision rules with an in-memory customer lookup: normalization of formatted CNPJs, check-digit validation, duplicates counted once, one CNPJ with one customer (`confirmed`), one CNPJ with several customers, two or more valid CNPJs (never confirmed, even with a single match), invalid check digits counting as no CNPJ, name search without CNPJ (single match never confirmed, case-insensitive containment without accent folding), blank name, `not_found` with empty options, at most 10 options ordered by name then ERP code, and a model claim that never confirms. Run them and record the failing output.
 - [x] 3.2 Green: implement the minimal decision function and the CNPJ helpers in `src/modules/triage` until those tests pass.
-- [ ] 3.3 Refactor with all tests green and record the evidence.
+- [x] 3.3 Refactor dispensed by the owner: each function does one thing with a clear name and there is no duplication to remove. Possible future requirement: customer options are ordered by plain character comparison (so results are identical on every machine); if end users expect human alphabetical order with accents, that must become a new requirement in the spec first.
 
 ## 4. Cycle 3 — Read-only tools (spec: the agent can only read)
 
-- [ ] 4.1 Red: the developer writes tests for `find_customer`, `list_receivables`, `list_products`, and `list_contracts` against an in-memory read-only repository: Zod validation of inputs, at most 20 records, stable order, raw fields only, error result for invalid arguments and for an unknown tool name, and exactly four tools offered. Run them and record the failing output.
-- [ ] 4.2 Green: implement `triage.tools.ts` and the read-only repository interface; add the Prisma implementation with a database integration test for ordering and the 20-record cut.
+- [x] 4.1 Red: the developer writes tests for `find_customer`, `list_receivables`, `list_products`, and `list_contracts` against an in-memory read-only repository: Zod validation of inputs, at most 20 records, stable order, raw fields only, error result for invalid arguments and for an unknown tool name, and exactly four tools offered. Run them and record the failing output.
+- [x] 4.2 Green: implement `triage.tools.ts` and the read-only repository interface; add the Prisma implementation with a database integration test for ordering and the 20-record cut.
 - [ ] 4.3 Refactor with all tests green and record the evidence.
 
 ## 5. Cycle 4 — Agent loop with a simulated model (spec: result, untrusted content, turns, steps, time limit)
