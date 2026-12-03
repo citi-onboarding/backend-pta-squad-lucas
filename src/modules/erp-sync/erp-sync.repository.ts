@@ -1,4 +1,8 @@
 import type { Database } from "../../shared/database/create-database.js";
+import {
+  lockCustomerPortfolio,
+  reconcileCustomerPortfolio,
+} from "../../shared/database/customer-portfolio.js";
 import type {
   ErpSyncRepository,
   RunCompletion,
@@ -114,6 +118,8 @@ export class PrismaErpSyncRepository implements ErpSyncRepository {
   async applyChanges(changes: SyncSnapshot): Promise<void> {
     await this.database.$transaction(
       async (transaction) => {
+        // Validated ERP data is already in memory; only now is the lock taken.
+        await lockCustomerPortfolio(transaction);
         for (const customer of changes.customers) {
           await transaction.customer.upsert({
             where: { erpId: customer.erpId },
@@ -150,6 +156,7 @@ export class PrismaErpSyncRepository implements ErpSyncRepository {
             update: { ...fields, customerId },
           });
         }
+        await reconcileCustomerPortfolio(transaction);
       },
       { timeout: WRITE_TRANSACTION_TIMEOUT_MS },
     );

@@ -365,22 +365,21 @@ export function createErpSyncService(
     const recordsRead =
       rawCustomers.length + rawProducts.length + rawReceivables.length;
 
-    if (recordsChanged > 0) {
-      try {
-        await repository.applyChanges(changes);
-      } catch (error) {
-        // Database messages can quote values, so only the error name is logged.
-        logger.error(
-          { errorName: errorName(error) },
-          "The database rejected the synchronization changes",
-        );
-        return {
-          result: "FAILED",
-          recordsRead,
-          recordsChanged: 0,
-          errorDetail: "The database rejected the changes.",
-        };
-      }
+    // Also runs with no ERP change, so stored portfolio links are reconciled.
+    try {
+      await repository.applyChanges(changes);
+    } catch (error) {
+      // Database messages can quote values, so only the error name is logged.
+      logger.error(
+        { errorName: errorName(error) },
+        "The database rejected the synchronization changes",
+      );
+      return {
+        result: "FAILED",
+        recordsRead,
+        recordsChanged: 0,
+        errorDetail: "The database rejected the changes.",
+      };
     }
 
     for (const resource of Object.keys(rejections) as Resource[]) {
