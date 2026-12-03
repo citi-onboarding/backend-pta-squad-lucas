@@ -18,7 +18,7 @@ from the exact ERP seller name at seller registration and on every ERP sync.
 
 ## Change made
 
-- Added `src/shared/database/customer-portfolio.ts` with two functions that take
+- Added `src/shared/database/customer-portfolio.ts` with helpers that take
   an open database transaction:
   - `lockCustomerPortfolio` takes the transaction-scoped PostgreSQL advisory lock
     (`pg_advisory_xact_lock`, one fixed key), released on commit or rollback.
@@ -28,7 +28,7 @@ from the exact ERP seller name at seller registration and on every ERP sync.
     whose link would change. Called with a name, it considers only the customers
     carrying that exact name.
 - `UserAdministrationRepository.registerUser` now runs in one transaction. For a
-  `SELLER` it takes the lock, creates the account with its invitation and
+  `SELLER` it waits briefly for the lock, creates the account with its invitation and
   reconciles that seller's name. The unique-violation mapping to HTTP 409 is
   unchanged.
 - `PrismaErpSyncRepository.applyChanges` takes the lock first, applies the
@@ -61,17 +61,19 @@ from the exact ERP seller name at seller registration and on every ERP sync.
   later registration.
 - If a sync fails while reading the ERP or while writing, the previous customer
   fields and links stay. The run keeps its existing safe failure detail.
-- A registration and a sync that overlap, in either order, end with every
-  customer carrying that name linked to the registered seller.
+- When a registration and a sync both complete after overlapping, every customer
+  carrying that name links to the registered seller. If seller registration
+  reaches its lock wait deadline, it returns a retryable `503` with no writes
+  from that attempt.
 - A run that only fills links reports zero ERP records changed.
 
 ## Impact
 
-- Registration and synchronization endpoints keep their payloads, status codes,
-  authentication and OpenAPI document.
-- Registration of a seller now waits for a running sync write transaction (and
-  the reverse). The ERP network requests happen before the lock, so the wait is
-  bounded by the database write of a sync.
+- The registration and synchronization endpoints preserve their existing success
+  payloads and authentication. The registration contract also documents the
+  retryable `503` for lock contention.
+- Seller registration waits up to two seconds for the lock. ERP network requests
+  finish before synchronization attempts to acquire it.
 - Every sync adds one reconciliation statement, including runs with no ERP
   change. It skips links that are already correct.
 - After deployment, the first successful manual or scheduled sync populates the
@@ -134,6 +136,7 @@ Behavior evidence in the integration tests:
 ## Related artifacts
 
 - [Archived proposal](../../openspec/changes/archive/2026-12-02-link-customer-seller-portfolio/proposal.md)
+- [Bounded seller registration wait](bound-seller-registration-wait.md)
 - [Archived design](../../openspec/changes/archive/2026-12-02-link-customer-seller-portfolio/design.md)
 - [Customer portfolio specification](../../openspec/specs/customer-portfolio/spec.md)
   and [ERP sync specification](../../openspec/specs/erp-sync/spec.md)

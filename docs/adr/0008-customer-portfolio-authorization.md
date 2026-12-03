@@ -47,6 +47,10 @@ created later.
 - Both paths take the same transaction-scoped PostgreSQL advisory lock before
   their writes, so they run one at a time. The ERP requests finish before the
   lock is requested.
+- Seller registration bounds lock acquisition to two seconds, within the web
+  client's ten-second request budget. If the wait expires, registration rolls
+  back and reports a retryable `503`. Once the lock is acquired, PostgreSQL's
+  previous lock timeout applies to the remaining registration statements.
 - Reconciliation only writes the links that differ and also clears links that no
   longer match.
 
@@ -71,9 +75,9 @@ record.
 
 ### Negative
 
-- Registering a seller and a sync write now wait for each other, within the
-  existing transaction timeout. Registration is rare and the lock is not held
-  during ERP requests.
+- A short overlap can complete with both operations committed. A longer sync
+  write may require the administrator to resubmit the registration after the
+  `503`. The sync keeps its existing transaction budget.
 - Every sync runs one more statement, also on runs with no ERP change.
 - A spelling difference in the ERP, even a trailing space, leaves the customer
   unassigned until an administrator registers the exact name. This is deliberate,
@@ -108,9 +112,16 @@ execution step in each environment.
 Row locks cover existing rows. The race also involves customers that a
 concurrent sync is still inserting.
 
+### Longer registration transaction timeout
+
+A longer transaction timeout could outlive the web request and commit an
+account after the administrator sees a timeout. Bounding lock acquisition
+lets registration return a definite, retryable result during contention.
+
 ## References
 
 - [Change summary](../changes/link-customer-seller-portfolio.md)
+- [Bounded seller registration wait](../changes/bound-seller-registration-wait.md)
 - [Archived OpenSpec change](../../openspec/changes/archive/2026-12-02-link-customer-seller-portfolio/proposal.md)
 - [ERP synchronization strategy and run results](0003-erp-sync-strategy.md)
 - [Invitation-based account activation](0005-invitation-based-account-activation.md)

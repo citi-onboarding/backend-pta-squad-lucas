@@ -1911,6 +1911,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "The customer portfolio is temporarily busy; nothing was saved and the registration can be retried",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
