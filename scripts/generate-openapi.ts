@@ -7,6 +7,7 @@ import "../src/modules/example-items/example-item.openapi.js";
 // </example-item-openapi>
 import "../src/modules/contracts/contracts.openapi.js";
 import "../src/modules/erp-sync/erp-sync.openapi.js";
+import "../src/modules/overdue-customers/overdue-customers.openapi.js";
 import "../src/modules/user-administration/user-administration.openapi.js";
 import { createOpenApiDocument } from "../src/shared/http/openapi.js";
 
