@@ -32,6 +32,7 @@ to date as the change evolves.
 | ------------------------------- | --------------------------------------------- | ----------- | -------------------------------------- |
 | bound-seller-registration-wait  | Bound the seller registration lock wait       | in-progress | ADR-0008                               |
 | link-customer-seller-portfolio  | Link synchronized customers to sellers        | in-progress | ADR-0008                               |
+| s2-01-order-builder             | Build and persist order drafts                | in-progress | ADR-0009                               |
 | create-backend-foundation       | Create the backend foundation                 | shipped     | —                                      |
 | s1-01-data-model                | Sprint 1 data model                           | shipped     | ADR-0001                               |
 | s1-02-erp-client                | ERP read client                               | in-progress | ADR-0002                               |

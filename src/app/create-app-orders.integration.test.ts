@@ -1,0 +1,1163 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+
+import request from "supertest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
+import {
+  customerData,
+  orderData,
+  productData,
+  receivableData,
+  userData,
+} from "../../tests/support/data-factories.js";
+import {
+  startTestDatabase,
+  type TestDatabase,
+} from "../../tests/support/test-database.js";
+import { createTestEnvironment } from "../../tests/support/test-environment.js";
+import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
+import type { Role } from "../shared/database/generated/enums.js";
+import { createOpenApiDocument } from "../shared/http/openapi.js";
+import { createApp } from "./create-app.js";
+
+// Invented data that exists only inside the isolated test database and app.
+const ORDERS = "/api/v1/orders";
+const PRODUCTS = "/api/v1/products";
+const VALIDATION_ERROR =
+  "https://node-boilerplate.dev/problems/validation-error";
+const DOMAIN_PROBLEM = "urn:distrilux:problem:";
+// Largest value of the integer columns that store cents.
+const MAX_CENTS = 2_147_483_647;
+
+let testDatabase: TestDatabase;
+let app: ReturnType<typeof createApp>;
+
+beforeAll(async () => {
+  testDatabase = await startTestDatabase();
+  // The ERP service is an external boundary and is never called here.
+  const erpSyncService = {
+    startRun: vi.fn(),
+    getStatus: vi.fn(),
+    listRuns: vi.fn(),
+    recoverInterruptedRuns: vi.fn(),
+    waitForIdle: vi.fn(),
+  } as unknown as ErpSyncService;
+  app = createApp({
+    database: testDatabase.database,
+    environment: createTestEnvironment({
+      DATABASE_URL: testDatabase.databaseUrl,
+    }),
+    erpSyncService,
+  });
+});
+
+afterAll(async () => {
+  await testDatabase?.stop();
+});
+
+beforeEach(async () => {
+  await testDatabase.database.$executeRawUnsafe(
+    'TRUNCATE TABLE "users", "customers", "products" CASCADE',
+  );
+});
+
+async function createUser(role: Role) {
+  const user = await testDatabase.database.user.create({
+    data: userData({ role }),
+  });
+  const token = randomBytes(32).toString("base64url");
+  await testDatabase.database.session.create({
+    data: {
+      userId: user.id,
+      tokenDigest: createHash("sha256").update(token).digest("hex"),
+      lastUsedAt: new Date(),
+    },
+  });
+  return { id: user.id, authorization: `Bearer ${token}` };
+}
+
+function createSeller() {
+  return createUser("SELLER");
+}
+
+function createCustomer(sellerId: string, creditLimitCents = 5_000_000) {
+  return testDatabase.database.customer.create({
+    data: customerData({ sellerId, creditLimitCents }),
+  });
+}
+
+function createProduct(overrides: Parameters<typeof productData>[0] = {}) {
+  return testDatabase.database.product.create({
+    data: productData(overrides),
+  });
+}
+
+// Saved state is arranged directly so that reading and editing do not depend on
+// the creation operation.
+function createSavedDraft(
+  sellerId: string,
+  customerId: string,
+  items: { productId: string; quantity: number; unitPriceCents: number }[] = [],
+  updatedAt = new Date(),
+) {
+  const lines = items.map((item) => ({
+    ...item,
+    subtotalCents: item.quantity * item.unitPriceCents,
+  }));
+  return testDatabase.database.order.create({
+    data: {
+      ...orderData({
+        sendKey: randomUUID(),
+        totalCents: lines.reduce((sum, line) => sum + line.subtotalCents, 0),
+      }),
+      sellerId,
+      customerId,
+      updatedAt,
+      items: { create: lines },
+    },
+  });
+}
+
+function startDraft(
+  authorization: string,
+  draftId: string,
+  customerId: string,
+) {
+  return request(app)
+    .post(ORDERS)
+    .set("Authorization", authorization)
+    .send({ draftId, customerId });
+}
+
+function savedOrders() {
+  return testDatabase.database.order.findMany({
+    include: { items: { orderBy: { id: "asc" } } },
+    orderBy: { id: "asc" },
+  });
+}
+
+describe("order draft creation", () => {
+  it("creates an empty draft owned by the seller of the session", async () => {
+    const seller = await createSeller();
+    const customer = await createCustomer(seller.id);
+    const draftId = randomUUID();
+
+    const response = await startDraft(
+      seller.authorization,
+      draftId,
+      customer.id,
+    );
+
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual({ id: draftId });
+    expect(await savedOrders()).toMatchObject([
+      {
+        id: draftId,
+        sellerId: seller.id,
+        customerId: customer.id,
+        status: "DRAFT",
+        totalCents: 0,
+        items: [],
+      },
+    ]);
+  });
+
+  it("answers a retry with 200 and the same draft", async () => {
+    const seller = await createSeller();
+    const customer = await createCustomer(seller.id);
+    const draftId = randomUUID();
+
+    const first = await startDraft(seller.authorization, draftId, customer.id);
+    const retry = await startDraft(seller.authorization, draftId, customer.id);
+
+    expect(first.status).toBe(201);
+    expect(retry.status).toBe(200);
+    expect(retry.body).toEqual({ id: draftId });
+    expect(await savedOrders()).toHaveLength(1);
+  });
+
+  it("keeps one draft when the same creation is sent concurrently", async () => {
+    const seller = await createSeller();
+    const customer = await createCustomer(seller.id);
+    const draftId = randomUUID();
+
+    const responses = await Promise.all([
+      startDraft(seller.authorization, draftId, customer.id),
+      startDraft(seller.authorization, draftId, customer.id),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([
+      200, 201,
+    ]);
+    expect(responses.map((response) => response.body as unknown)).toEqual([
+      { id: draftId },
+      { id: draftId },
+    ]);
+    expect(await savedOrders()).toHaveLength(1);
+  });
+
+  it("starts a second independent draft for the same customer", async () => {
+    const seller = await createSeller();
+    const customer = await createCustomer(seller.id);
+    const draftIds = [randomUUID(), randomUUID()];
+
+    for (const draftId of draftIds) {
+      const response = await startDraft(
+        seller.authorization,
+        draftId,
+        customer.id,
+      );
+
+      expect(response.status).toBe(201);
+      expect(response.body).toEqual({ id: draftId });
+    }
+
+    for (const draftId of draftIds) {
+      const reopened = await request(app)
+        .get(`${ORDERS}/${draftId}`)
+        .set("Authorization", seller.authorization);
+
+      expect(reopened.status).toBe(200);
+      expect(reopened.body).toMatchObject({
+        id: draftId,
+        customerId: customer.id,
+        status: "DRAFT",
+        totalCents: 0,
+        items: [],
+      });
+    }
+  });
+});
+
+describe("saved order drafts", () => {
+  it("lists only the seller's drafts for the customer and reopens one with its items", async () => {
+    const seller = await createSeller();
+    const otherSeller = await createSeller();
+    const customer = await createCustomer(seller.id);
+    const otherCustomer = await createCustomer(seller.id);
+    const product = await createProduct();
+    const older = await createSavedDraft(
+      seller.id,
+      customer.id,
+      [{ productId: product.id, quantity: 2, unitPriceCents: 500 }],
+      new Date("2026-11-20T10:00:00.000Z"),
+    );
+    const newer = await createSavedDraft(
+      seller.id,
+      customer.id,
+      [],
+      new Date("2026-11-21T10:00:00.000Z"),
+    );
+    await createSavedDraft(seller.id, otherCustomer.id);
+    await createSavedDraft(otherSeller.id, customer.id);
+
+    const list = await request(app)
+      .get(ORDERS)
+      .query({ customerId: customer.id, status: "DRAFT" })
+      .set("Authorization", seller.authorization);
+
+    expect(list.status).toBe(200);
+    expect(list.body).toEqual({
+      orders: [newer, older].map((order) => ({
+        id: order.id,
+        customerId: customer.id,
+        status: "DRAFT",
+        totalCents: order.totalCents,
+        updatedAt: order.updatedAt.toISOString(),
+      })),
+    });
+
+    const reopened = await request(app)
+      .get(`${ORDERS}/${older.id}`)
+      .set("Authorization", seller.authorization);
+
+    expect(reopened.status).toBe(200);
+    expect(reopened.body).toMatchObject({
+      id: older.id,
+      sellerId: seller.id,
+      customerId: customer.id,
+      status: "DRAFT",
+      customer: {
+        id: customer.id,
+        erpId: customer.erpId,
+        name: customer.name,
+      },
+      availableCreditCents: customer.creditLimitCents,
+      totalCents: 1000,
+      items: [
+        {
+          productId: product.id,
+          product: {
+            erpId: product.erpId,
+            description: product.description,
+            unit: product.unit,
+            active: true,
+          },
+          quantity: 2,
+          unitPriceCents: 500,
+          subtotalCents: 1000,
+        },
+      ],
+    });
+  });
+});
+
+describe("order building seller access", () => {
+  // Every order-building operation, against an existing customer and draft.
+  async function arrangeOperations() {
+    const owner = await createSeller();
+    const customer = await createCustomer(owner.id);
+    const product = await createProduct();
+    const draft = await createSavedDraft(owner.id, customer.id);
+    return [
+      () =>
+        request(app)
+          .post(ORDERS)
+          .send({ draftId: randomUUID(), customerId: customer.id }),
+      () =>
+        request(app)
+          .get(ORDERS)
+          .query({ customerId: customer.id, status: "DRAFT" }),
+      () => request(app).get(`${ORDERS}/${draft.id}`),
+      () =>
+        request(app)
+          .put(`${ORDERS}/${draft.id}/items`)
+          .send({ items: [{ productId: product.id, quantity: 1 }] }),
+      () => request(app).get(PRODUCTS).query({ q: "product" }),
+    ];
+  }
+
+  it("refuses every operation without a session with 401", async () => {
+    const operations = await arrangeOperations();
+    const before = await savedOrders();
+
+    for (const operation of operations) {
+      const response = await operation();
+
+      expect(response.status).toBe(401);
+      expect(response.type).toBe("application/problem+json");
+    }
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it.each(["MANAGER", "FINANCE", "ADMIN"] as const)(
+    "forbids every operation to the role %s with 403",
+    async (role) => {
+      const operations = await arrangeOperations();
+      const user = await createUser(role);
+      const before = await savedOrders();
+
+      for (const operation of operations) {
+        const response = await operation().set(
+          "Authorization",
+          user.authorization,
+        );
+
+        expect(response.status).toBe(403);
+        expect(response.type).toBe("application/problem+json");
+      }
+      expect(await savedOrders()).toEqual(before);
+    },
+  );
+});
+
+describe("order draft portfolio access", () => {
+  it("denies a customer outside the portfolio with the response of a missing one", async () => {
+    const seller = await createSeller();
+    const otherSeller = await createSeller();
+    const ownCustomer = await createCustomer(seller.id);
+    const foreignCustomer = await createCustomer(otherSeller.id);
+    const foreignDraft = await createSavedDraft(
+      otherSeller.id,
+      foreignCustomer.id,
+    );
+    const before = await savedOrders();
+
+    // Positive control: an unimplemented route would also answer 404.
+    const control = await request(app)
+      .get(ORDERS)
+      .query({ customerId: ownCustomer.id, status: "DRAFT" })
+      .set("Authorization", seller.authorization);
+    expect(control.status).toBe(200);
+
+    const attempts = [
+      await startDraft(seller.authorization, randomUUID(), foreignCustomer.id),
+      await startDraft(seller.authorization, randomUUID(), randomUUID()),
+      await request(app)
+        .get(ORDERS)
+        .query({ customerId: foreignCustomer.id, status: "DRAFT" })
+        .set("Authorization", seller.authorization),
+      await request(app)
+        .get(`${ORDERS}/${foreignDraft.id}`)
+        .set("Authorization", seller.authorization),
+      await request(app)
+        .put(`${ORDERS}/${foreignDraft.id}/items`)
+        .set("Authorization", seller.authorization)
+        .send({ items: [] }),
+    ];
+
+    for (const response of attempts) {
+      expect(response.status).toBe(404);
+      expect(response.type).toBe("application/problem+json");
+    }
+    const [foreign, missing] = attempts.map((response) => {
+      const { type, title, detail } = response.body as Record<string, unknown>;
+      return { type, title, detail };
+    });
+    expect(foreign).toEqual(missing);
+    expect(await savedOrders()).toEqual(before);
+  });
+});
+
+describe("order draft items", () => {
+  it("replaces the item set above the available credit, keeping the saved price and removing omitted items", async () => {
+    const seller = await createSeller();
+    // Available credit is 2000: the open title counts and the paid one does not.
+    const customer = await createCustomer(seller.id, 5_000);
+    const openTitle = receivableData({ amountCents: 3_000 });
+    const paidTitle = receivableData({
+      amountCents: 1_000,
+      status: "PAID" as const,
+      paidAt: new Date("2026-11-01"),
+    });
+    await testDatabase.database.receivable.createMany({
+      data: [openTitle, paidTitle].map((title) => ({
+        ...title,
+        customerId: customer.id,
+      })),
+    });
+    const kept = await createProduct({ listPriceCents: 600 });
+    const removed = await createProduct();
+    const added = await createProduct({ listPriceCents: 800 });
+    const draft = await createSavedDraft(seller.id, customer.id, [
+      { productId: kept.id, quantity: 1, unitPriceCents: 500 },
+      { productId: removed.id, quantity: 1, unitPriceCents: 1050 },
+    ]);
+    const replacement = {
+      items: [
+        { productId: kept.id, quantity: 3 },
+        { productId: added.id, quantity: 1 },
+      ],
+    };
+
+    // Sending the same replacement twice must not accumulate quantities.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const response = await request(app)
+        .put(`${ORDERS}/${draft.id}/items`)
+        .set("Authorization", seller.authorization)
+        .send(replacement);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        id: draft.id,
+        status: "DRAFT",
+        totalCents: 2300,
+        availableCreditCents: 2000,
+      });
+      const { items } = response.body as { items: unknown[] };
+      expect(items).toHaveLength(2);
+      expect(items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            productId: kept.id,
+            quantity: 3,
+            unitPriceCents: 500,
+            subtotalCents: 1500,
+          }),
+          expect.objectContaining({
+            productId: added.id,
+            quantity: 1,
+            unitPriceCents: 800,
+            subtotalCents: 800,
+          }),
+        ]),
+      );
+    }
+
+    const [saved] = await savedOrders();
+    expect(saved?.totalCents).toBe(2300);
+    expect(saved?.items.map((item) => item.productId).sort()).toEqual(
+      [kept.id, added.id].sort(),
+    );
+  });
+});
+
+describe("active product search", () => {
+  it("finds active products by partial code or description, ignoring case", async () => {
+    const seller = await createSeller();
+    const byDescription = await createProduct({
+      erpId: "P0002",
+      description: "Suco ABC",
+    });
+    const byCode = await createProduct({
+      erpId: "ABC01",
+      description: "Agua",
+    });
+    await createProduct({
+      erpId: "ABC02",
+      description: "Suco ABC",
+      active: false,
+    });
+    await createProduct({ erpId: "P0003", description: "Cafe" });
+
+    const response = await request(app)
+      .get(PRODUCTS)
+      .query({ q: "abc" })
+      .set("Authorization", seller.authorization);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      products: [byCode, byDescription].map((product) => ({
+        id: product.id,
+        erpId: product.erpId,
+        description: product.description,
+        unit: product.unit,
+        listPriceCents: product.listPriceCents,
+      })),
+    });
+  });
+
+  it("returns an empty list for a blank query", async () => {
+    const seller = await createSeller();
+    await createProduct();
+
+    const response = await request(app)
+      .get(PRODUCTS)
+      .query({ q: "   " })
+      .set("Authorization", seller.authorization);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ products: [] });
+  });
+});
+
+function saveItems(authorization: string, orderId: string, body: object) {
+  return request(app)
+    .put(`${ORDERS}/${orderId}/items`)
+    .set("Authorization", authorization)
+    .send(body);
+}
+
+function readDraft(authorization: string, orderId: string) {
+  return request(app)
+    .get(`${ORDERS}/${orderId}`)
+    .set("Authorization", authorization);
+}
+
+function listDrafts(authorization: string, customerId: string) {
+  return request(app)
+    .get(ORDERS)
+    .query({ customerId, status: "DRAFT" })
+    .set("Authorization", authorization);
+}
+
+function expectProblem(
+  response: request.Response,
+  status: number,
+  type: string,
+) {
+  expect(response.status).toBe(status);
+  expect(response.type).toBe("application/problem+json");
+  expect(response.body).toMatchObject({ status, type });
+}
+
+// The parts of a problem that must not tell a missing resource from a denied one.
+function publicProblem(response: request.Response) {
+  const { type, title, detail } = response.body as Record<string, unknown>;
+  return { type, title, detail };
+}
+
+describe("current portfolio and draft authorship", () => {
+  async function arrangeSellers() {
+    const seller = await createSeller();
+    const otherSeller = await createSeller();
+    const customer = await createCustomer(seller.id);
+    const draft = await createSavedDraft(seller.id, customer.id);
+    return { seller, otherSeller, customer, draft };
+  }
+
+  it.each(["another seller", "no seller"] as const)(
+    "denies the author once the customer is assigned to %s",
+    async (assignment) => {
+      const { seller, otherSeller, customer, draft } = await arrangeSellers();
+      const control = await readDraft(seller.authorization, draft.id);
+      expect(control.status).toBe(200);
+
+      await testDatabase.database.customer.update({
+        where: { id: customer.id },
+        data: {
+          sellerId: assignment === "no seller" ? null : otherSeller.id,
+        },
+      });
+      const before = await savedOrders();
+      const missing = await readDraft(seller.authorization, randomUUID());
+      const denied = [
+        await readDraft(seller.authorization, draft.id),
+        await saveItems(seller.authorization, draft.id, { items: [] }),
+        await listDrafts(seller.authorization, customer.id),
+        await startDraft(seller.authorization, randomUUID(), customer.id),
+      ];
+
+      for (const response of [missing, ...denied]) {
+        expectProblem(response, 404, "about:blank");
+        expect(publicProblem(response)).toEqual(publicProblem(missing));
+      }
+      expect(await savedOrders()).toEqual(before);
+    },
+  );
+
+  it("denies another seller's draft for a customer in the current portfolio", async () => {
+    const { seller, otherSeller, customer } = await arrangeSellers();
+    const ownDraft = await createSavedDraft(seller.id, customer.id);
+    const foreignDraft = await createSavedDraft(otherSeller.id, customer.id);
+    const before = await savedOrders();
+
+    const control = await readDraft(seller.authorization, ownDraft.id);
+    expect(control.status).toBe(200);
+
+    const missing = await readDraft(seller.authorization, randomUUID());
+    const denied = [
+      await readDraft(seller.authorization, foreignDraft.id),
+      await saveItems(seller.authorization, foreignDraft.id, { items: [] }),
+    ];
+
+    for (const response of [missing, ...denied]) {
+      expectProblem(response, 404, "about:blank");
+      expect(publicProblem(response)).toEqual(publicProblem(missing));
+    }
+    expect(await savedOrders()).toEqual(before);
+  });
+});
+
+describe("order draft creation conflicts", () => {
+  it("refuses a draft ID already used for another customer", async () => {
+    const seller = await createSeller();
+    const customer = await createCustomer(seller.id);
+    const otherCustomer = await createCustomer(seller.id);
+    const draft = await createSavedDraft(seller.id, customer.id);
+    const before = await savedOrders();
+
+    const response = await startDraft(
+      seller.authorization,
+      draft.id,
+      otherCustomer.id,
+    );
+
+    expectProblem(response, 409, `${DOMAIN_PROBLEM}draft-id-conflict`);
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it("refuses a draft ID of another seller without disclosing that draft", async () => {
+    const seller = await createSeller();
+    const otherSeller = await createSeller();
+    const customer = await createCustomer(seller.id);
+    const foreignCustomer = await createCustomer(otherSeller.id);
+    const foreignDraft = await createSavedDraft(
+      otherSeller.id,
+      foreignCustomer.id,
+    );
+    const before = await savedOrders();
+
+    const response = await startDraft(
+      seller.authorization,
+      foreignDraft.id,
+      customer.id,
+    );
+
+    expectProblem(response, 409, `${DOMAIN_PROBLEM}draft-id-conflict`);
+    expect(response.text).not.toContain(foreignCustomer.id);
+    expect(response.text).not.toContain(otherSeller.id);
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it.each(["BLOCKED", "INACTIVE", "PROSPECT"] as const)(
+    "refuses a new draft for a %s customer",
+    async (status) => {
+      const seller = await createSeller();
+      const customer = await createCustomer(seller.id);
+      await testDatabase.database.customer.update({
+        where: { id: customer.id },
+        data: { status },
+      });
+
+      const response = await startDraft(
+        seller.authorization,
+        randomUUID(),
+        customer.id,
+      );
+
+      expectProblem(response, 409, `${DOMAIN_PROBLEM}customer-not-active`);
+      expect(await savedOrders()).toEqual([]);
+    },
+  );
+});
+
+// The saved order is seeded directly, so each case exercises only the replay.
+describe("order draft creation replay", () => {
+  it.each(["another seller", "no seller"] as const)(
+    "hides the replay once the customer is assigned to %s",
+    async (assignment) => {
+      const { seller, customer, draft } = await arrangeDraftWithItem();
+      const otherSeller = await createSeller();
+      const foreignCustomer = await createCustomer(otherSeller.id);
+
+      // Positive control: the same request is a replay before the change.
+      const control = await startDraft(
+        seller.authorization,
+        draft.id,
+        customer.id,
+      );
+      expect(control.status).toBe(200);
+      expect(control.body).toEqual({ id: draft.id });
+
+      await testDatabase.database.customer.update({
+        where: { id: customer.id },
+        data: {
+          sellerId: assignment === "no seller" ? null : otherSeller.id,
+        },
+      });
+      const before = await savedOrders();
+
+      const replay = await startDraft(
+        seller.authorization,
+        draft.id,
+        customer.id,
+      );
+      const inaccessible = await startDraft(
+        seller.authorization,
+        randomUUID(),
+        foreignCustomer.id,
+      );
+
+      expectProblem(replay, 404, "about:blank");
+      expectProblem(inaccessible, 404, "about:blank");
+      expect(publicProblem(replay)).toEqual(publicProblem(inaccessible));
+      expect(await savedOrders()).toEqual(before);
+    },
+  );
+
+  it("returns the original ID when the customer became inactive", async () => {
+    const { seller, customer, draft } = await arrangeDraftWithItem();
+    await testDatabase.database.customer.update({
+      where: { id: customer.id },
+      data: { status: "INACTIVE" },
+    });
+    const before = await savedOrders();
+
+    const replay = await startDraft(
+      seller.authorization,
+      draft.id,
+      customer.id,
+    );
+
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual({ id: draft.id });
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it("returns the original ID of an order that left draft status", async () => {
+    const { seller, customer, product, draft } = await arrangeDraftWithItem();
+    await testDatabase.database.order.update({
+      where: { id: draft.id },
+      data: { status: "SENDING" },
+    });
+    const before = await savedOrders();
+
+    const replay = await startDraft(
+      seller.authorization,
+      draft.id,
+      customer.id,
+    );
+
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual({ id: draft.id });
+
+    // The replay does not reopen the order for the draft operations.
+    const refused = [
+      await readDraft(seller.authorization, draft.id),
+      await saveItems(seller.authorization, draft.id, {
+        items: [{ productId: product.id, quantity: 9 }],
+      }),
+    ];
+
+    for (const response of refused) {
+      expectProblem(response, 409, `${DOMAIN_PROBLEM}order-not-editable`);
+    }
+    expect(await savedOrders()).toEqual(before);
+  });
+});
+
+// A draft with one saved line, used to prove what a request leaves behind.
+async function arrangeDraftWithItem() {
+  const seller = await createSeller();
+  const customer = await createCustomer(seller.id);
+  const product = await createProduct();
+  const draft = await createSavedDraft(seller.id, customer.id, [
+    { productId: product.id, quantity: 2, unitPriceCents: 500 },
+  ]);
+  return { seller, customer, product, draft };
+}
+
+describe("orders that left draft status", () => {
+  it.each(["SENDING", "SENT_TO_ERP"] as const)(
+    "refuses to read or edit a %s order and preserves it",
+    async (status) => {
+      const { seller, product, draft } = await arrangeDraftWithItem();
+      await testDatabase.database.order.update({
+        where: { id: draft.id },
+        data: { status },
+      });
+      const before = await savedOrders();
+
+      const responses = [
+        await readDraft(seller.authorization, draft.id),
+        await saveItems(seller.authorization, draft.id, {
+          items: [{ productId: product.id, quantity: 9 }],
+        }),
+        await saveItems(seller.authorization, draft.id, { items: [] }),
+      ];
+
+      for (const response of responses) {
+        expectProblem(response, 409, `${DOMAIN_PROBLEM}order-not-editable`);
+      }
+      expect(await savedOrders()).toEqual(before);
+    },
+  );
+
+  it("leaves a sending order out of the draft list", async () => {
+    const { seller, customer, draft } = await arrangeDraftWithItem();
+    await testDatabase.database.order.update({
+      where: { id: draft.id },
+      data: { status: "SENDING" },
+    });
+
+    const response = await listDrafts(seller.authorization, customer.id);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ orders: [] });
+  });
+});
+
+describe("order draft item validation", () => {
+  it.each([
+    ["a missing quantity", undefined],
+    ["a zero quantity", 0],
+    ["a negative quantity", -1],
+    ["a fractional quantity", 1.5],
+  ])("refuses %s and preserves the draft", async (_case, quantity) => {
+    const { seller, product, draft } = await arrangeDraftWithItem();
+    const before = await savedOrders();
+
+    const response = await saveItems(seller.authorization, draft.id, {
+      items: [{ productId: product.id, quantity }],
+    });
+
+    expectProblem(response, 400, VALIDATION_ERROR);
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it("refuses a body without the items array and preserves the draft", async () => {
+    const { seller, draft } = await arrangeDraftWithItem();
+    const before = await savedOrders();
+
+    const response = await saveItems(seller.authorization, draft.id, {});
+
+    expectProblem(response, 400, VALIDATION_ERROR);
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it("refuses a duplicated product and preserves the draft", async () => {
+    const { seller, product, draft } = await arrangeDraftWithItem();
+    const before = await savedOrders();
+
+    const response = await saveItems(seller.authorization, draft.id, {
+      items: [
+        { productId: product.id, quantity: 1 },
+        { productId: product.id, quantity: 2 },
+      ],
+    });
+
+    expectProblem(response, 400, VALIDATION_ERROR);
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  async function createLines(count: number) {
+    const data = Array.from({ length: count }, () => productData());
+    const products = await testDatabase.database.product.createManyAndReturn({
+      data,
+    });
+    return products.map((product) => ({
+      productId: product.id,
+      quantity: 1,
+    }));
+  }
+
+  it("accepts 50 distinct products", async () => {
+    const { seller, draft } = await arrangeDraftWithItem();
+    const items = await createLines(50);
+
+    const response = await saveItems(seller.authorization, draft.id, { items });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ totalCents: 50 * 1050 });
+    const [saved] = await savedOrders();
+    expect(saved?.totalCents).toBe(50 * 1050);
+    expect(saved?.items.map((item) => item.productId).sort()).toEqual(
+      items.map((item) => item.productId).sort(),
+    );
+  });
+
+  it("refuses 51 distinct products and preserves the draft", async () => {
+    const { seller, draft } = await arrangeDraftWithItem();
+    const items = await createLines(51);
+    const before = await savedOrders();
+
+    const response = await saveItems(seller.authorization, draft.id, { items });
+
+    expectProblem(response, 400, VALIDATION_ERROR);
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it.each(["missing", "inactive"] as const)(
+    "refuses a %s product and preserves the draft",
+    async (kind) => {
+      const { seller, product, draft } = await arrangeDraftWithItem();
+      const productId =
+        kind === "missing"
+          ? randomUUID()
+          : (await createProduct({ active: false })).id;
+      const before = await savedOrders();
+
+      // The valid line must not be saved on its own.
+      const response = await saveItems(seller.authorization, draft.id, {
+        items: [
+          { productId: product.id, quantity: 7 },
+          { productId, quantity: 1 },
+        ],
+      });
+
+      expectProblem(response, 400, `${DOMAIN_PROBLEM}invalid-draft-product`);
+      expect(await savedOrders()).toEqual(before);
+    },
+  );
+
+  it("refuses a saved product that became inactive and preserves the draft", async () => {
+    const { seller, product, draft } = await arrangeDraftWithItem();
+    await testDatabase.database.product.update({
+      where: { id: product.id },
+      data: { active: false },
+    });
+    const before = await savedOrders();
+
+    const response = await saveItems(seller.authorization, draft.id, {
+      items: [{ productId: product.id, quantity: 3 }],
+    });
+
+    expectProblem(response, 400, `${DOMAIN_PROBLEM}invalid-draft-product`);
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it("clears the draft with an empty items array", async () => {
+    const { seller, draft } = await arrangeDraftWithItem();
+
+    const response = await saveItems(seller.authorization, draft.id, {
+      items: [],
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      id: draft.id,
+      status: "DRAFT",
+      totalCents: 0,
+      items: [],
+    });
+    expect(await savedOrders()).toMatchObject([
+      { id: draft.id, status: "DRAFT", totalCents: 0, items: [] },
+    ]);
+  });
+});
+
+describe("order draft amount range", () => {
+  it("accepts a total equal to the largest supported value", async () => {
+    const { seller, draft } = await arrangeDraftWithItem();
+    const product = await createProduct({ listPriceCents: MAX_CENTS });
+
+    const response = await saveItems(seller.authorization, draft.id, {
+      items: [{ productId: product.id, quantity: 1 }],
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ totalCents: MAX_CENTS });
+    expect(await savedOrders()).toMatchObject([{ totalCents: MAX_CENTS }]);
+  });
+
+  it.each([
+    ["a subtotal", [{ price: 2_000_000_000, quantity: 2 }]],
+    [
+      "a total of subtotals that fit",
+      [
+        { price: 1_500_000_000, quantity: 1 },
+        { price: 1_500_000_000, quantity: 1 },
+      ],
+    ],
+  ])(
+    "refuses %s above the range and preserves the draft",
+    async (_case, lines) => {
+      const { seller, draft } = await arrangeDraftWithItem();
+      const items = [];
+      for (const { price, quantity } of lines) {
+        const product = await createProduct({ listPriceCents: price });
+        items.push({ productId: product.id, quantity });
+      }
+      const before = await savedOrders();
+
+      const response = await saveItems(seller.authorization, draft.id, {
+        items,
+      });
+
+      expectProblem(
+        response,
+        400,
+        `${DOMAIN_PROBLEM}draft-amount-out-of-range`,
+      );
+      expect(await savedOrders()).toEqual(before);
+    },
+  );
+});
+
+// Inlines component references so each operation can be inspected on its own.
+function inlineReferences(
+  value: unknown,
+  schemas: Record<string, unknown>,
+): unknown {
+  if (Array.isArray(value)) {
+    return value.map((entry) => inlineReferences(entry, schemas));
+  }
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  if ("$ref" in value && typeof value.$ref === "string") {
+    const name = value.$ref.replace("#/components/schemas/", "");
+    return inlineReferences(schemas[name], schemas);
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [
+      key,
+      inlineReferences(entry, schemas),
+    ]),
+  );
+}
+
+describe("order building API description", () => {
+  const draftFields = [
+    "id",
+    "customerId",
+    "sellerId",
+    "status",
+    "totalCents",
+    "createdAt",
+    "updatedAt",
+    "customer",
+    "erpId",
+    "name",
+    "availableCreditCents",
+    "items",
+    "productId",
+    "product",
+    "description",
+    "unit",
+    "active",
+    "quantity",
+    "unitPriceCents",
+    "subtotalCents",
+  ];
+
+  it.each([
+    {
+      path: "/api/v1/orders",
+      method: "post",
+      statuses: [200, 201, 400, 401, 403, 404, 409],
+      fields: ["draftId", "customerId", "id"],
+    },
+    {
+      path: "/api/v1/orders",
+      method: "get",
+      statuses: [200, 400, 401, 403, 404],
+      fields: [
+        "customerId",
+        "status",
+        "orders",
+        "id",
+        "totalCents",
+        "updatedAt",
+      ],
+    },
+    {
+      path: "/api/v1/orders/{id}",
+      method: "get",
+      statuses: [200, 401, 403, 404, 409],
+      fields: draftFields,
+    },
+    {
+      path: "/api/v1/orders/{id}/items",
+      method: "put",
+      statuses: [200, 400, 401, 403, 404, 409],
+      fields: draftFields,
+    },
+    {
+      path: "/api/v1/products",
+      method: "get",
+      statuses: [200, 401, 403],
+      fields: [
+        "q",
+        "products",
+        "id",
+        "erpId",
+        "description",
+        "unit",
+        "listPriceCents",
+      ],
+    },
+  ] as const)(
+    "documents $method $path with its access, answers and fields",
+    ({ path, method, statuses, fields }) => {
+      const document = createOpenApiDocument();
+      const operation = document.paths?.[path]?.[method];
+
+      expect(operation).toBeDefined();
+      expect(operation?.security).toEqual([
+        { bearerAuth: [] },
+        { cookieAuth: [] },
+      ]);
+      for (const status of statuses) {
+        expect(operation?.responses).toHaveProperty(String(status));
+        if (status >= 400) {
+          expect(operation?.responses).toMatchObject({
+            [status]: {
+              content: {
+                "application/problem+json": {
+                  schema: { $ref: "#/components/schemas/Problem" },
+                },
+              },
+            },
+          });
+        }
+      }
+      const serialized = JSON.stringify(
+        inlineReferences(operation, document.components?.schemas ?? {}),
+      );
+      for (const field of fields) {
+        expect(serialized).toContain(`"${field}"`);
+      }
+      expect(serialized).not.toContain('"sendKey"');
+    },
+  );
+});
