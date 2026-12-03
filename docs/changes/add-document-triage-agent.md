@@ -4,7 +4,7 @@ date: 2026-12-02
 status: in-progress
 owners: []
 tags: [triage, ai-agent, pdf, f18, s2-03, rn-10, rn-19]
-related_adrs: [ADR-0008]
+related_adrs: [ADR-0008, ADR-0009]
 openspec_change: openspec/changes/add-document-triage-agent/
 ---
 
@@ -57,14 +57,14 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - **Privacy risk, for the requirement owner to assess before real use.** The uploaded PDF, and the customer, receivable, product, and contract rows the tools return, are sent to the model provider (Anthropic). This change does not decide whether that is acceptable for real customer documents.
 - **Known risks and observations.**
   - **A manipulated model can make code confirm a customer that the PDF does not name.** A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and an administrator sees the result, with its reason and steps, before any later change persists it.
-  - **Markdown around the JSON.** A real model may wrap its JSON answer in a markdown code block. That makes the answer invalid, and the corrective retry costs a turn out of the 6. The prompt asks for plain JSON, but no real model has been run yet.
+  - **Markdown around the JSON.** A real model may wrap its JSON answer in a markdown code block. That makes the answer invalid, and the corrective retry costs a turn out of the 6. The prompt asks for plain JSON. The later runs with real models do not show how often this happens, because the log does not mark a corrective retry.
   - **"Read-only" is guaranteed by tests, not by the compiler.** The read repository receives the whole database client, so a future edit could add a write without a type error. Tests prove that the offered tools only read.
   - **Long PDFs may end in `504`.** No page-count rule exists.
   - **Provider error text may change.** The "unreadable PDF" case is recognized from a `400` whose message mentions the PDF, in one adapter with its own test. An unrecognized failure becomes `502`.
   - **`x-request-id` (pending observation, not changed).** The application copies the `x-request-id` request header into the response and into the logs. This predates this change and applies to all routes. The squad decides whether and how to limit it.
   - **`steps` text.** `reason`, `notes`, and `steps` contain text written by the model, which a person reads and must confirm before anything is saved in a later change.
 - **Known limits (recorded in `design.md`, not changed).** The uploaded file and the provider response are checked with Zod (`uploadedFileSchema` in the router, and the response schemas in the adapter); the `as unknown as` cast in `create-app.ts`; `413` beating `400` when two files are sent and the first is too big; a provider `400` about pages recorded as `unreadable_pdf`; and the PDF sent again in every turn, up to 6 times (cost).
-- **Pending: model choice and the 18 test PDFs.** No real model was called in this change, so there is no accuracy, cost, or latency result. To finish it, the team needs the 18 test PDFs, a non-production key and model name set in `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`, the requirement owner's decision that the test documents may be sent to the provider, and agreed pass criteria. The run must then record what was measured. After that, a separate ADR chooses the production model. It is out of this change and is not written here.
+- **Model choice and the 18 test PDFs.** The automated validations of this change call no real model. Afterwards the 18 test PDFs were run with two real models (2026-12-02 and 2026-12-03). [ADR-0009](../adr/0009-document-triage-production-model.md), proposed, records accuracy, outcomes, duration, and turns. Cost was not measured. It also requires a follow-up change, an own-CNPJ filter, before real documents are processed.
 
 ## Validations executed
 
@@ -86,7 +86,7 @@ Run right after the fixes of the independent review (the OpenAPI scripts, the de
 - `pnpm test:architecture`: `Tests 3 passed (3)`.
 - `pnpm openapi:check`: passed, with the triage route now in the committed `openapi.json`.
 - `pnpm spec:validate`: `Totals: 20 passed, 0 failed (20 items)`. `openspec validate add-document-triage-agent --strict --no-interactive`: `Change 'add-document-triage-agent' is valid`.
-- Integration files run by the author with Docker (`create-app-triage`, the triage repositories, and the not-read table): `Test Files 4 passed (4)`, `Tests 32 passed (32)`. The full `pnpm test:integration` is still run by the owner.
+- Integration files run by the author with Docker (`create-app-triage`, the triage repositories, and the not-read table): `Test Files 4 passed (4)`, `Tests 32 passed (32)`. The full `pnpm test:integration` was run later (see below).
 
 Run on the final code, after the review fixes and the last edit of `design.md`:
 
@@ -101,9 +101,9 @@ Run on the final code, after the review fixes and the last edit of `design.md`:
 
 The `format:check` failure comes from line endings: the working copy on this Windows machine uses CRLF (`core.autocrlf=true`) and Prettier expects LF. With `--end-of-line auto` every file passes. CI checks out on Linux, so this was not reproduced there.
 
-Not run by the author of this change:
+Run by the author on 2026-12-02, after the last commit:
 
-- `pnpm test:integration`: needs Docker and covers the not-read table, its repository, and the application with the real session guard and database. The owner runs it. Pending.
+- `pnpm test:integration`: `Test Files 23 passed (23)`, `Tests 231 passed (231)`. It needs Docker and covers the not-read table, its repository, and the application with the real session guard and database.
 
 ## Points for the specification owner (task 1.3 stays open)
 
@@ -123,7 +123,7 @@ Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. The
 - Design: `openspec/changes/add-document-triage-agent/design.md`
 - Tasks: `openspec/changes/add-document-triage-agent/tasks.md`
 - Specification: `openspec/changes/add-document-triage-agent/specs/document-triage/`
-- Related ADRs: [ADR-0008](../adr/0008-document-triage-agent-architecture.md), proposed, for the agent architecture. The ADR for the production model (0009) is pending: it depends on the run with the 18 test PDFs and does not exist yet.
+- Related ADRs: [ADR-0008](../adr/0008-document-triage-agent-architecture.md), proposed, for the agent architecture. [ADR-0009](../adr/0009-document-triage-production-model.md), proposed, for the production model.
 
 ## Usage
 
@@ -148,6 +148,6 @@ Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. The
     - Logging only status, duration, turns, and tool names applies the existing rule.
     - The Zod and OpenAPI contract follows `AGENTS.md`.
     - `safeToolName` is a local rule.
-  - **Not decided here: the production model.** The ADR that chooses it depends on the 18-PDF run and is separate. It must not be written as accepted before that run exists.
+  - **Not decided here: the production model.** It is recorded separately in ADR-0009, written after the 18-PDF run and still proposed.
 - The `x-request-id` observation is also recorded in the risks of `design.md`.
-- The integration tests and the change archive are not done. Archiving needs its own explicit confirmation.
+- The change archive is not done. Archiving needs its own explicit confirmation.

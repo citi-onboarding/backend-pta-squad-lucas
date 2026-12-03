@@ -31,6 +31,7 @@ Skip it for routine implementation details, formatting choices, or a local and r
 | 0006   | [Historical data ingestion pipeline in Python with pandas](0006-historical-data-pipeline.md)                                             | Proposed | —             |
 | 0007   | [Contract days are read as UTC calendar days and the query day is counted in America/Recife](0007-contract-day-time-zone-convention.md)  | Proposed | —             |
 | 0008   | [Document triage agent architecture](0008-document-triage-agent-architecture.md)                                                         | Proposed | —             |
+| 0009   | [Production model of the document triage agent](0009-document-triage-production-model.md)                                                | Proposed | —             |
 
 <!--
 Add one row per ADR, newest first.

@@ -83,4 +83,4 @@ It would remove the privacy risk, but it was not evaluated in this change. It st
 
 - Change summary: `docs/changes/add-document-triage-agent.md`
 - OpenSpec change: `openspec/changes/add-document-triage-agent/` (decisions D3, D4, D5, D7, D10)
-- Pending: the production model is not chosen here. It will be recorded in a later ADR (0009) after the run with the 18 test PDFs, which has not been done.
+- The production model is not chosen here. The 18 test PDFs were run afterwards, and [ADR-0009](0009-document-triage-production-model.md), proposed, records the results and the proposed model.
