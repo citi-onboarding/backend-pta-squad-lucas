@@ -90,13 +90,9 @@ export class PrismaOrdersRepository implements OrdersRepository {
     }
   }
 
-  listDrafts(customerId: string, sellerId: string | undefined) {
+  listDrafts(customerId: string) {
     return this.database.order.findMany({
-      where: {
-        ...(sellerId === undefined ? {} : { sellerId }),
-        customerId,
-        status: "DRAFT",
-      },
+      where: { customerId, status: "DRAFT" },
       orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
       select: { id: true, totalCents: true, updatedAt: true },
     });

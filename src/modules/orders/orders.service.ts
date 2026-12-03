@@ -15,8 +15,8 @@ export interface CustomerAccess {
   status: string;
 }
 
-// The authenticated user. A manager reaches every customer and draft; anyone
-// else is held to their own portfolio and orders.
+// The authenticated user. A manager reaches every customer and draft; a seller
+// reaches every draft of the customers in their current portfolio.
 export type OrderActor = Pick<RequestIdentity, "id" | "role">;
 
 export interface OrderIdentity {
@@ -26,13 +26,13 @@ export interface OrderIdentity {
 }
 
 export interface OrderAccess {
-  sellerId: string | null;
   status: string;
   customer: { sellerId: string | null };
 }
 
 export interface StoredDraft extends OrderAccess {
   id: string;
+  sellerId: string | null;
   customerId: string;
   totalCents: number;
   createdAt: Date;
@@ -72,10 +72,8 @@ export interface OrdersRepository {
   findOrderIdentity: (orderId: string) => Promise<OrderIdentity | null>;
   // Answers false when the order ID is already taken.
   createDraft: (order: OrderIdentity & { id: string }) => Promise<boolean>;
-  // Without a seller ID, every draft of the customer is listed.
   listDrafts: (
     customerId: string,
-    sellerId: string | undefined,
   ) => Promise<{ id: string; totalCents: number; updatedAt: Date }[]>;
   findDraft: (orderId: string) => Promise<StoredDraft | null>;
   // Runs "decide" while the order row is locked. An error thrown by it leaves
@@ -116,10 +114,7 @@ function domainProblem(
 
 // Access is decided before the status, so a denied seller learns nothing.
 function assertEditable(order: OrderAccess, actor: OrderActor): void {
-  if (
-    actor.role !== "MANAGER" &&
-    (order.sellerId !== actor.id || order.customer.sellerId !== actor.id)
-  ) {
+  if (actor.role !== "MANAGER" && order.customer.sellerId !== actor.id) {
     throw notFound();
   }
   if (order.status !== "DRAFT") {
@@ -210,7 +205,7 @@ export class OrdersService {
     }
     const created = await this.repository.createDraft({
       id: draftId,
-      sellerId: actor.role === "MANAGER" ? null : actor.id,
+      sellerId: actor.role === "MANAGER" ? customer.sellerId : actor.id,
       createdById: actor.id,
       customerId,
     });
@@ -230,10 +225,7 @@ export class OrdersService {
     customerId: string,
   ): Promise<DraftSummary[]> {
     await this.requireAccessibleCustomer(actor, customerId);
-    const orders = await this.repository.listDrafts(
-      customerId,
-      actor.role === "MANAGER" ? undefined : actor.id,
-    );
+    const orders = await this.repository.listDrafts(customerId);
     return orders.map((order) => ({
       id: order.id,
       customerId,

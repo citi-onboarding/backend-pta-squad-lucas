@@ -239,7 +239,7 @@ describe("order draft creation", () => {
 });
 
 describe("saved order drafts", () => {
-  it("lists only the seller's drafts for the customer and reopens one with its items", async () => {
+  it("lists every draft of a portfolio customer and reopens one with its items", async () => {
     const seller = await createSeller();
     const otherSeller = await createSeller();
     const customer = await createCustomer(seller.id);
@@ -258,7 +258,13 @@ describe("saved order drafts", () => {
       new Date("2026-11-21T10:00:00.000Z"),
     );
     await createSavedDraft(seller.id, otherCustomer.id);
-    await createSavedDraft(otherSeller.id, customer.id);
+    // Recorded for a previous seller: the current portfolio decides access.
+    const inherited = await createSavedDraft(
+      otherSeller.id,
+      customer.id,
+      [],
+      new Date("2026-11-22T10:00:00.000Z"),
+    );
 
     const list = await request(app)
       .get(ORDERS)
@@ -267,7 +273,7 @@ describe("saved order drafts", () => {
 
     expect(list.status).toBe(200);
     expect(list.body).toEqual({
-      orders: [newer, older].map((order) => ({
+      orders: [inherited, newer, older].map((order) => ({
         id: order.id,
         customerId: customer.id,
         status: "DRAFT",
@@ -615,26 +621,27 @@ describe("current portfolio and draft authorship", () => {
     },
   );
 
-  it("denies another seller's draft for a customer in the current portfolio", async () => {
-    const { seller, otherSeller, customer } = await arrangeSellers();
-    const ownDraft = await createSavedDraft(seller.id, customer.id);
-    const foreignDraft = await createSavedDraft(otherSeller.id, customer.id);
-    const before = await savedOrders();
+  it("lets the new portfolio seller continue a draft after a portfolio move", async () => {
+    const { otherSeller, customer, draft } = await arrangeSellers();
+    const product = await createProduct({ listPriceCents: 300 });
+    await testDatabase.database.customer.update({
+      where: { id: customer.id },
+      data: { sellerId: otherSeller.id },
+    });
 
-    const control = await readDraft(seller.authorization, ownDraft.id);
-    expect(control.status).toBe(200);
+    const list = await listDrafts(otherSeller.authorization, customer.id);
+    expect(list.status).toBe(200);
+    expect(list.body).toMatchObject({ orders: [{ id: draft.id }] });
 
-    const missing = await readDraft(seller.authorization, randomUUID());
-    const denied = [
-      await readDraft(seller.authorization, foreignDraft.id),
-      await saveItems(seller.authorization, foreignDraft.id, { items: [] }),
-    ];
+    const detail = await readDraft(otherSeller.authorization, draft.id);
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ id: draft.id });
 
-    for (const response of [missing, ...denied]) {
-      expectProblem(response, 404, "about:blank");
-      expect(publicProblem(response)).toEqual(publicProblem(missing));
-    }
-    expect(await savedOrders()).toEqual(before);
+    const saved = await saveItems(otherSeller.authorization, draft.id, {
+      items: [{ productId: product.id, quantity: 3 }],
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({ id: draft.id, totalCents: 900 });
   });
 });
 
@@ -1047,13 +1054,14 @@ function createManagedCustomer(sellerId: string | null = null) {
 
 describe("manager draft creation", () => {
   it.each(["with", "without"] as const)(
-    "creates an unassigned draft for a customer %s a portfolio seller",
+    "assigns a manager draft for a customer %s a portfolio seller to that portfolio",
     async (portfolio) => {
       const manager = await createManager();
       const seller = await createSeller();
       const customer = await createManagedCustomer(
         portfolio === "with" ? seller.id : null,
       );
+      const assignedSellerId = portfolio === "with" ? seller.id : null;
       const product = await createProduct({ listPriceCents: 700 });
       const draftId = randomUUID();
 
@@ -1069,7 +1077,7 @@ describe("manager draft creation", () => {
         {
           id: draftId,
           customerId: customer.id,
-          sellerId: null,
+          sellerId: assignedSellerId,
           status: "DRAFT",
           totalCents: 0,
           items: [],
@@ -1080,7 +1088,7 @@ describe("manager draft creation", () => {
       expect(detail.status).toBe(200);
       expect(detail.body).toMatchObject({
         id: draftId,
-        sellerId: null,
+        sellerId: assignedSellerId,
         items: [],
       });
 
@@ -1088,9 +1096,12 @@ describe("manager draft creation", () => {
         items: [{ productId: product.id, quantity: 2 }],
       });
       expect(saved.status).toBe(200);
-      expect(saved.body).toMatchObject({ sellerId: null, totalCents: 1400 });
+      expect(saved.body).toMatchObject({
+        sellerId: assignedSellerId,
+        totalCents: 1400,
+      });
       expect(await savedOrders()).toMatchObject([
-        { sellerId: null, totalCents: 1400 },
+        { sellerId: assignedSellerId, totalCents: 1400 },
       ]);
     },
   );
@@ -1424,30 +1435,41 @@ describe("manager access to saved drafts", () => {
   });
 });
 
-describe("seller isolation from unassigned drafts", () => {
-  it("hides an unassigned draft of a portfolio customer from the seller", async () => {
-    const { seller, customer, draft } = await arrangeDraftWithItem();
+describe("seller access to every draft of a portfolio customer", () => {
+  it("lets the portfolio seller continue manager and unassigned drafts", async () => {
+    const { seller, customer, product, draft } = await arrangeDraftWithItem();
+    const manager = await createManager();
+    const managerDraftId = randomUUID();
+    const created = await startDraft(
+      manager.authorization,
+      managerDraftId,
+      customer.id,
+    );
+    expect(created.status).toBe(201);
     const unassigned = await insertUnassignedOrder(
       testDatabase.database,
       customer.id,
     );
-    const before = await savedOrders();
 
     const list = await listDrafts(seller.authorization, customer.id);
     expect(list.status).toBe(200);
-    expect(list.body).toMatchObject({ orders: [{ id: draft.id }] });
-    expect((list.body as { orders: unknown[] }).orders).toHaveLength(1);
+    const listedIds = (list.body as { orders: { id: string }[] }).orders.map(
+      (order) => order.id,
+    );
+    expect(listedIds.sort()).toEqual(
+      [draft.id, managerDraftId, unassigned.id].sort(),
+    );
 
-    const missing = await readDraft(seller.authorization, randomUUID());
-    const denied = [
-      await readDraft(seller.authorization, unassigned.id),
-      await saveItems(seller.authorization, unassigned.id, { items: [] }),
-    ];
-    for (const response of [missing, ...denied]) {
-      expectProblem(response, 404, "about:blank");
-      expect(publicProblem(response)).toEqual(publicProblem(missing));
+    for (const draftId of [managerDraftId, unassigned.id]) {
+      const detail = await readDraft(seller.authorization, draftId);
+      expect(detail.status).toBe(200);
+
+      const saved = await saveItems(seller.authorization, draftId, {
+        items: [{ productId: product.id, quantity: 1 }],
+      });
+      expect(saved.status).toBe(200);
+      expect(saved.body).toMatchObject({ id: draftId });
     }
-    expect(await savedOrders()).toEqual(before);
   });
 });
 
