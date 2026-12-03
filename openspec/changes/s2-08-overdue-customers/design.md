@@ -8,7 +8,7 @@ See `proposal.md` for motivation and scope. `s1-01-data-model` and `s1-03-erp-sy
 
 - Create an isolated `src/modules/overdue-customers/` module following `src/app -> src/modules -> src/shared`.
 - Compute calendar-day lateness deterministically against `America/Recife` using an injected `now: () => Date` clock so tests are repeatable across timezones.
-- Support seller portfolio display and filtering seamlessly whether `Customer.sellerId` is linked to a `User` row or only `Customer.erpSellerName` is populated by ERP sync.
+- Use the portfolio link that `link-customer-seller-portfolio` (ADR-0008) maintains in `Customer.sellerId` as the only source of seller ownership, and still show customers whose ERP seller has no portal account under that ERP name.
 - Keep Zod runtime validation, response serialization, and `openapi.json` synchronized.
 
 **Non-Goals:**
@@ -24,11 +24,11 @@ See `proposal.md` for motivation and scope. `s1-01-data-model` and `s1-03-erp-sy
 - **Rationale:** `GET /api/v1/users` is restricted to `ADMIN`, so `MANAGER` and `FINANCE` cannot call it to populate the portfolio filter dropdown. Returning `sellers` (distinct portfolios with overdue titles) alongside `items` and embedding each customer's overdue `receivables` powers the summary cards, portfolio filter, ranked table, and inline expandable title breakdown in a single round-trip without N+1 requests.
 - **Alternatives rejected:** Separate `/api/v1/overdue-customers/:id/receivables` endpoint (adds unnecessary latency for 1–5 overdue titles per customer); calling `/api/v1/users` from the frontend (forbidden for `MANAGER`/`FINANCE`).
 
-### D2: Seller identity resolution across `Customer.seller` and `Customer.erpSellerName`
+### D2: Seller portfolio comes from `Customer.sellerId` only
 
-- **Choice:** Resolve a customer's seller using their linked `User` (`customer.seller`) first; when `sellerId` is `null`, match `customer.erpSellerName` against `SELLER` users' `erpSellerName`, falling back to `{ id: erpSellerName, name: erpSellerName }` when no `User` record matches. Filter `?sellerId=` against the resolved `seller.id` (as well as raw `customer.sellerId` and `customer.erpSellerName`).
-- **Rationale:** `s1-03-erp-sync` populates `customer.erpSellerName` while leaving `customer.sellerId` `null` unless explicitly linked. Resolving across both guarantees filtering works both in unit/integration fixtures using `sellerId` UUIDs and against real ERP-synced data.
-- **Alternatives rejected:** Filtering strictly on `customer.sellerId` (would return empty portfolios on freshly synced ERP data).
+- **Choice:** A customer belongs to the seller of `customer.seller` (the `seller_id` link). A customer without a link but with a non-blank `erpSellerName` is grouped under `{ id: erpSellerName, name: erpSellerName }`, using the stored text as is and looking up no user. A customer with neither has no seller. `?sellerId=` matches the resolved `seller.id`.
+- **Rationale:** `link-customer-seller-portfolio` (ADR-0008) fills and repairs `seller_id` on every sync and seller registration with the official rule: exact ERP seller name and role `SELLER`. A second lookup here (trimmed names, any role) would attribute customers that the official rule deliberately leaves unlinked, so the dashboard and the seller's own screens would show different portfolios. Seller nicknames of the historical spreadsheets are normalized by `s1-07-history-load` and never reach `customers`.
+- **Alternatives rejected:** Matching `erpSellerName` against users here, even trimmed (a second portfolio rule; any tolerance belongs in ADR-0008); hiding unlinked customers from the seller list (their ERP seller would disappear from the dashboard until an account exists).
 
 ### D3: Timezone-safe calendar day comparison in `America/Recife`
 

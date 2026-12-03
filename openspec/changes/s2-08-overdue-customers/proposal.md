@@ -6,7 +6,7 @@ Finance and commercial leadership at DistriLux currently sum overdue customer re
 
 - Add a new `overdue-customers` backend module exposing `GET /api/v1/overdue-customers` with an optional `sellerId` query filter, restricted to `MANAGER` and `FINANCE` roles.
 - Aggregate unpaid receivables whose due date is strictly before the current calendar day in `America/Recife` by customer, computing total `overdueCents` (integer cents, `RN-13`), `maxDaysLate`, and the ordered list of overdue receivables (`erpId`, `installment`, `dueDate`, `daysLate`, `amountCents`).
-- Resolve each customer's seller portfolio from either their linked `User` account or their synchronized `erpSellerName`, returning both the filtered `items` list (ordered by `maxDaysLate` descending) and the distinct `sellers` list for portfolio selection.
+- Resolve each customer's seller portfolio from the `seller_id` link maintained by `link-customer-seller-portfolio` (ADR-0008); a customer without a link is grouped under its synchronized `erpSellerName` without looking up any user, returning both the filtered `items` list (ordered by `maxDaysLate` descending) and the distinct `sellers` list for portfolio selection.
 - Register request/response Zod schemas and OpenAPI 3.1 documentation (`openapi.json`).
 
 ### In Scope

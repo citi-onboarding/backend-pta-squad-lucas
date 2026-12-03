@@ -29,12 +29,9 @@ function receivable(
 
 function createRepository(
   records: UnpaidReceivableRecord[],
-  sellersByErpName: Record<string, { id: string; name: string }> = {},
 ): OverdueCustomersRepository {
   return {
     listUnpaidReceivables: () => Promise.resolve(records),
-    findSellersByErpName: () =>
-      Promise.resolve(new Map(Object.entries(sellersByErpName))),
   };
 }
 
@@ -166,19 +163,13 @@ describe("overdue customers service", () => {
           erpId: "C0031",
           name: "Eletrica Arcoverde ME",
           erpSellerName: "Patricia Lins",
-          seller: null,
+          seller: { id: "user-patricia", name: "Patricia Lins" },
         },
       }),
     ];
 
     const service = createOverdueCustomersService({
-      repository: createRepository(records, {
-        "Patricia Lins": { id: "user-patricia", name: "Patricia Lins" },
-        "Rodrigo Albuquerque": {
-          id: "user-rodrigo",
-          name: "Rodrigo Albuquerque",
-        },
-      }),
+      repository: createRepository(records),
       now: fixedNow,
     });
 
@@ -186,9 +177,54 @@ describe("overdue customers service", () => {
 
     expect(filtered.sellers).toEqual([
       { id: "user-patricia", name: "Patricia Lins" },
-      { id: "user-rodrigo", name: "Rodrigo Albuquerque" },
+      { id: "Rodrigo Albuquerque", name: "Rodrigo Albuquerque" },
     ]);
     expect(filtered.items).toHaveLength(1);
     expect(filtered.items[0]?.customer.code).toBe("C0031");
+  });
+
+  it("keeps unlinked customers under their stored ERP seller name instead of matching users by name", async () => {
+    const records: UnpaidReceivableRecord[] = [
+      receivable({
+        erpId: 902001,
+        customer: {
+          id: "cust-spaced",
+          erpId: "C0101",
+          name: "Materiais Boa Vista",
+          erpSellerName: "Ana Souza ",
+          seller: null,
+        },
+      }),
+      receivable({
+        erpId: 902002,
+        customer: {
+          id: "cust-manager-name",
+          erpId: "C0102",
+          name: "Construtora Agreste",
+          erpSellerName: "Carla Dias",
+          seller: null,
+        },
+      }),
+    ];
+
+    const service = createOverdueCustomersService({
+      repository: createRepository(records),
+      now: fixedNow,
+    });
+
+    const result = await service.list({});
+
+    expect(
+      result.items.map((item) => [item.customer.code, item.seller]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["C0101", { id: "Ana Souza ", name: "Ana Souza " }],
+        ["C0102", { id: "Carla Dias", name: "Carla Dias" }],
+      ]),
+    );
+    expect(result.sellers.map((seller) => seller.id)).not.toContain("user-ana");
+    expect(result.sellers.map((seller) => seller.id)).not.toContain(
+      "user-carla-manager",
+    );
   });
 });

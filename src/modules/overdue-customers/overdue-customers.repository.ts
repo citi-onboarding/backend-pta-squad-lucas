@@ -33,23 +33,4 @@ export class PrismaOverdueCustomersRepository implements OverdueCustomersReposit
     });
     return rows;
   }
-
-  async findSellersByErpName(
-    erpNames: string[],
-  ): Promise<Map<string, { id: string; name: string }>> {
-    if (erpNames.length === 0) {
-      return new Map();
-    }
-    const users = await this.database.user.findMany({
-      where: { erpSellerName: { in: erpNames } },
-      select: { id: true, name: true, erpSellerName: true },
-    });
-    const map = new Map<string, { id: string; name: string }>();
-    for (const user of users) {
-      if (user.erpSellerName) {
-        map.set(user.erpSellerName, { id: user.id, name: user.name });
-      }
-    }
-    return map;
-  }
 }

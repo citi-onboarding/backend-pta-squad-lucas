@@ -28,7 +28,7 @@ beforeEach(async () => {
 });
 
 describe("overdue customers repository", () => {
-  it("returns only unpaid receivables with customer details and resolves sellers by ERP name", async () => {
+  it("returns only unpaid receivables with customer details and the linked seller", async () => {
     const { database } = testDatabase;
     const seller = await database.user.create({
       data: userData({
@@ -42,6 +42,7 @@ describe("overdue customers repository", () => {
         erpId: "C0071",
         name: "Comercial Sobral S.A.",
         erpSellerName: "Rodrigo Albuquerque",
+        sellerId: seller.id,
       }),
     });
 
@@ -69,9 +70,6 @@ describe("overdue customers repository", () => {
 
     const repository = new PrismaOverdueCustomersRepository(database);
     const unpaid = await repository.listUnpaidReceivables();
-    const sellersMap = await repository.findSellersByErpName([
-      "Rodrigo Albuquerque",
-    ]);
 
     expect(unpaid).toHaveLength(1);
     expect(unpaid[0]).toMatchObject({
@@ -82,11 +80,8 @@ describe("overdue customers repository", () => {
         erpId: "C0071",
         name: "Comercial Sobral S.A.",
         erpSellerName: "Rodrigo Albuquerque",
+        seller: { id: seller.id, name: "Rodrigo Albuquerque" },
       },
-    });
-    expect(sellersMap.get("Rodrigo Albuquerque")).toEqual({
-      id: seller.id,
-      name: "Rodrigo Albuquerque",
     });
   });
 });

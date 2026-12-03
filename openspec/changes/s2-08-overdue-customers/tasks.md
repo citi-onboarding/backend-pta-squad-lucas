@@ -19,3 +19,13 @@
 
 - [x] 5.1 Run full backend verification gates (`pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `openspec validate --all --strict --no-interactive`, and `pnpm build`).
 - [x] 5.2 Create `docs/changes/s2-08-overdue-customers.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and prepare PR evidence.
+
+## 6. Pull request review fix (2026-12-03)
+
+`link-customer-seller-portfolio` (ADR-0008) was merged while this change was open. The dashboard must use its `seller_id` link instead of a second, name-based portfolio rule.
+
+- [x] 6.1 SDD: update the proposal, design D2, the seller portfolio requirement and a new scenario for unlinked customers
+- [x] 6.2 Red: a service test where unlinked customers whose ERP seller name differs by spaces from a seller, or equals a manager's, stay under their own ERP name; the integration test links the customer through `sellerId`; run them and record the failures
+- [x] 6.3 Green: drop `findSellersByErpName` and the trimmed name lookup; resolve the seller from `customer.seller`, then the stored ERP seller name
+- [x] 6.4 Refactor: drop the internal grouping type, now identical to the public item, and sort each customer's titles once before filtering
+- [x] 6.5 Run typecheck, lint, the tests, the integration tests and strict OpenSpec validation, and update `docs/changes/s2-08-overdue-customers.md`

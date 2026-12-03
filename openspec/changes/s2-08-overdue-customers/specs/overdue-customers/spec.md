@@ -20,12 +20,17 @@ The system SHALL aggregate unpaid receivables whose due date is strictly before 
 
 ### Requirement: Seller portfolio filtering
 
-The system SHALL allow filtering overdue customers by seller portfolio via an optional `sellerId` query parameter while returning the available overdue seller portfolios.
+The system SHALL allow filtering overdue customers by seller portfolio via an optional `sellerId` query parameter while returning the available overdue seller portfolios. A customer's portfolio SHALL be the seller of its `seller_id` link. A customer without a link SHALL be grouped under its stored ERP seller name, exactly as stored, without being attributed to any user; a customer with neither SHALL have no seller.
 
 #### Scenario: Filtering by seller returns only that seller's overdue customers
 
 - **WHEN** an authorized user requests `/api/v1/overdue-customers` with a `sellerId` matching one seller's portfolio
 - **THEN** `items` contains only overdue customers assigned to that seller, ordered by `maxDaysLate` descending, while `sellers` continues to list all sellers who have overdue customers
+
+#### Scenario: Unlinked customers are not attributed by name
+
+- **WHEN** an overdue customer has no seller link and its ERP seller name differs only by surrounding spaces from a seller account's ERP seller name, or equals the ERP seller name of a non-seller account
+- **THEN** the customer is listed under its stored ERP seller name as its own portfolio, not under that account
 
 #### Scenario: Blank seller filter is rejected with validation error
 

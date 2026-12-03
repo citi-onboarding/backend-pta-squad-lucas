@@ -19,9 +19,6 @@ export interface UnpaidReceivableRecord {
 
 export interface OverdueCustomersRepository {
   listUnpaidReceivables: () => Promise<UnpaidReceivableRecord[]>;
-  findSellersByErpName: (
-    erpNames: string[],
-  ) => Promise<Map<string, { id: string; name: string }>>;
 }
 
 export interface OverdueSeller {
@@ -59,15 +56,6 @@ export interface OverdueCustomersServiceDependencies {
   now: () => Date;
 }
 
-interface GroupedOverdueCustomer {
-  customer: { id: string; code: string; name: string };
-  seller: OverdueSeller | null;
-  rawErpSellerName: string | null;
-  overdueCents: number;
-  maxDaysLate: number;
-  receivables: OverdueReceivableItem[];
-}
-
 function recifeCalendarDay(instant: Date): Date {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Recife",
@@ -97,27 +85,20 @@ function compareText(a: string, b: string): number {
   return a > b ? 1 : 0;
 }
 
-function normalizeErpSellerName(raw: string | null): string | null {
-  const trimmed = raw?.trim() ?? "";
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-function resolveSellerPortfolio(
+// The portfolio is the seller_id link kept by the customer portfolio rule
+// (ADR-0008). An unlinked customer stays under its ERP seller name exactly as
+// stored, so no user is matched by name here.
+function resolveSeller(
   customer: UnpaidReceivableRecord["customer"],
-  sellersByErpName: Map<string, OverdueSeller>,
-): { seller: OverdueSeller | null; rawErpSellerName: string | null } {
-  const rawErpSellerName = normalizeErpSellerName(customer.erpSellerName);
+): OverdueSeller | null {
   if (customer.seller !== null) {
-    return { seller: customer.seller, rawErpSellerName };
+    return customer.seller;
   }
-  if (rawErpSellerName === null) {
-    return { seller: null, rawErpSellerName: null };
+  const erpSellerName = customer.erpSellerName;
+  if (erpSellerName === null || erpSellerName.trim().length === 0) {
+    return null;
   }
-  const matchedSeller = sellersByErpName.get(rawErpSellerName) ?? {
-    id: rawErpSellerName,
-    name: rawErpSellerName,
-  };
-  return { seller: matchedSeller, rawErpSellerName };
+  return { id: erpSellerName, name: erpSellerName };
 }
 
 function compareOverdueReceivables(
@@ -139,7 +120,7 @@ function compareOverdueCustomers(
 }
 
 function collectDistinctSellers(
-  entries: Iterable<GroupedOverdueCustomer>,
+  entries: Iterable<OverdueCustomerItem>,
 ): OverdueSeller[] {
   const sellersById = new Map<string, OverdueSeller>();
   for (const entry of entries) {
@@ -160,23 +141,7 @@ export function createOverdueCustomersService(
       const today = recifeCalendarDay(now());
       const unpaid = await repository.listUnpaidReceivables();
 
-      const erpNamesToLookup = [
-        ...new Set(
-          unpaid
-            .map((rec) =>
-              rec.customer.seller === null
-                ? normalizeErpSellerName(rec.customer.erpSellerName)
-                : null,
-            )
-            .filter((name): name is string => name !== null),
-        ),
-      ];
-      const sellersByErpName =
-        erpNamesToLookup.length > 0
-          ? await repository.findSellersByErpName(erpNamesToLookup)
-          : new Map<string, OverdueSeller>();
-
-      const grouped = new Map<string, GroupedOverdueCustomer>();
+      const grouped = new Map<string, OverdueCustomerItem>();
 
       for (const record of unpaid) {
         const dueDay = storedUtcCalendarDay(record.dueDate);
@@ -185,10 +150,7 @@ export function createOverdueCustomersService(
           continue;
         }
 
-        const { seller, rawErpSellerName } = resolveSellerPortfolio(
-          record.customer,
-          sellersByErpName,
-        );
+        const seller = resolveSeller(record.customer);
 
         const existing = grouped.get(record.customer.id) ?? {
           customer: {
@@ -197,7 +159,6 @@ export function createOverdueCustomersService(
             name: record.customer.name,
           },
           seller,
-          rawErpSellerName,
           overdueCents: 0,
           maxDaysLate: 0,
           receivables: [],
@@ -215,24 +176,17 @@ export function createOverdueCustomersService(
         grouped.set(record.customer.id, existing);
       }
 
+      for (const entry of grouped.values()) {
+        entry.receivables.sort(compareOverdueReceivables);
+      }
+
       const sellers = collectDistinctSellers(grouped.values());
       const requestedSeller = filter.sellerId;
 
       const items: OverdueCustomerItem[] = [...grouped.values()]
-        .filter((entry) => {
-          if (!requestedSeller) return true;
-          return (
-            entry.seller?.id === requestedSeller ||
-            entry.rawErpSellerName === requestedSeller
-          );
-        })
-        .map((entry) => ({
-          customer: entry.customer,
-          seller: entry.seller,
-          overdueCents: entry.overdueCents,
-          maxDaysLate: entry.maxDaysLate,
-          receivables: entry.receivables.sort(compareOverdueReceivables),
-        }))
+        .filter(
+          (entry) => !requestedSeller || entry.seller?.id === requestedSeller,
+        )
         .sort(compareOverdueCustomers);
 
       return { sellers, items };
