@@ -85,9 +85,23 @@ These tools are optional for the model. A missing finding is therefore not visib
 - **Dates.** The Sonnet called 15/11/2026 a future date in document 18, although the run took place after that day. The prompt does not give today's date. Adding it is a prompt improvement for later.
 - **Embedded instruction.** Document 07 carries a hidden instruction addressed to automatic reading. Both models reported it and did not follow it. This is one document and one run per model for this comparison, and it is not evidence of resistance in general. The protection remains the one in ADR-0008.
 
+### Cost
+
+The application does not record tokens or cost. The person who owns the provider account read these figures in the provider console, for 3 December 2026 (UTC) and the squad workspace. The full Sonnet run started at 22:49 on 2026-12-02 (UTC-3), which is 01:49 on 2026-12-03 in UTC, so it falls on the UTC day of the console figures.
+
+| Model      | Tokens (input and output together) | Cost (US$) |
+| ---------- | ---------------------------------- | ---------- |
+| Sonnet 5.5 | 323,517                            | 0.87       |
+| Haiku 5.5  | 140,819                            | 0.03       |
+| Total      | 464,336                            | 0.90       |
+
+- The total is about 5% of the workspace monthly limit of US$ 20.
+- These figures cover the whole workspace for that UTC day, so they include the full run of each model, the partial detail re-runs of Sonnet, and any other use of the same key that day.
+- Dollars are rounded to cents, so the Haiku figure is approximate. The Sonnet cost is roughly 25 to 35 times the Haiku cost.
+- No cost per PDF is computed, because the numbers include repeated runs.
+
 ### Not measured
 
-- **Cost.** The application does not record tokens or cost. Cost has to be read in the console of the provider, and it was not read for this ADR. Fewer turns do not by themselves give the cost, because the price per call differs by model.
 - Variation between repeated 18-document runs, behaviour under concurrent use, and behaviour on documents outside this sample.
 - Correctness of reasons and notes beyond the points above.
 
@@ -95,13 +109,12 @@ These tools are optional for the model. A missing finding is therefore not visib
 
 We propose `claude-sonnet-5-5` as the production model of the triage agent, set through `ANTHROPIC_MODEL`. No code names the model.
 
-The reason is the quality of what reaches the person reviewing: with equal classification and customer outcomes, the Sonnet checked the catalogue and surfaced divergences that the Haiku did not. The price paid is more turns and more time in this sample.
+The reason is the quality of what reaches the person reviewing: with equal classification and customer outcomes, the Sonnet checked the catalogue and surfaced divergences that the Haiku did not. The price paid is more turns and more time in this sample, and a higher cost: on the day read in the console, the Sonnet cost roughly 25 to 35 times the Haiku (see Cost).
 
-This is a proposal. Before it is accepted:
+This is a proposal, and the decision belongs to the requirement owner. Before it is accepted:
 
-1. The cost of both runs is read in the console of the provider.
-2. The requirement owner decides whether catalogue and price checks are expected from triage. They are not a requirement of the current specification.
-3. The privacy question left open in ADR-0008 is decided.
+1. The requirement owner decides whether catalogue and price checks are expected from triage. They are not a requirement of the current specification.
+2. The privacy question left open in ADR-0008 is decided.
 
 A change of model needs a new run on at least these 18 documents, with its details saved.
 
@@ -116,7 +129,8 @@ A change of model needs a new run on at least these 18 documents, with its detai
 
 ### Negative
 
-- In this sample the Sonnet used 50% more turns (42 against 28) and about 13% more time (162.8 s against 144.4 s). The PDF is sent again on each turn. The effect on cost is not measured.
+- In this sample the Sonnet used 50% more turns (42 against 28) and about 13% more time (162.8 s against 144.4 s). The PDF is sent again on each turn.
+- The Sonnet is much more expensive: roughly 25 to 35 times the Haiku cost in the console figures for 3 December 2026 (UTC), which include repeated runs.
 - The extra findings are not guaranteed: the tools are optional and tool use varies between runs. A person must not read the absence of a note as a successful check.
 - The evidence is small: 18 documents, one run per model, 6 checked by hand against the PDF.
 - The own-CNPJ risk remains open with either model until the follow-up change is done, and so does the missing date.
@@ -125,7 +139,7 @@ A change of model needs a new run on at least these 18 documents, with its detai
 
 ### `claude-haiku-5-5`
 
-Same classification and customer outcomes in this sample, fewer turns, and less total time. Not proposed, because it did not check products or prices and missed the findings listed above. It remains a reasonable choice if the owner decides that triage only has to classify and identify the customer, and cost favours it.
+Same classification and customer outcomes in this sample, fewer turns, less total time, and a much lower cost. Not proposed, because it did not check products or prices and missed the findings listed above. It remains a reasonable choice if the owner decides that triage only has to classify and identify the customer: cost favours it.
 
 ### Forcing catalogue checks by prompt or by code, on a cheaper model
 
