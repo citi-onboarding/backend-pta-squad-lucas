@@ -4,7 +4,7 @@ import multer from "multer";
 
 import { HttpProblem } from "../../shared/http/problem.js";
 import { getRequestIdentity } from "../../shared/http/request-identity.js";
-import { MAX_UPLOAD_BYTES } from "./triage.schemas.js";
+import { MAX_UPLOAD_BYTES, uploadedFileSchema } from "./triage.schemas.js";
 import type { TriageService } from "./triage.service.js";
 import "./triage.openapi.js";
 
@@ -52,12 +52,12 @@ export function createTriageRouter(
 
   // The guard runs first: nobody is read, parsed, or recorded before it passes.
   router.post("/", adminGuard, readUpload, async (request, response) => {
-    const file = request.file;
-    if (file === undefined) {
+    const file = uploadedFileSchema.safeParse(request.file);
+    if (!file.success) {
       throw new HttpProblem(400, "Bad Request", BAD_UPLOAD);
     }
     const result = await service.triage(
-      { content: file.buffer, declaredMimeType: file.mimetype },
+      { content: file.data.buffer, declaredMimeType: file.data.mimetype },
       getRequestIdentity(response).id,
     );
     response.json(result);

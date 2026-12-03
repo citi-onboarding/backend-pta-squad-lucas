@@ -194,6 +194,80 @@ describe("response translation", () => {
   });
 });
 
+describe("a response that breaks the expected shape is a provider failure", () => {
+  async function failureOf(response: unknown): Promise<Error> {
+    const create = vi.fn(() => Promise.resolve(response));
+    const error: unknown = await createAnthropicModelClient({
+      sdk: { messages: { create } } as never,
+      model: "m",
+    })
+      .createMessage(request())
+      .then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+    expect(error).toBeInstanceOf(Error);
+    return error as Error;
+  }
+
+  it.each([
+    ["no object at all", undefined],
+    ["a response with no content list", {}],
+    ["content that is not a list", { content: "text" }],
+    [
+      "a text block whose text is not text",
+      { content: [{ type: "text", text: 42 }] },
+    ],
+    ["a text block with no text", { content: [{ type: "text" }] }],
+    [
+      "a tool use block with no id",
+      { content: [{ type: "tool_use", name: "find_customer", input: {} }] },
+    ],
+    [
+      "a tool use block whose name is not text",
+      { content: [{ type: "tool_use", id: "t1", name: 7, input: {} }] },
+    ],
+    ["a block that is not an object", { content: [null] }],
+    ["a block with no type", { content: [{ text: "hello" }] }],
+  ])("rejects %s", async (_label, response) => {
+    const error = await failureOf(response);
+
+    expect(error).not.toBeInstanceOf(DocumentRejectedError);
+  });
+
+  it("does not repeat anything the provider sent in the thrown error", async () => {
+    const error = await failureOf({
+      content: [{ type: "text", text: 42, note: "SECRET-PROVIDER-TEXT" }],
+    });
+
+    for (const text of [
+      error.message,
+      String(error),
+      JSON.stringify(error),
+      error.stack ?? "",
+    ]) {
+      expect(text).not.toContain("SECRET");
+    }
+    expect(error.cause).toBeUndefined();
+  });
+
+  it("still ignores a block of another type, even with unknown fields", async () => {
+    const { sdk } = simulatedSdk({
+      content: [
+        { type: "redacted_thinking", data: "x" },
+        { type: "text", text: "ok" },
+      ],
+    });
+
+    const response = await createAnthropicModelClient({
+      sdk,
+      model: "m",
+    }).createMessage(request());
+
+    expect(response).toEqual({ content: [{ type: "text", text: "ok" }] });
+  });
+});
+
 describe("error classification", () => {
   it.each([
     [400, "The PDF specified was not valid."],

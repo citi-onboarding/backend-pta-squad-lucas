@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import {
   DocumentRejectedError,
   type AgentModelClient,
@@ -89,26 +91,47 @@ function toProviderTool(
   };
 }
 
-function toModelResponse(content: unknown[]): ModelResponse {
+// What the provider must send back. Only what this adapter reads is checked;
+// extra fields are allowed. A block of another type is ignored, but a block of
+// a type that is read has to be complete.
+const responseSchema = z.object({ content: z.array(z.unknown()) });
+const blockTypeSchema = z.object({ type: z.string() });
+const textBlockSchema = z.object({ type: z.literal("text"), text: z.string() });
+const toolUseBlockSchema = z.object({
+  type: z.literal("tool_use"),
+  id: z.string(),
+  name: z.string(),
+  input: z.unknown(),
+});
+
+// Nothing the provider sent is repeated in the error: the message is fixed.
+function unexpectedResponse(): Error {
+  return new Error("The model provider returned an unexpected response.");
+}
+
+function toModelResponse(response: unknown): ModelResponse {
+  const envelope = responseSchema.safeParse(response);
+  if (!envelope.success) {
+    throw unexpectedResponse();
+  }
   const blocks: ModelResponse["content"] = [];
-  for (const block of content) {
-    if (typeof block !== "object" || block === null) {
-      continue;
+  for (const block of envelope.data.content) {
+    const header = blockTypeSchema.safeParse(block);
+    if (!header.success) {
+      throw unexpectedResponse();
     }
-    const candidate = block as Record<string, unknown>;
-    if (candidate.type === "text" && typeof candidate.text === "string") {
-      blocks.push({ type: "text", text: candidate.text });
-    } else if (
-      candidate.type === "tool_use" &&
-      typeof candidate.id === "string" &&
-      typeof candidate.name === "string"
-    ) {
-      blocks.push({
-        type: "tool_use",
-        id: candidate.id,
-        name: candidate.name,
-        input: candidate.input,
-      });
+    if (header.data.type === "text") {
+      const text = textBlockSchema.safeParse(block);
+      if (!text.success) {
+        throw unexpectedResponse();
+      }
+      blocks.push({ type: "text", text: text.data.text });
+    } else if (header.data.type === "tool_use") {
+      const toolUse = toolUseBlockSchema.safeParse(block);
+      if (!toolUse.success) {
+        throw unexpectedResponse();
+      }
+      blocks.push(toolUse.data);
     }
   }
   return { content: blocks };
@@ -149,7 +172,7 @@ export function createAnthropicModelClient(options: {
           // The agent owns the deadline, so the SDK must not retry on its own.
           { signal: request.signal, maxRetries: 0 },
         );
-        return toModelResponse(response.content);
+        return toModelResponse(response);
       } catch (error) {
         throw classifyProviderError(error);
       }

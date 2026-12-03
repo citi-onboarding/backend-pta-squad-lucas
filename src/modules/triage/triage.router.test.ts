@@ -416,6 +416,39 @@ describe("the upload contract", () => {
   });
 });
 
+describe("the uploaded file is validated before the service is called", () => {
+  it("answers 400 and never calls the service when the file read from the body is malformed", async () => {
+    const triage = vi.fn();
+    const app = express();
+    // A non-multipart request leaves the file as an earlier handler set it.
+    app.use((incoming, _response, next) => {
+      incoming.file = {
+        mimetype: 42,
+        size: -1,
+      } as unknown as Express.Multer.File;
+      next();
+    });
+    app.use(
+      "/api/v1/triage",
+      createTriageRouter({ service: { triage }, adminGuard }),
+    );
+    app.use(notFoundHandler);
+    app.use(problemHandler);
+
+    const response = await request(app)
+      .post("/api/v1/triage")
+      .set("x-test-role", "ADMIN")
+      .send({});
+
+    expectProblem(
+      response,
+      400,
+      "Envie exatamente um arquivo PDF no campo file.",
+    );
+    expect(triage).not.toHaveBeenCalled();
+  });
+});
+
 describe("a file that is not a readable PDF", () => {
   it.each([
     [

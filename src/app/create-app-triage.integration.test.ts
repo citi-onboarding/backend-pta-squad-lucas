@@ -365,6 +365,28 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it("never carries the key in the body or headers of a success, a refusal, or a bad request", async () => {
+    newModel();
+    const app = buildApp(true);
+    const { authorization } = await signIn(app, "ADMIN");
+    const post = () =>
+      request(app).post("/api/v1/triage").set("Authorization", authorization);
+
+    const responses = [
+      await post().attach("file", validPdf, "order.pdf"),
+      await post().attach("file", Buffer.from("plain text"), "note.txt"),
+      await post().send({ file: "text" }),
+    ];
+
+    expect(responses.map((response) => response.status)).toEqual([
+      200, 422, 400,
+    ]);
+    for (const response of responses) {
+      expect(response.text).not.toContain(KEY_SENTINEL);
+      expect(JSON.stringify(response.headers)).not.toContain(KEY_SENTINEL);
+    }
+  });
+
   it("serves the contract in the published OpenAPI document", async () => {
     newModel();
     const app = buildApp(true);

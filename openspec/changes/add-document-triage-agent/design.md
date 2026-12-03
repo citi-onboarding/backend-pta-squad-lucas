@@ -116,8 +116,8 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 
 These were found in an independent review and are recorded, not changed here. Each one is for the squad to decide later.
 
-- **No Zod on the provider response.** `triage.anthropic-client.ts` reads the response fields by hand and skips anything it does not recognize. The model's final answer is validated with Zod, but the provider envelope is not.
-- **No Zod on the upload metadata.** `file.mimetype` and `file.size` from `multer` are used directly. The mime type is only cut at 100 characters before it is recorded.
+- **The provider response is now validated with Zod** in `triage.anthropic-client.ts` (a list of blocks; a `text` or `tool_use` block must be complete, a block of another type is ignored). Anything malformed becomes a generic provider failure (`502`) with a fixed message that repeats nothing the provider sent. It was a known limit until a review flagged it.
+- **The upload is now validated with Zod** (`uploadedFileSchema` in `triage.schemas.ts`: content, declared type, and size, checked in the router before the service). It was a known limit until a review flagged it. The declared mime type is still free text, cut at 100 characters before it is recorded.
 - **`as unknown as AnthropicSdk` in `create-app.ts`.** The real SDK client does not match the small `AnthropicSdk` interface by type, so a cast joins them. A change in the SDK signature would not be caught by the compiler.
 - **`413` beats `400` when two files are sent and the first is too big.** Checked: a first file above 10 MiB answers `413`, while a too big second file answers `400`. Both are refusals, but the status depends on the file order.
 - **A provider `400` about pages is recorded as `unreadable_pdf`.** The adapter treats any `400` whose message mentions a PDF as an unreadable document, so a limit on the number of pages (or any other PDF limit) is stored and answered as `422` like a corrupted file.

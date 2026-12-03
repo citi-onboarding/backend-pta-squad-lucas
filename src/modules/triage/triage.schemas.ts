@@ -32,8 +32,8 @@ export const triageResultSchema = z.strictObject({
 
 export type TriageResultBody = z.infer<typeof triageResultSchema>;
 
-// Documentation of the multipart body. The real file is read by the upload
-// handler, not parsed with this schema.
+// Documentation of the multipart body. The file itself is read by multer and
+// then checked with `uploadedFileSchema` below.
 export const triageUploadBodySchema = z.strictObject({
   file: z
     .string()
@@ -42,3 +42,12 @@ export const triageUploadBodySchema = z.strictObject({
 });
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+// What the upload handler reads from multer, checked before the service sees
+// it. An empty file and a file of exactly the limit pass on purpose: the file
+// check answers them, not this schema.
+export const uploadedFileSchema = z.object({
+  buffer: z.instanceof(Buffer),
+  mimetype: z.string(),
+  size: z.number().int().min(0).max(MAX_UPLOAD_BYTES),
+});

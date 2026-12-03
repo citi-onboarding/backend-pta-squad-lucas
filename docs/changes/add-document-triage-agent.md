@@ -18,7 +18,7 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 
 - **Endpoint.** `POST /api/v1/triage` receives one PDF in the `file` field of a `multipart/form-data` request (10 MiB limit, kept in memory and never written to disk). It sits behind `requireRole("ADMIN")`, so the guard runs before the upload is read.
 - **Module `src/modules/triage`.**
-  - `triage.router.ts` handles only HTTP and the upload errors.
+  - `triage.router.ts` handles only HTTP and the upload errors, and checks the file read from the body with `uploadedFileSchema`.
   - `triage.service.ts` orchestrates the request: file check, model availability, agent run, response validation, and the mapping of every outcome to a Problem Details answer.
   - `triage.agent.ts` is the loop. It runs at most 6 model calls under one 60-second deadline passed to every call as an abort signal. A tool or a customer lookup that never finishes is no longer waited for, and a result that became ready only after the deadline is not returned.
   - `triage.tools.ts` offers four read-only tools: `find_customer`, `list_receivables`, `list_products`, and `list_contracts`. Each returns at most 20 rows in a fixed order.
@@ -63,7 +63,7 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
   - **Provider error text may change.** The "unreadable PDF" case is recognized from a `400` whose message mentions the PDF, in one adapter with its own test. An unrecognized failure becomes `502`.
   - **`x-request-id` (pending observation, not changed).** The application copies the `x-request-id` request header into the response and into the logs. This predates this change and applies to all routes. The squad decides whether and how to limit it.
   - **`steps` text.** `reason`, `notes`, and `steps` contain text written by the model, which a person reads and must confirm before anything is saved in a later change.
-- **Known limits (recorded in `design.md`, not changed).** No Zod on the provider response or on the upload mime type and size; the `as unknown as` cast in `create-app.ts`; `413` beating `400` when two files are sent and the first is too big; a provider `400` about pages recorded as `unreadable_pdf`; and the PDF sent again in every turn, up to 6 times (cost).
+- **Known limits (recorded in `design.md`, not changed).** The uploaded file and the provider response are checked with Zod (`uploadedFileSchema` in the router, and the response schemas in the adapter); the `as unknown as` cast in `create-app.ts`; `413` beating `400` when two files are sent and the first is too big; a provider `400` about pages recorded as `unreadable_pdf`; and the PDF sent again in every turn, up to 6 times (cost).
 - **Pending: model choice and the 18 test PDFs.** No real model was called in this change, so there is no accuracy, cost, or latency result. To finish it, the team needs the 18 test PDFs, a non-production key and model name set in `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`, the requirement owner's decision that the test documents may be sent to the provider, and agreed pass criteria. The run must then record what was measured. After that, a separate ADR chooses the production model. It is out of this change and is not written here.
 
 ## Validations executed
