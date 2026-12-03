@@ -23,6 +23,7 @@ import {
   type TestDatabase,
 } from "../../tests/support/test-database.js";
 import { createTestEnvironment } from "../../tests/support/test-environment.js";
+import { insertUnassignedOrder } from "../../tests/support/unassigned-order.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
 import type { Role } from "../shared/database/generated/enums.js";
 import { createOpenApiDocument } from "../shared/http/openapi.js";
@@ -310,7 +311,7 @@ describe("saved order drafts", () => {
   });
 });
 
-describe("order building seller access", () => {
+describe("order building role access", () => {
   // Every order-building operation, against an existing customer and draft.
   async function arrangeOperations() {
     const owner = await createSeller();
@@ -348,7 +349,7 @@ describe("order building seller access", () => {
     expect(await savedOrders()).toEqual(before);
   });
 
-  it.each(["MANAGER", "FINANCE", "ADMIN"] as const)(
+  it.each(["FINANCE", "ADMIN"] as const)(
     "forbids every operation to the role %s with 403",
     async (role) => {
       const operations = await arrangeOperations();
@@ -1033,6 +1034,423 @@ describe("order draft amount range", () => {
   );
 });
 
+function createManager() {
+  return createUser("MANAGER");
+}
+
+// A customer whose portfolio seller is optional, as a manager may find it.
+function createManagedCustomer(sellerId: string | null = null) {
+  return testDatabase.database.customer.create({
+    data: customerData({ sellerId }),
+  });
+}
+
+describe("manager draft creation", () => {
+  it.each(["with", "without"] as const)(
+    "creates an unassigned draft for a customer %s a portfolio seller",
+    async (portfolio) => {
+      const manager = await createManager();
+      const seller = await createSeller();
+      const customer = await createManagedCustomer(
+        portfolio === "with" ? seller.id : null,
+      );
+      const product = await createProduct({ listPriceCents: 700 });
+      const draftId = randomUUID();
+
+      const created = await startDraft(
+        manager.authorization,
+        draftId,
+        customer.id,
+      );
+
+      expect(created.status).toBe(201);
+      expect(created.body).toEqual({ id: draftId });
+      expect(await savedOrders()).toMatchObject([
+        {
+          id: draftId,
+          customerId: customer.id,
+          sellerId: null,
+          status: "DRAFT",
+          totalCents: 0,
+          items: [],
+        },
+      ]);
+
+      const detail = await readDraft(manager.authorization, draftId);
+      expect(detail.status).toBe(200);
+      expect(detail.body).toMatchObject({
+        id: draftId,
+        sellerId: null,
+        items: [],
+      });
+
+      const saved = await saveItems(manager.authorization, draftId, {
+        items: [{ productId: product.id, quantity: 2 }],
+      });
+      expect(saved.status).toBe(200);
+      expect(saved.body).toMatchObject({ sellerId: null, totalCents: 1400 });
+      expect(await savedOrders()).toMatchObject([
+        { sellerId: null, totalCents: 1400 },
+      ]);
+    },
+  );
+
+  it("starts two independent drafts for the same customer", async () => {
+    const manager = await createManager();
+    const customer = await createManagedCustomer();
+    const draftIds = [randomUUID(), randomUUID()];
+
+    for (const draftId of draftIds) {
+      const created = await startDraft(
+        manager.authorization,
+        draftId,
+        customer.id,
+      );
+      expect(created.status).toBe(201);
+    }
+    for (const draftId of draftIds) {
+      const reopened = await readDraft(manager.authorization, draftId);
+      expect(reopened.status).toBe(200);
+      expect(reopened.body).toMatchObject({ id: draftId, sellerId: null });
+    }
+  });
+
+  it.each(["BLOCKED", "INACTIVE", "PROSPECT"] as const)(
+    "refuses a new draft for a %s customer",
+    async (status) => {
+      const manager = await createManager();
+      const customer = await createManagedCustomer();
+      await testDatabase.database.customer.update({
+        where: { id: customer.id },
+        data: { status },
+      });
+
+      const response = await startDraft(
+        manager.authorization,
+        randomUUID(),
+        customer.id,
+      );
+
+      expectProblem(response, 409, `${DOMAIN_PROBLEM}customer-not-active`);
+      expect(await savedOrders()).toEqual([]);
+    },
+  );
+
+  it("answers 404 for a missing customer or order", async () => {
+    const manager = await createManager();
+
+    const responses = [
+      await startDraft(manager.authorization, randomUUID(), randomUUID()),
+      await listDrafts(manager.authorization, randomUUID()),
+      await readDraft(manager.authorization, randomUUID()),
+      await saveItems(manager.authorization, randomUUID(), { items: [] }),
+    ];
+
+    for (const response of responses) {
+      expectProblem(response, 404, "about:blank");
+    }
+    expect(await savedOrders()).toEqual([]);
+  });
+});
+
+describe("manager draft creation replay", () => {
+  async function arrangeManagerDraft() {
+    const manager = await createManager();
+    const seller = await createSeller();
+    const customer = await createManagedCustomer(seller.id);
+    const draftId = randomUUID();
+    const created = await startDraft(
+      manager.authorization,
+      draftId,
+      customer.id,
+    );
+    expect(created.status).toBe(201);
+    return { manager, seller, customer, draftId };
+  }
+
+  it("answers a retry by the same manager with 200 and the same draft", async () => {
+    const { manager, customer, draftId } = await arrangeManagerDraft();
+    const before = await savedOrders();
+
+    const retry = await startDraft(manager.authorization, draftId, customer.id);
+
+    expect(retry.status).toBe(200);
+    expect(retry.body).toEqual({ id: draftId });
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it("keeps one unassigned draft when a manager creation is sent concurrently", async () => {
+    const manager = await createManager();
+    const customer = await createManagedCustomer();
+    const draftId = randomUUID();
+
+    const responses = await Promise.all([
+      startDraft(manager.authorization, draftId, customer.id),
+      startDraft(manager.authorization, draftId, customer.id),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([
+      200, 201,
+    ]);
+    expect(responses.map((response) => response.body as unknown)).toEqual([
+      { id: draftId },
+      { id: draftId },
+    ]);
+    expect(await savedOrders()).toMatchObject([
+      { id: draftId, sellerId: null },
+    ]);
+  });
+
+  it("returns the original ID after the customer became inactive", async () => {
+    const { manager, customer, draftId } = await arrangeManagerDraft();
+    await testDatabase.database.customer.update({
+      where: { id: customer.id },
+      data: { status: "INACTIVE" },
+    });
+    const before = await savedOrders();
+
+    const retry = await startDraft(manager.authorization, draftId, customer.id);
+
+    expect(retry.status).toBe(200);
+    expect(retry.body).toEqual({ id: draftId });
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it("returns the original ID of an order that left draft status", async () => {
+    const { manager, customer, draftId } = await arrangeManagerDraft();
+    await testDatabase.database.order.update({
+      where: { id: draftId },
+      data: { status: "SENDING" },
+    });
+    const before = await savedOrders();
+
+    const retry = await startDraft(manager.authorization, draftId, customer.id);
+
+    expect(retry.status).toBe(200);
+    expect(retry.body).toEqual({ id: draftId });
+    expectProblem(
+      await readDraft(manager.authorization, draftId),
+      409,
+      `${DOMAIN_PROBLEM}order-not-editable`,
+    );
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it.each(["another manager", "the portfolio seller"] as const)(
+    "refuses a manager's draft ID reused by %s",
+    async (actor) => {
+      const { seller, customer, draftId } = await arrangeManagerDraft();
+      const other =
+        actor === "another manager" ? await createManager() : seller;
+      const before = await savedOrders();
+
+      const response = await startDraft(
+        other.authorization,
+        draftId,
+        customer.id,
+      );
+
+      expectProblem(response, 409, `${DOMAIN_PROBLEM}draft-id-conflict`);
+      expect(await savedOrders()).toEqual(before);
+    },
+  );
+
+  it("refuses a manager's draft ID reused for another customer", async () => {
+    const { manager, draftId } = await arrangeManagerDraft();
+    const otherCustomer = await createManagedCustomer();
+    const before = await savedOrders();
+
+    const response = await startDraft(
+      manager.authorization,
+      draftId,
+      otherCustomer.id,
+    );
+
+    expectProblem(response, 409, `${DOMAIN_PROBLEM}draft-id-conflict`);
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  // The saved draft is seeded without a recorded creator, as earlier orders are.
+  it("refuses a seller's earlier draft ID reused by a manager", async () => {
+    const { customer, draft } = await arrangeDraftWithItem();
+    const manager = await createManager();
+    const before = await savedOrders();
+
+    const response = await startDraft(
+      manager.authorization,
+      draft.id,
+      customer.id,
+    );
+
+    expectProblem(response, 409, `${DOMAIN_PROBLEM}draft-id-conflict`);
+    expect(await savedOrders()).toEqual(before);
+  });
+
+  it("refuses a seller's new draft ID reused by a manager", async () => {
+    const seller = await createSeller();
+    const manager = await createManager();
+    const customer = await createCustomer(seller.id);
+    const draftId = randomUUID();
+    const created = await startDraft(
+      seller.authorization,
+      draftId,
+      customer.id,
+    );
+    expect(created.status).toBe(201);
+    const before = await savedOrders();
+
+    const response = await startDraft(
+      manager.authorization,
+      draftId,
+      customer.id,
+    );
+
+    expectProblem(response, 409, `${DOMAIN_PROBLEM}draft-id-conflict`);
+    expect(await savedOrders()).toEqual(before);
+  });
+});
+
+describe("manager access to saved drafts", () => {
+  it("lists assigned and unassigned drafts of the customer and reopens each", async () => {
+    const manager = await createManager();
+    const { seller, customer, product, draft } = await arrangeDraftWithItem();
+    const unassigned = await insertUnassignedOrder(
+      testDatabase.database,
+      customer.id,
+      new Date(draft.updatedAt.getTime() + 60_000),
+    );
+    const sending = await createSavedDraft(seller.id, customer.id);
+    await testDatabase.database.order.update({
+      where: { id: sending.id },
+      data: { status: "SENDING" },
+    });
+    const otherCustomer = await createCustomer(seller.id);
+    await createSavedDraft(seller.id, otherCustomer.id);
+
+    const list = await listDrafts(manager.authorization, customer.id);
+
+    expect(list.status).toBe(200);
+    expect(list.body).toEqual({
+      orders: [unassigned, draft].map((order) => ({
+        id: order.id,
+        customerId: customer.id,
+        status: "DRAFT",
+        totalCents: order.totalCents,
+        updatedAt: order.updatedAt.toISOString(),
+      })),
+    });
+
+    const assignedDetail = await readDraft(manager.authorization, draft.id);
+    expect(assignedDetail.status).toBe(200);
+    expect(assignedDetail.body).toMatchObject({
+      sellerId: seller.id,
+      items: [{ productId: product.id, quantity: 2, unitPriceCents: 500 }],
+    });
+    const unassignedDetail = await readDraft(
+      manager.authorization,
+      unassigned.id,
+    );
+    expect(unassignedDetail.status).toBe(200);
+    expect(unassignedDetail.body).toMatchObject({ sellerId: null, items: [] });
+  });
+
+  it("edits a seller's draft without changing its assignment", async () => {
+    const manager = await createManager();
+    const { seller, product, draft } = await arrangeDraftWithItem();
+
+    const response = await saveItems(manager.authorization, draft.id, {
+      items: [{ productId: product.id, quantity: 3 }],
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      sellerId: seller.id,
+      totalCents: 1500,
+    });
+    expect(await savedOrders()).toMatchObject([
+      { id: draft.id, sellerId: seller.id, totalCents: 1500 },
+    ]);
+    const reopened = await readDraft(seller.authorization, draft.id);
+    expect(reopened.status).toBe(200);
+    expect(reopened.body).toMatchObject({
+      sellerId: seller.id,
+      totalCents: 1500,
+    });
+  });
+
+  it.each(["SENDING", "SENT_TO_ERP"] as const)(
+    "refuses to read or edit a %s order and preserves it",
+    async (status) => {
+      const manager = await createManager();
+      const { product, draft } = await arrangeDraftWithItem();
+      await testDatabase.database.order.update({
+        where: { id: draft.id },
+        data: { status },
+      });
+      const before = await savedOrders();
+
+      const responses = [
+        await readDraft(manager.authorization, draft.id),
+        await saveItems(manager.authorization, draft.id, {
+          items: [{ productId: product.id, quantity: 9 }],
+        }),
+      ];
+
+      for (const response of responses) {
+        expectProblem(response, 409, `${DOMAIN_PROBLEM}order-not-editable`);
+      }
+      expect(await savedOrders()).toEqual(before);
+    },
+  );
+
+  it("searches the active catalog", async () => {
+    const manager = await createManager();
+    const active = await createProduct({ description: "Suco ABC" });
+    await createProduct({ description: "Suco ABC", active: false });
+    const search = (q: string) =>
+      request(app)
+        .get(PRODUCTS)
+        .query({ q })
+        .set("Authorization", manager.authorization);
+
+    const response = await search("abc");
+    const blank = await search("   ");
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ products: [{ id: active.id }] });
+    expect((response.body as { products: unknown[] }).products).toHaveLength(1);
+    expect(blank.status).toBe(200);
+    expect(blank.body).toEqual({ products: [] });
+  });
+});
+
+describe("seller isolation from unassigned drafts", () => {
+  it("hides an unassigned draft of a portfolio customer from the seller", async () => {
+    const { seller, customer, draft } = await arrangeDraftWithItem();
+    const unassigned = await insertUnassignedOrder(
+      testDatabase.database,
+      customer.id,
+    );
+    const before = await savedOrders();
+
+    const list = await listDrafts(seller.authorization, customer.id);
+    expect(list.status).toBe(200);
+    expect(list.body).toMatchObject({ orders: [{ id: draft.id }] });
+    expect((list.body as { orders: unknown[] }).orders).toHaveLength(1);
+
+    const missing = await readDraft(seller.authorization, randomUUID());
+    const denied = [
+      await readDraft(seller.authorization, unassigned.id),
+      await saveItems(seller.authorization, unassigned.id, { items: [] }),
+    ];
+    for (const response of [missing, ...denied]) {
+      expectProblem(response, 404, "about:blank");
+      expect(publicProblem(response)).toEqual(publicProblem(missing));
+    }
+    expect(await savedOrders()).toEqual(before);
+  });
+});
+
 // Inlines component references so each operation can be inspected on its own.
 function inlineReferences(
   value: unknown,
@@ -1054,6 +1472,13 @@ function inlineReferences(
       inlineReferences(entry, schemas),
     ]),
   );
+}
+
+interface SchemaNode {
+  type?: string | string[];
+  format?: string;
+  anyOf?: SchemaNode[];
+  oneOf?: SchemaNode[];
 }
 
 describe("order building API description", () => {
@@ -1158,6 +1583,47 @@ describe("order building API description", () => {
         expect(serialized).toContain(`"${field}"`);
       }
       expect(serialized).not.toContain('"sendKey"');
+    },
+  );
+
+  it.each([
+    { path: "/api/v1/orders/{id}", method: "get" },
+    { path: "/api/v1/orders/{id}/items", method: "put" },
+  ] as const)(
+    "documents a UUID or null seller in $method $path",
+    ({ path, method }) => {
+      const document = createOpenApiDocument();
+      const { responses } = inlineReferences(
+        document.paths?.[path]?.[method],
+        document.components?.schemas ?? {},
+      ) as {
+        responses: Record<
+          "200",
+          {
+            content: Record<
+              "application/json",
+              {
+                schema: {
+                  required: string[];
+                  properties: { sellerId: SchemaNode };
+                };
+              }
+            >;
+          }
+        >;
+      };
+      const { schema } = responses["200"].content["application/json"];
+      const { sellerId } = schema.properties;
+      const variants = sellerId.anyOf ?? sellerId.oneOf ?? [sellerId];
+
+      expect(schema.required).toContain("sellerId");
+      expect(variants.flatMap((variant) => variant.type).sort()).toEqual([
+        "null",
+        "string",
+      ]);
+      expect(variants).toContainEqual(
+        expect.objectContaining({ format: "uuid" }),
+      );
     },
   );
 });

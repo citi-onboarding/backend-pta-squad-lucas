@@ -66,7 +66,7 @@ export const draftItemSchema = z.strictObject({
 
 export const draftOrderSchema = z.strictObject({
   ...draftSummarySchema.shape,
-  sellerId: z.uuid(),
+  sellerId: z.uuid().nullable(),
   createdAt: z.iso.datetime(),
   customer: z.strictObject({
     id: z.uuid(),

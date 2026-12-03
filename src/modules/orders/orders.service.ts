@@ -1,6 +1,7 @@
 import { getAvailableCreditCents } from "../../shared/credit/available-credit.js";
 import type { CreditReceivable } from "../../shared/credit/available-credit.js";
 import { HttpProblem } from "../../shared/http/problem.js";
+import type { RequestIdentity } from "../../shared/http/request-identity.js";
 import { MAX_STORED_INTEGER } from "./orders.schemas.js";
 import type {
   CatalogProduct,
@@ -14,13 +15,18 @@ export interface CustomerAccess {
   status: string;
 }
 
+// The authenticated user. A manager reaches every customer and draft; anyone
+// else is held to their own portfolio and orders.
+export type OrderActor = Pick<RequestIdentity, "id" | "role">;
+
 export interface OrderIdentity {
-  sellerId: string;
+  sellerId: string | null;
+  createdById: string | null;
   customerId: string;
 }
 
 export interface OrderAccess {
-  sellerId: string;
+  sellerId: string | null;
   status: string;
   customer: { sellerId: string | null };
 }
@@ -66,9 +72,10 @@ export interface OrdersRepository {
   findOrderIdentity: (orderId: string) => Promise<OrderIdentity | null>;
   // Answers false when the order ID is already taken.
   createDraft: (order: OrderIdentity & { id: string }) => Promise<boolean>;
+  // Without a seller ID, every draft of the customer is listed.
   listDrafts: (
-    sellerId: string,
     customerId: string,
+    sellerId: string | undefined,
   ) => Promise<{ id: string; totalCents: number; updatedAt: Date }[]>;
   findDraft: (orderId: string) => Promise<StoredDraft | null>;
   // Runs "decide" while the order row is locked. An error thrown by it leaves
@@ -108,8 +115,11 @@ function domainProblem(
 }
 
 // Access is decided before the status, so a denied seller learns nothing.
-function assertEditable(order: OrderAccess, sellerId: string): void {
-  if (order.sellerId !== sellerId || order.customer.sellerId !== sellerId) {
+function assertEditable(order: OrderAccess, actor: OrderActor): void {
+  if (
+    actor.role !== "MANAGER" &&
+    (order.sellerId !== actor.id || order.customer.sellerId !== actor.id)
+  ) {
     throw notFound();
   }
   if (order.status !== "DRAFT") {
@@ -183,12 +193,12 @@ export class OrdersService {
   constructor(private readonly repository: OrdersRepository) {}
 
   async createDraft(
-    sellerId: string,
+    actor: OrderActor,
     draftId: string,
     customerId: string,
   ): Promise<"created" | "replayed"> {
-    const customer = await this.requirePortfolioCustomer(sellerId, customerId);
-    if (await this.isReplay(sellerId, draftId, customerId)) {
+    const customer = await this.requireAccessibleCustomer(actor, customerId);
+    if (await this.isReplay(actor.id, draftId, customerId)) {
       return "replayed";
     }
     if (customer.status !== "ACTIVE") {
@@ -200,26 +210,30 @@ export class OrdersService {
     }
     const created = await this.repository.createDraft({
       id: draftId,
-      sellerId,
+      sellerId: actor.role === "MANAGER" ? null : actor.id,
+      createdById: actor.id,
       customerId,
     });
     if (created) {
       return "created";
     }
     // Another request took the ID first: apply the same rules to its order.
-    await this.requirePortfolioCustomer(sellerId, customerId);
-    if (await this.isReplay(sellerId, draftId, customerId)) {
+    await this.requireAccessibleCustomer(actor, customerId);
+    if (await this.isReplay(actor.id, draftId, customerId)) {
       return "replayed";
     }
     throw this.draftIdConflict();
   }
 
   async listDrafts(
-    sellerId: string,
+    actor: OrderActor,
     customerId: string,
   ): Promise<DraftSummary[]> {
-    await this.requirePortfolioCustomer(sellerId, customerId);
-    const orders = await this.repository.listDrafts(sellerId, customerId);
+    await this.requireAccessibleCustomer(actor, customerId);
+    const orders = await this.repository.listDrafts(
+      customerId,
+      actor.role === "MANAGER" ? undefined : actor.id,
+    );
     return orders.map((order) => ({
       id: order.id,
       customerId,
@@ -229,17 +243,17 @@ export class OrdersService {
     }));
   }
 
-  async readDraft(sellerId: string, orderId: string): Promise<DraftOrder> {
+  async readDraft(actor: OrderActor, orderId: string): Promise<DraftOrder> {
     const order = await this.repository.findDraft(orderId);
     if (!order) {
       throw notFound();
     }
-    assertEditable(order, sellerId);
+    assertEditable(order, actor);
     return toDraftOrder(order);
   }
 
   async replaceItems(
-    sellerId: string,
+    actor: OrderActor,
     orderId: string,
     items: DraftItemInput[],
   ): Promise<DraftOrder> {
@@ -247,7 +261,7 @@ export class OrdersService {
       orderId,
       items.map((item) => item.productId),
       (state) => {
-        assertEditable(state.order, sellerId);
+        assertEditable(state.order, actor);
         return priceReplacement(items, state);
       },
     );
@@ -263,9 +277,15 @@ export class OrdersService {
       : this.repository.searchActiveProducts(text, PRODUCT_SEARCH_LIMIT);
   }
 
-  private async requirePortfolioCustomer(sellerId: string, customerId: string) {
+  private async requireAccessibleCustomer(
+    actor: OrderActor,
+    customerId: string,
+  ) {
     const customer = await this.repository.findCustomer(customerId);
-    if (customer?.sellerId !== sellerId) {
+    if (
+      !customer ||
+      (actor.role !== "MANAGER" && customer.sellerId !== actor.id)
+    ) {
       throw notFound();
     }
     return customer;
@@ -274,7 +294,7 @@ export class OrdersService {
   // True when this exact attempt already created the order; an ID used by any
   // other attempt is a conflict that discloses nothing about that order.
   private async isReplay(
-    sellerId: string,
+    actorId: string,
     draftId: string,
     customerId: string,
   ): Promise<boolean> {
@@ -282,7 +302,9 @@ export class OrdersService {
     if (!existing) {
       return false;
     }
-    if (existing.sellerId !== sellerId || existing.customerId !== customerId) {
+    // Orders saved without a creator were created by their seller.
+    const creatorId = existing.createdById ?? existing.sellerId;
+    if (creatorId !== actorId || existing.customerId !== customerId) {
       throw this.draftIdConflict();
     }
     return true;

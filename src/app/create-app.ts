@@ -192,7 +192,7 @@ export function createApp(options: CreateAppOptions): Express {
   );
 
   const orders = {
-    sellerGuard: requireRole("SELLER"),
+    accessGuard: requireRole("SELLER", "MANAGER"),
     service: new OrdersService(new PrismaOrdersRepository(database)),
   };
   app.use("/api/v1/orders", createOrdersRouter(orders));

@@ -20,7 +20,7 @@ import "./orders.openapi.js";
 
 export interface OrdersRouterOptions {
   service: OrdersService;
-  sellerGuard: RequestHandler;
+  accessGuard: RequestHandler;
 }
 
 // A response that breaks its own contract is a server bug: answer 500 and leak
@@ -40,15 +40,15 @@ function serialize<T>(schema: ZodType<T>, value: unknown): T {
 export function createOrdersRouter(
   options: OrdersRouterOptions,
 ): ExpressRouter {
-  const { service, sellerGuard } = options;
+  const { service, accessGuard } = options;
   const router = Router();
 
-  router.use(sellerGuard);
+  router.use(accessGuard);
 
   router.post("/", async (request, response) => {
     const { draftId, customerId } = createDraftBodySchema.parse(request.body);
     const outcome = await service.createDraft(
-      getRequestIdentity(response).id,
+      getRequestIdentity(response),
       draftId,
       customerId,
     );
@@ -60,7 +60,7 @@ export function createOrdersRouter(
   router.get("/", async (request, response) => {
     const { customerId } = listDraftsQuerySchema.parse(request.query);
     const orders = await service.listDrafts(
-      getRequestIdentity(response).id,
+      getRequestIdentity(response),
       customerId,
     );
     response.json(serialize(draftListSchema, { orders }));
@@ -68,7 +68,7 @@ export function createOrdersRouter(
 
   router.get("/:id", async (request, response) => {
     const { id } = draftParamsSchema.parse(request.params);
-    const order = await service.readDraft(getRequestIdentity(response).id, id);
+    const order = await service.readDraft(getRequestIdentity(response), id);
     response.json(serialize(draftOrderSchema, order));
   });
 
@@ -76,7 +76,7 @@ export function createOrdersRouter(
     const { id } = draftParamsSchema.parse(request.params);
     const { items } = replaceItemsBodySchema.parse(request.body);
     const order = await service.replaceItems(
-      getRequestIdentity(response).id,
+      getRequestIdentity(response),
       id,
       items,
     );
@@ -89,10 +89,10 @@ export function createOrdersRouter(
 export function createProductsRouter(
   options: OrdersRouterOptions,
 ): ExpressRouter {
-  const { service, sellerGuard } = options;
+  const { service, accessGuard } = options;
   const router = Router();
 
-  router.use(sellerGuard);
+  router.use(accessGuard);
 
   router.get("/", async (request, response) => {
     const { q } = productSearchQuerySchema.parse(request.query);

@@ -10,6 +10,9 @@ openspec_change: openspec/changes/archive/2026-12-03-s2-01-order-builder/
 
 # Build and persist order drafts
 
+[The manager draft change](allow-manager-order-drafts.md) extends this
+contract to managers and permits drafts with an empty seller assignment.
+
 ## Objective
 
 Allow sellers to build and resume saved drafts for customers in their portfolio.

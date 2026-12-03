@@ -37,8 +37,8 @@ function problem(description: string) {
 }
 
 const common = {
-  401: problem("Seller credentials are required"),
-  403: problem("Seller role is required"),
+  401: problem("Seller or manager credentials are required"),
+  403: problem("Seller or manager role is required"),
   500: problem("Unexpected error"),
 };
 
@@ -68,7 +68,7 @@ openApiRegistry.registerPath({
   method: "get",
   path: "/api/v1/orders",
   tags: ["Orders"],
-  summary: "List the seller's drafts for a customer, newest update first",
+  summary: "List the accessible drafts of a customer, newest update first",
   security,
   request: { query: listDraftsQuerySchema },
   responses: {

@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                       | Title                                         | Status      | Related ADRs                           |
 | ------------------------------- | --------------------------------------------- | ----------- | -------------------------------------- |
+| allow-manager-order-drafts      | Allow managers to build order drafts          | in-progress | ADR-0009, ADR-0010                     |
 | bound-seller-registration-wait  | Bound the seller registration lock wait       | in-progress | ADR-0008                               |
 | link-customer-seller-portfolio  | Link synchronized customers to sellers        | in-progress | ADR-0008                               |
 | s2-01-order-builder             | Build and persist order drafts                | in-progress | ADR-0009                               |

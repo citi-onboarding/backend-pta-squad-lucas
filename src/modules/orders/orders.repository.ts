@@ -71,7 +71,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
   findOrderIdentity(orderId: string) {
     return this.database.order.findUnique({
       where: { id: orderId },
-      select: { sellerId: true, customerId: true },
+      select: { sellerId: true, createdById: true, customerId: true },
     });
   }
 
@@ -90,9 +90,13 @@ export class PrismaOrdersRepository implements OrdersRepository {
     }
   }
 
-  listDrafts(sellerId: string, customerId: string) {
+  listDrafts(customerId: string, sellerId: string | undefined) {
     return this.database.order.findMany({
-      where: { sellerId, customerId, status: "DRAFT" },
+      where: {
+        ...(sellerId === undefined ? {} : { sellerId }),
+        customerId,
+        status: "DRAFT",
+      },
       orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
       select: { id: true, totalCents: true, updatedAt: true },
     });
