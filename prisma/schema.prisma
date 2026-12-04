@@ -87,10 +87,11 @@ model User {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  customers   Customer[]
-  orders      Order[]
-  sessions    Session[]
-  invitations UserInvitation[]
+  customers     Customer[]
+  orders        Order[]          @relation("OrderSeller")
+  createdOrders Order[]          @relation("OrderCreator")
+  sessions      Session[]
+  invitations   UserInvitation[]
 
   @@map("users")
 }
@@ -204,7 +205,10 @@ model SyncRun {
 model Order {
   id              String      @id @default(uuid())
   customerId      String      @map("customer_id")
-  sellerId        String      @map("seller_id")
+  // Empty until a seller is assigned, as on a manager-created draft.
+  sellerId        String?     @map("seller_id")
+  // Who created the order; empty on orders saved before it was recorded.
+  createdById     String?     @map("created_by_id")
   status          OrderStatus @default(DRAFT)
   totalCents      Int         @map("total_cents")
   erpOrderNumber  Int?        @map("erp_order_number")
@@ -216,7 +220,8 @@ model Order {
   updatedAt       DateTime    @updatedAt @map("updated_at")
 
   customer Customer    @relation(fields: [customerId], references: [id])
-  seller   User        @relation(fields: [sellerId], references: [id])
+  seller   User?       @relation("OrderSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  creator  User?       @relation("OrderCreator", fields: [createdById], references: [id], onDelete: Restrict)
   items    OrderItem[]
 
   @@index([customerId])

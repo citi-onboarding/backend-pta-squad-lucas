@@ -1,7 +1,7 @@
 ## 1. SDD — Specification and Planning
 
 - [x] 1.1 Benchmark `LogisticRegression`, `MLPClassifier`, and `XGBClassifier` (Base vs. `FE_1: rev_change_ratio`) against the `days_since_last_order > 60` baseline in `data/notebooks/validacao.ipynb` using expanding-window temporal cross-validation (`<= 2026-03`) and unseen out-of-time evaluation (`2026-04 .. 2026-06`).
-- [x] 1.2 Create OpenSpec planning artifacts (`proposal.md`, `specs/churn-risk-prediction/spec.md`, `design.md`, and `tasks.md`) for `s2-05-churn-model`, record `docs/adr/0008-churn-risk-model.md`, and validate with `openspec validate s2-05-churn-model --strict`.
+- [x] 1.2 Create OpenSpec planning artifacts (`proposal.md`, `specs/churn-risk-prediction/spec.md`, `design.md`, and `tasks.md`) for `s2-05-churn-model`, record `docs/adr/0011-churn-risk-model.md`, and validate with `openspec validate s2-05-churn-model --strict`.
 
 ## 2. Red — Failing Automated Tests
 
@@ -21,5 +21,5 @@
 ## 5. Consolidation and Verification
 
 - [x] 5.1 Run all verification gates (`python -m pytest data/tests/ -v`, `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `openspec validate --all --strict --no-interactive`, and `pnpm build`).
-- [x] 5.2 Finalize `docs/adr/0008-churn-risk-model.md` with real PostgreSQL validation numbers, create `docs/changes/s2-05-churn-model.md` from `docs/templates/change.md`, and update `docs/changes/README.md` and `docs/adr/README.md`.
+- [x] 5.2 Finalize `docs/adr/0011-churn-risk-model.md` with real PostgreSQL validation numbers, create `docs/changes/s2-05-churn-model.md` from `docs/templates/change.md`, and update `docs/changes/README.md` and `docs/adr/README.md`.
 - [x] 5.3 Run `citi-review-change` and `citi-prepare-pr` with the validation comparison table (`Baseline > 60 days` vs. `Churn Model`).
