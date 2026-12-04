@@ -10,8 +10,9 @@ function portfolioFilter(scope: CustomerScope) {
   return scope === "all" ? {} : { sellerId: scope.sellerId };
 }
 
-// Prisma passes \, % and _ to ILIKE as they are. The backslash goes first, so
-// the ones added for % and _ are not escaped again.
+// A case-insensitive Prisma filter is an ILIKE that receives \, % and _ as they
+// are, so they are escaped to stay plain text. The backslash goes first;
+// otherwise the ones added for % and _ would be escaped again.
 function escapeLike(text: string): string {
   return text
     .replaceAll("\\", "\\\\")
@@ -19,37 +20,42 @@ function escapeLike(text: string): string {
     .replaceAll("_", "\\_");
 }
 
+// A customer matches when any of the criteria does.
+function matchingAny({ text, cnpjDigits }: SearchCriteria) {
+  const pattern = escapeLike(text);
+  const mode = "insensitive" as const;
+  return [
+    { name: { contains: pattern, mode } },
+    { erpId: { equals: pattern, mode } },
+    ...(cnpjDigits === null ? [] : [{ cnpj: { contains: cnpjDigits } }]),
+  ];
+}
+
+const summarySelect = {
+  id: true,
+  erpId: true,
+  name: true,
+  cnpj: true,
+  city: true,
+  state: true,
+  segment: true,
+  status: true,
+  seller: { select: { id: true, name: true } },
+} as const;
+
 export class PrismaCustomersRepository implements CustomersRepository {
   constructor(private readonly database: Database) {}
 
   searchCustomers(
     scope: CustomerScope,
-    { text, cnpjDigits }: SearchCriteria,
+    criteria: SearchCriteria,
     limit: number,
   ) {
-    const pattern = escapeLike(text);
     return this.database.customer.findMany({
-      where: {
-        ...portfolioFilter(scope),
-        OR: [
-          { name: { contains: pattern, mode: "insensitive" } },
-          { erpId: { equals: pattern, mode: "insensitive" } },
-          ...(cnpjDigits === null ? [] : [{ cnpj: { contains: cnpjDigits } }]),
-        ],
-      },
+      where: { ...portfolioFilter(scope), OR: matchingAny(criteria) },
       orderBy: [{ name: "asc" }, { erpId: "asc" }],
       take: limit,
-      select: {
-        id: true,
-        erpId: true,
-        name: true,
-        cnpj: true,
-        city: true,
-        state: true,
-        segment: true,
-        status: true,
-        seller: { select: { id: true, name: true } },
-      },
+      select: summarySelect,
     });
   }
 

@@ -31,8 +31,8 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [x] 3.2a Red (added after checking Prisma): tests for `%`, `_` and `\` as plain text. `%%` lists nothing, `a_c` finds only `Beta_Cia` and `a\s` finds `Delta\Sul` fail on their assertions. `C%` does not match the code `C0091` already passes, only because there is no code criterion yet: it is a guard for the Green phase, not Red evidence. STOP so the developer can commit the Red phase
 - [x] 3.3 STOP: explain the Green phase in Portuguese and wait for confirmation
 - [x] 3.4 Green: escape `%`, `_` and `\` in the name and code filters; implement the search criteria, trimming, short-query rule, ordering and limit; add `customers.openapi.ts`, register it in `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`, run `pnpm openapi:generate`; run the tests and record that they pass
-- [ ] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
-- [ ] 3.6 Refactor: keep the query building readable (one `OR`, one place for the 2-character, 4-digit, 100-character and 20-result constants); run the cycle 1 and 2 tests and `pnpm typecheck` and record that they stay green
+- [ ] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation (not done this way: the developer gave the Refactor instructions directly, without that explanation first)
+- [x] 3.6 Refactor: keep the query building readable (one `OR`, one place for the 2-character, 4-digit, 100-character and 20-result constants); run the cycle 1 and 2 tests and `pnpm typecheck` and record that they stay green
 - [ ] 3.7 STOP: explain cycle 3 Red in Portuguese and wait for confirmation
 
 ## 4. Cycle 3 — Card content

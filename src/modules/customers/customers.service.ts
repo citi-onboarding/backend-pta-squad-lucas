@@ -1,5 +1,6 @@
 import { HttpProblem } from "../../shared/http/problem.js";
 import type { RequestIdentity } from "../../shared/http/request-identity.js";
+import { SEARCH_RULES } from "./customers.schemas.js";
 import type { CustomerCard, CustomerSummary } from "./customers.schemas.js";
 
 // Which customers a request may reach: every one, or one seller's portfolio.
@@ -28,10 +29,6 @@ export interface CustomersRepository {
   ) => Promise<CustomerCard | null>;
 }
 
-const SEARCH_LIMIT = 20;
-const MIN_QUERY_LENGTH = 2;
-const MIN_CNPJ_DIGITS = 4;
-
 // The one answer for a customer that is missing or outside the scope, so the
 // two can never be told apart.
 function notFound(): HttpProblem {
@@ -48,6 +45,12 @@ function scopeFor(reader: CustomerReader): CustomerScope {
   return reader.role === "SELLER" ? { sellerId: reader.id } : "all";
 }
 
+// Stored CNPJs hold digits only, so the punctuation of the query is dropped.
+function cnpjDigitsOf(text: string): string | null {
+  const digits = text.replace(/\D/g, "");
+  return digits.length >= SEARCH_RULES.minCnpjDigits ? digits : null;
+}
+
 export class CustomersService {
   constructor(private readonly repository: CustomersRepository) {}
 
@@ -56,14 +59,13 @@ export class CustomersService {
     reader: CustomerReader,
     text: string,
   ): Promise<CustomerSummary[]> {
-    if (text.length < MIN_QUERY_LENGTH) {
+    if (text.length < SEARCH_RULES.minQueryLength) {
       return [];
     }
-    const digits = text.replace(/\D/g, "");
     return this.repository.searchCustomers(
       scopeFor(reader),
-      { text, cnpjDigits: digits.length >= MIN_CNPJ_DIGITS ? digits : null },
-      SEARCH_LIMIT,
+      { text, cnpjDigits: cnpjDigitsOf(text) },
+      SEARCH_RULES.maxResults,
     );
   }
 

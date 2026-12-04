@@ -4,6 +4,7 @@ import {
   customerSearchQuerySchema,
   customerSearchResultSchema,
   customerSummarySchema,
+  SEARCH_RULES,
 } from "./customers.schemas.js";
 
 openApiRegistry.register("CustomerSummary", customerSummarySchema);
@@ -17,8 +18,7 @@ openApiRegistry.registerPath({
   request: { query: customerSearchQuerySchema },
   responses: {
     200: {
-      description:
-        "At most 20 customers of the caller's portfolio, ordered by name and customer code",
+      description: `At most ${String(SEARCH_RULES.maxResults)} customers of the caller's portfolio, ordered by name and customer code`,
       content: {
         "application/json": { schema: customerSearchResultSchema },
       },
