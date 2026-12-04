@@ -566,7 +566,8 @@ class PostgresChurnRiskStore:
                             r.probability,
                             r.main_reason,
                             r.snapshot_month,
-                            r.calculated_at,
+                            # The column has no time zone and Prisma reads it as UTC.
+                            r.calculated_at.astimezone(timezone.utc).replace(tzinfo=None),
                         )
                         for r in records
                     ]

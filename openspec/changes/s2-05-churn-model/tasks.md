@@ -23,3 +23,10 @@
 - [x] 5.1 Run all verification gates (`python -m pytest data/tests/ -v`, `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, `openspec validate --all --strict --no-interactive`, and `pnpm build`).
 - [x] 5.2 Finalize `docs/adr/0014-churn-risk-model.md` with real PostgreSQL validation numbers, create `docs/changes/s2-05-churn-model.md` from `docs/templates/change.md`, and update `docs/changes/README.md` and `docs/adr/README.md`.
 - [x] 5.3 Run `citi-review-change` and `citi-prepare-pr` with the validation comparison table (`Baseline > 60 days` vs. `Churn Model`).
+
+## 6. Review fixes (PR #24)
+
+- [x] 6.1 Merge `develop`, regenerate the Prisma client, renumber the ADR to `0014`, and move the migration to `20261204120000_s2_05_churn_risk`, after the `20261203180000_s2_03_unread_documents` migration of `develop`.
+- [x] 6.2 Red: write `data/tests/test_churn_model_postgres.py` (ephemeral PostgreSQL with the Prisma migrations) for the stored rows of two consecutive recalculations, including the removal of a customer that is no longer active and the `calculatedAt` stored in UTC when the database time zone is `America/Recife`; and write a test that the weekly workflow does not end successfully without a database connection. Run them and record the result.
+- [x] 6.3 Green: store `calculatedAt` as UTC whatever the database session time zone, and remove the step in `.github/workflows/churn-risk-weekly.yml` that skips the recalculation with success when `DATABASE_URL` is missing, so the CLI error fails the run.
+- [x] 6.4 Refactor with the tests green, then run `pytest data/tests`, `pnpm verify`, `pnpm test:integration`, and `openspec validate s2-05-churn-model --strict`, and update `docs/changes/s2-05-churn-model.md` and the ADR.

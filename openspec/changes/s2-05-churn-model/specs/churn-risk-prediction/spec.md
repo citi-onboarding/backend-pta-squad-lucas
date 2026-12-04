@@ -41,6 +41,11 @@ The system SHALL store at most one current churn risk assessment per active cust
 - **WHEN** the churn risk calculation runs twice sequentially against the same database state
 - **THEN** each active customer still has exactly one stored churn risk record, with identical risk band and `mainReason` and an updated `calculatedAt` timestamp from the latest run
 
+#### Scenario: Calculation time is stored as the same instant whatever the database time zone
+
+- **WHEN** the churn risk calculation stores its assessments in a database whose session time zone is not UTC
+- **THEN** each stored `calculatedAt` is the UTC instant of the calculation, so it reads back as the same moment the calculation ran
+
 #### Scenario: Duplicate customer risk insert is rejected at storage level
 
 - **WHEN** a second churn risk record is inserted directly with a `customerCode` that already exists in storage
@@ -50,3 +55,8 @@ The system SHALL store at most one current churn risk assessment per active cust
 
 - **WHEN** the weekly recalculation schedule triggers
 - **THEN** all active customers have their risk probability, band, `mainReason`, and `calculatedAt` recalculated from the latest feature snapshots without manual intervention
+
+#### Scenario: Weekly recalculation without a database connection fails visibly
+
+- **WHEN** the weekly recalculation is triggered and no database connection is configured
+- **THEN** the run fails with an error stating that the database connection is required, and no stored churn risk assessment is created, changed, or removed

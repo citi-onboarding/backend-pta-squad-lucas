@@ -25,10 +25,7 @@ jobs:
       - name: Recompute monthly churn features and weekly ChurnRisk bands
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        # Without the secret the CLI exits with an error, so the run fails visibly.
         run: |
-          if [ -z "${DATABASE_URL:-}" ]; then
-            echo "DATABASE_URL secret is not configured; skipping database execution."
-            exit 0
-          fi
           data/.venv/bin/python -m data.pipeline.churn_features
           data/.venv/bin/python -m data.pipeline.churn_model

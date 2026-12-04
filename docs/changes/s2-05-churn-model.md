@@ -25,6 +25,7 @@ DistriLux commercial teams need advance warning before active customers stop pur
   - Transactional single-row persistence (`InMemoryChurnRiskStore` and `PostgresChurnRiskStore` via `INSERT ... ON CONFLICT (customer_code) DO UPDATE` plus deletion of stale rows for customers who crossed `>= 90` days without ordering) and CLI (`--database-url`, `--train-cutoff-month`, `--dry-run`).
 - Added automated tests in `data/tests/test_churn_model.py` (7 unit/pipeline tests wired into `.github/workflows/ci.yml`), PostgreSQL integration tests in `src/shared/database/churn-risk-storage.integration.test.ts` (3 tests), `"data/.venv/**"` ignore in `eslint.config.mjs`, and the scheduled weekly workflow `.github/workflows/churn-risk-weekly.yml` (`cron: "0 6 * * 1"` + `workflow_dispatch`).
 - Recorded model selection, Strategy B thresholds, and weekly batch architecture in `docs/adr/0014-churn-risk-model.md`.
+- Review fixes (PR #24): merged `develop`, renumbered the ADR from `0011` to `0014` (`0011` is the credit check ADR and `0013` is reserved for the triage model ADR), and moved the migration to `20261204120000_s2_05_churn_risk`. Added `data/tests/test_churn_model_postgres.py` (ephemeral PostgreSQL with the Prisma migrations) for the stored rows of two runs, the removal of a customer no longer active, and `calculated_at` in UTC, plus `data/tests/test_churn_weekly_workflow.py` (wired into CI). `PostgresChurnRiskStore` now writes `calculated_at` as UTC, and the weekly workflow no longer skips with success when `DATABASE_URL` is missing.
 
 ## Resulting behavior
 
@@ -32,6 +33,8 @@ DistriLux commercial teams need advance warning before active customers stop pur
 - On unseen out-of-time snapshots (`2026-04 .. 2026-06`, `323` active rows, `15` churn events across `10` distinct customers), the simple `days_since_last_order > 60` rule achieves **`0.0%`** 30-day advance recall (`days_since_last_order <= 60`) and `26.7%` overall recall (`KS = 0.2504`), whereas the champion `LogisticRegression` achieves **`72.7%`** 30-day advance recall (exceeding the `>= 70%` `RN-18` goal), **`80.0%`** overall recall, **`90.0%` (`9/10`)** unique-customer recall, `Test KS = 0.6604`, and `Test AUROC = 0.8932`, with monotonic unseen churn rates across Strategy B bands (`LOW = 0.50%`, `MEDIUM = 3.51%`, `HIGH = 18.18%`).
 - Scoring evaluates only each customer's latest active snapshot (`2026-09`, `109` active customers: `23 HIGH`, `15 MEDIUM`, `71 LOW`), excludes pre-first-order and already-lost (`>= 90` days) accounts, prunes stale rows for newly lost accounts, and assigns concrete Portuguese explanations (e.g., `"Comprou 87% menos nos últimos 3 meses"` for `C0079`, `"Está há 78 dias sem realizar pedidos"` for `C0061`).
 - Re-running the pipeline updates `churn_risks` in place (`109` total rows = `109` distinct `customer_code`s) and refreshes `calculated_at` without duplicating records; direct duplicate inserts on `customer_code` are rejected (`P2002`).
+- `calculated_at` holds the UTC instant of the run whatever the database session time zone; before the review fix a database in `America/Recife` stored `06:00 UTC` as `03:00`.
+- Without the `DATABASE_URL` secret the weekly run fails with the CLI error instead of ending green without recalculating.
 
 ## Impact
 
@@ -62,6 +65,10 @@ DistriLux commercial teams need advance warning before active customers stop pur
   - `node node_modules/vitest/vitest.mjs run --coverage --exclude "**/*.integration.test.ts"` -> Exit code 0 (`34 passed, 347 tests; 95.69% statements, 95.04% branches, 93.33% functions, 95.55% lines`).
   - `node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts` -> Exit code 0 (`Test Files 20 passed (20), Tests 201 passed (201)`).
   - `pnpm build` -> Exit code 0.
+
+- **Review fixes (PR #24, 2026-12-04):**
+  - Red: `pytest data/tests/test_churn_weekly_workflow.py data/tests/test_churn_model_postgres.py` -> 2 failed (`exit 0` in the workflow; `calculated_at` stored as `03:00` instead of `06:00` with the database in `America/Recife`), 3 passed (the stored rows of two runs and the CLI error were already correct).
+  - Green: `pytest data/tests` -> 144 passed.
 
 ## Related artifacts
 

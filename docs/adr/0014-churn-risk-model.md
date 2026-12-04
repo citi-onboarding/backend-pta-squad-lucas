@@ -56,6 +56,8 @@ Three durable cross-cutting choices are required because downstream features (`S
 
 4. **Where and when it runs (weekly batch boundary):**
    - Training and scoring run in the isolated Python 3.11+ pipeline (`python -m data.pipeline.churn_model`, extending `ADR-0006` with `scikit-learn` and `scipy`), triggered weekly every Monday at `06:00 UTC` (`03:00 America/Recife`) via `.github/workflows/churn-risk-weekly.yml` (`schedule` + `workflow_dispatch`) and runnable via OS/container cron in deployed environments, writing directly to PostgreSQL so the Node.js API reads `churn_risks` with zero Python runtime coupling.
+   - The weekly workflow has no skip: without the `DATABASE_URL` secret the CLI exits with an error and the run fails, so stale risks are noticed. Where the recalculation runs in deployed environments (this workflow, which needs the database reachable from GitHub Actions, or a cron next to the database) is still open.
+   - `calculated_at` is written as the UTC instant, matching how Prisma reads `TIMESTAMP(3)` columns, whatever the database session time zone.
 
 ## Consequences
 
