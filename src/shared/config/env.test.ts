@@ -170,6 +170,40 @@ describe("parseEnvironment ERP synchronization", () => {
   );
 });
 
+describe("parseEnvironment Anthropic configuration", () => {
+  it("leaves both Anthropic settings undefined when they are not configured", () => {
+    const environment = parseEnvironment(validEnvironment);
+
+    expect(Object.keys(environment)).toEqual(
+      expect.arrayContaining(["ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"]),
+    );
+    expect(environment.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(environment.ANTHROPIC_MODEL).toBeUndefined();
+  });
+
+  it("accepts configured Anthropic settings", () => {
+    const environment = parseEnvironment({
+      ...validEnvironment,
+      ANTHROPIC_API_KEY: "fake-anthropic-key",
+      ANTHROPIC_MODEL: "fake-model-id",
+    });
+
+    expect(environment.ANTHROPIC_API_KEY).toBe("fake-anthropic-key");
+    expect(environment.ANTHROPIC_MODEL).toBe("fake-model-id");
+  });
+
+  it("treats empty values copied from .env.example as not configured", () => {
+    const environment = parseEnvironment({
+      ...validEnvironment,
+      ANTHROPIC_API_KEY: "",
+      ANTHROPIC_MODEL: "",
+    });
+
+    expect(environment.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(environment.ANTHROPIC_MODEL).toBeUndefined();
+  });
+});
+
 describe("parseEnvironment admin token", () => {
   const token = "t".repeat(32);
 

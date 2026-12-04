@@ -1,5 +1,5 @@
 ---
-title: ADR-0011
+title: ADR-0014
 status: proposed
 date: 2026-12-03
 owners:
@@ -14,7 +14,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# 0011: Churn risk prediction model, risk-band thresholds, and weekly recalculation architecture
+# 0014: Churn risk prediction model, risk-band thresholds, and weekly recalculation architecture
 
 ## Context
 

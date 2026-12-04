@@ -9,7 +9,7 @@ See `proposal.md` for motivation and scope, and `specs/churn-risk-prediction/spe
 - Add `ChurnRiskBand` (`HIGH`, `MEDIUM`, `LOW`) and `ChurnRisk` (`@@map("churn_risks")`, `@unique` on `customerCode`) to `prisma/schema.prisma` via a strictly additive migration.
 - Benchmark `LogisticRegression`, `MLPClassifier`, and `XGBClassifier` (with engineered `rev_change_ratio`) in `data/notebooks/validacao.ipynb` using expanding-window temporal cross-validation inside `<= 2026-03` and unseen out-of-time evaluation on `2026-04 .. 2026-06` against the `days_since_last_order > 60` baseline.
 - Implement pure, deterministic Python training, scoring, band-mapping, and Portuguese explanation functions in `data/pipeline/churn_model.py` decoupled from database I/O (`InMemoryChurnRiskStore` + `PostgresChurnRiskStore`).
-- Provide an automated weekly recalculation schedule and record the durable contract, cutoffs, and execution boundary in `docs/adr/0011-churn-risk-model.md`.
+- Provide an automated weekly recalculation schedule and record the durable contract, cutoffs, and execution boundary in `docs/adr/0014-churn-risk-model.md`.
 
 **Non-Goals:**
 
@@ -46,13 +46,13 @@ See `proposal.md` for motivation and scope, and `specs/churn-risk-prediction/spe
 
 ### D4: Weekly execution via scheduled GitHub Actions workflow + CLI entrypoint
 
-- **Choice:** Expose `python -m data.pipeline.churn_model` (supporting `--dry-run` and `--database-url`) and schedule weekly automated execution via a dedicated `.github/workflows/churn-risk-weekly.yml` cron workflow (`0 6 * * 1`, Mondays at 06:00 UTC / 03:00 BRT, plus `workflow_dispatch`) that runs `churn_features` followed by `churn_model` against `DATABASE_URL`, documented alongside local/container cron invocation in `ADR-0011`.
+- **Choice:** Expose `python -m data.pipeline.churn_model` (supporting `--dry-run` and `--database-url`) and schedule weekly automated execution via a dedicated `.github/workflows/churn-risk-weekly.yml` cron workflow (`0 6 * * 1`, Mondays at 06:00 UTC / 03:00 BRT, plus `workflow_dispatch`) that runs `churn_features` followed by `churn_model` against `DATABASE_URL`, documented alongside local/container cron invocation in `ADR-0014`.
 - **Rationale:** Keeps the Node.js API container free of a Python 3.11 + `scikit-learn` runtime dependency (`ADR-0006` separation of runtimes), uses zero GitHub Actions minutes on PRs (runs once per week), and allows one-click manual recalculation via `workflow_dispatch` or CLI.
 - **Alternatives rejected:** Embedding a `child_process` Python runner inside the Node.js Express container (bloats the production Node image with Python + ML wheels and couples API startup to batch ML jobs).
 
-### D5: Create `ADR-0011` (`docs/adr/0011-churn-risk-model.md`)
+### D5: Create `ADR-0014` (`docs/adr/0014-churn-risk-model.md`)
 
-- **Choice:** Record model selection (`LogisticRegression` vs. `MLP` / `XGBoost` benchmarked in `validacao.ipynb`), `HIGH` / `MEDIUM` / `LOW` threshold policy, `ChurnRisk` data contract, and weekly execution boundary in `docs/adr/0011-churn-risk-model.md` and index it in `docs/adr/README.md`.
+- **Choice:** Record model selection (`LogisticRegression` vs. `MLP` / `XGBoost` benchmarked in `validacao.ipynb`), `HIGH` / `MEDIUM` / `LOW` threshold policy, `ChurnRisk` data contract, and weekly execution boundary in `docs/adr/0014-churn-risk-model.md` and index it in `docs/adr/README.md`.
 - **Rationale:** Both `docs/adr/README.md` triggers fire: `ChurnRisk` establishes a durable cross-sprint data contract (`S2-02`, `F27`, `F16`), and `scikit-learn` + weekly scheduled scoring introduce a new ML dependency and operational boundary.
 
 ## Risks / Trade-offs

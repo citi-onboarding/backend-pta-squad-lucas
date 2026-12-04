@@ -1,10 +1,15 @@
 import { getAvailableCreditCents } from "../../shared/credit/available-credit.js";
 import type { CreditReceivable } from "../../shared/credit/available-credit.js";
+import type { ErpClient } from "../../shared/erp/erp-client.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import type { RequestIdentity } from "../../shared/http/request-identity.js";
+import { createCreditCheck, evaluateCredit } from "./credit-check.js";
+import type { CustomerStatus } from "./credit-check.js";
 import { MAX_STORED_INTEGER } from "./orders.schemas.js";
 import type {
   CatalogProduct,
+  CreditCheck,
+  CreditSource,
   DraftItemInput,
   DraftOrder,
   DraftSummary,
@@ -42,6 +47,7 @@ export interface StoredDraft extends OrderAccess {
     erpId: string;
     name: string;
     sellerId: string | null;
+    status: CustomerStatus;
     creditLimitCents: number;
     receivables: CreditReceivable[];
   };
@@ -128,6 +134,10 @@ function assertEditable(order: OrderAccess, actor: OrderActor): void {
 
 function toDraftOrder(order: StoredDraft): DraftOrder {
   const { customer } = order;
+  const availableCreditCents = getAvailableCreditCents(
+    customer.creditLimitCents,
+    customer.receivables,
+  );
   return {
     id: order.id,
     customerId: order.customerId,
@@ -137,10 +147,12 @@ function toDraftOrder(order: StoredDraft): DraftOrder {
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
     customer: { id: customer.id, erpId: customer.erpId, name: customer.name },
-    availableCreditCents: getAvailableCreditCents(
-      customer.creditLimitCents,
-      customer.receivables,
-    ),
+    availableCreditCents,
+    creditDecision: evaluateCredit({
+      customerStatus: customer.status,
+      totalCents: order.totalCents,
+      availableCreditCents,
+    }),
     items: order.items,
   };
 }
@@ -185,7 +197,14 @@ function priceReplacement(
 }
 
 export class OrdersService {
-  constructor(private readonly repository: OrdersRepository) {}
+  constructor(
+    private readonly repository: OrdersRepository,
+    erp: ErpClient,
+  ) {
+    this.checkCredit = createCreditCheck(erp);
+  }
+
+  readonly checkCredit: ReturnType<typeof createCreditCheck>;
 
   async createDraft(
     actor: OrderActor,
@@ -236,12 +255,35 @@ export class OrdersService {
   }
 
   async readDraft(actor: OrderActor, orderId: string): Promise<DraftOrder> {
+    return toDraftOrder(await this.requireEditableDraft(actor, orderId));
+  }
+
+  // Access is verified before either source is consulted.
+  async checkDraftCredit(
+    actor: OrderActor,
+    orderId: string,
+    source: CreditSource,
+  ): Promise<CreditCheck> {
+    const { totalCents, customer } = await this.requireEditableDraft(
+      actor,
+      orderId,
+    );
+    return this.checkCredit(
+      { customerErpId: customer.erpId, totalCents, customer },
+      source,
+    );
+  }
+
+  private async requireEditableDraft(
+    actor: OrderActor,
+    orderId: string,
+  ): Promise<StoredDraft> {
     const order = await this.repository.findDraft(orderId);
     if (!order) {
       throw notFound();
     }
     assertEditable(order, actor);
-    return toDraftOrder(order);
+    return order;
   }
 
   async replaceItems(

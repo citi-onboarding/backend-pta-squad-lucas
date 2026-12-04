@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+function optionalText() {
+  return z
+    .string()
+    .optional()
+    .transform((value) =>
+      value === undefined || value.trim() === "" ? undefined : value,
+    );
+}
+
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -31,6 +40,10 @@ const envSchema = z.object({
   // Stopgap admin credential until login exists (F01). Optional: without it every
   // administrator-only endpoint refuses all requests.
   ADMIN_API_TOKEN: z.string().min(32).optional(),
+  // Document triage agent. Both are optional so the rest of the API starts without
+  // them; an empty value (as copied from .env.example) means "not configured".
+  ANTHROPIC_API_KEY: optionalText(),
+  ANTHROPIC_MODEL: optionalText(),
 });
 
 export type Environment = z.infer<typeof envSchema> & { corsOrigins: string[] };
@@ -46,7 +59,14 @@ export function parseEnvironment(input: NodeJS.ProcessEnv): Environment {
   }
 
   // The token key is always present (possibly undefined) so callers can read it.
-  return { ...parsed, ADMIN_API_TOKEN: parsed.ADMIN_API_TOKEN, corsOrigins };
+  // Optional keys are always present (possibly undefined) so callers can read them.
+  return {
+    ...parsed,
+    ADMIN_API_TOKEN: parsed.ADMIN_API_TOKEN,
+    ANTHROPIC_API_KEY: parsed.ANTHROPIC_API_KEY,
+    ANTHROPIC_MODEL: parsed.ANTHROPIC_MODEL,
+    corsOrigins,
+  };
 }
 
 export const env = parseEnvironment(process.env);

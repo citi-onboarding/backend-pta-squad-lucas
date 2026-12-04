@@ -23,7 +23,9 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 | Number | Title                                                                                                                                    | Status   | Superseded by |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------- |
-| 0011   | [Churn risk prediction model, risk-band thresholds, and weekly recalculation architecture](0011-churn-risk-model.md)                     | Proposed | —             |
+| 0014   | [Churn risk prediction model, risk-band thresholds, and weekly recalculation architecture](0014-churn-risk-model.md)                     | Proposed | —             |
+| 0012   | [Document triage agent architecture](0012-document-triage-agent-architecture.md)                                                         | Proposed | —             |
+| 0011   | [Authorize submission only on a completed current ERP credit check](0011-authorize-submission-on-completed-erp-credit-check.md)          | Proposed | —             |
 | 0010   | [Separate draft authorship from seller assignment](0010-separate-draft-authorship-from-seller-assignment.md)                             | Proposed | —             |
 | 0009   | [Draft order identity and edit-to-send boundary](0009-draft-order-identity-and-edit-to-send-boundary.md)                                 | Proposed | —             |
 | 0008   | [Reconcile customer portfolio authorization in one transaction](0008-customer-portfolio-authorization.md)                                | Proposed | —             |

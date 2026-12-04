@@ -87,11 +87,12 @@ model User {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  customers     Customer[]
-  orders        Order[]          @relation("OrderSeller")
-  createdOrders Order[]          @relation("OrderCreator")
-  sessions      Session[]
-  invitations   UserInvitation[]
+  customers       Customer[]
+  orders          Order[]          @relation("OrderSeller")
+  createdOrders   Order[]          @relation("OrderCreator")
+  sessions        Session[]
+  invitations     UserInvitation[]
+  unreadDocuments UnreadDocument[]
 
   @@map("users")
 }
@@ -364,6 +365,30 @@ model ChurnRisk {
 
   @@index([band])
   @@map("churn_risks")
+}
+
+// ---------------------------------------------------------------------------
+// Document triage (change: add-document-triage-agent)
+// Why a file was refused. Only this record is kept: never the file or its content.
+// ---------------------------------------------------------------------------
+enum UnreadDocumentReason {
+  not_a_pdf
+  unreadable_pdf
+}
+
+model UnreadDocument {
+  id            String               @id @default(uuid())
+  createdAt     DateTime             @default(now()) @map("created_at")
+  reason        UnreadDocumentReason
+  // Type declared by the client, cut to 100 characters. It is not trusted.
+  mimeType      String               @map("mime_type")
+  sizeBytes     Int                  @map("size_bytes")
+  requestedById String               @map("requested_by_id")
+
+  requestedBy User @relation(fields: [requestedById], references: [id])
+
+  @@index([requestedById])
+  @@map("unread_documents")
 }
 
 // <example-item-model>

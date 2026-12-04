@@ -95,3 +95,11 @@ export const ChurnRiskBand = {
 } as const
 
 export type ChurnRiskBand = (typeof ChurnRiskBand)[keyof typeof ChurnRiskBand]
+
+
+export const UnreadDocumentReason = {
+  not_a_pdf: 'not_a_pdf',
+  unreadable_pdf: 'unreadable_pdf'
+} as const
+
+export type UnreadDocumentReason = (typeof UnreadDocumentReason)[keyof typeof UnreadDocumentReason]

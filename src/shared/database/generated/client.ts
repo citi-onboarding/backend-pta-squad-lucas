@@ -117,6 +117,11 @@ export type ChurnFeature = Prisma.ChurnFeatureModel
  */
 export type ChurnRisk = Prisma.ChurnRiskModel
 /**
+ * Model UnreadDocument
+ * 
+ */
+export type UnreadDocument = Prisma.UnreadDocumentModel
+/**
  * Model ExampleItem
  * 
  */
