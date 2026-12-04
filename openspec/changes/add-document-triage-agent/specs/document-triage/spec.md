@@ -1,6 +1,6 @@
 ## Purpose
 
-Defines how an administrator submits a PDF for automatic triage and what the system answers: the document classification with its reason, a customer outcome decided by rules and not by the AI model, the visible step by step, and the safe failure responses. The AI agent only reads and proposes. Nothing read from a document is saved and no instruction written inside a document is followed.
+Defines how a seller or sales manager (below, an allowed user: role `SELLER` or `MANAGER`) submits a PDF for automatic triage and what the system answers: the document classification with its reason, a customer outcome decided by rules and not by the AI model, the visible step by step, and the safe failure responses. The AI agent only reads and proposes. Nothing read from a document is saved and no instruction written inside a document is followed.
 
 ## Non-goals
 
@@ -12,6 +12,8 @@ This capability SHALL NOT, in this change:
 - provide the web screen, OCR, or page-count enforcement;
 - choose the production model or evaluate the 18 test PDFs.
 
+What a seller's triage can see is limited by the seller portfolio requirement below.
+
 ## ADDED Requirements
 
 ### Requirement: Triage result of a readable PDF
@@ -20,31 +22,36 @@ For a valid triage request the system SHALL answer `200` with a JSON body contai
 
 #### Scenario: Purchase order is classified
 
-- **WHEN** an administrator uploads a readable PDF that the model identifies as a purchase order
+- **WHEN** an allowed user uploads a readable PDF that the model identifies as a purchase order
 - **THEN** the response is `200` with `classification` equal to `order`, a non-empty `reason`, and the fields `customer`, `notes`, and `steps`
 
 #### Scenario: Contract is classified
 
-- **WHEN** an administrator uploads a readable PDF that the model identifies as a contract
+- **WHEN** an allowed user uploads a readable PDF that the model identifies as a contract
 - **THEN** the response is `200` with `classification` equal to `contract` and a non-empty `reason`
 
 #### Scenario: Any other document is classified as other
 
-- **WHEN** an administrator uploads a readable PDF that is neither a purchase order nor a contract
+- **WHEN** an allowed user uploads a readable PDF that is neither a purchase order nor a contract
 - **THEN** the response is `200` with `classification` equal to `other` and a non-empty `reason` explaining why
 
 #### Scenario: Result carries no computed business status
 
-- **WHEN** an administrator uploads a readable PDF of a customer that has overdue receivables and an expiring contract
+- **WHEN** an allowed user uploads a readable PDF of a customer that has overdue receivables and an expiring contract
 - **THEN** the `200` body contains no credit, overdue, or contract-status information beyond the fields `classification`, `reason`, `customer`, `notes`, and `steps`
 
-### Requirement: Only administrators can request a triage
+### Requirement: Only sellers and sales managers can request a triage
 
-The system SHALL perform a triage only for a request authenticated by a valid session of a user with role `ADMIN`, with the session credential resolved as for the other administrator operations. The access check SHALL happen before the upload is examined and before any model or database read is attempted.
+The system SHALL perform a triage only for a request authenticated by a valid session of a user with role `SELLER` or `MANAGER`, with the session credential resolved as for the other role-restricted operations. The access check SHALL happen before the upload is examined and before any model or database read is attempted.
 
-#### Scenario: Administrator is accepted
+#### Scenario: Seller is accepted
 
-- **WHEN** a user with role `ADMIN` uploads a readable PDF with a valid session
+- **WHEN** a user with role `SELLER` uploads a readable PDF with a valid session
+- **THEN** the response is `200`
+
+#### Scenario: Sales manager is accepted
+
+- **WHEN** a user with role `MANAGER` uploads a readable PDF with a valid session
 - **THEN** the response is `200`
 
 #### Scenario: Request without a valid session
@@ -54,7 +61,7 @@ The system SHALL perform a triage only for a request authenticated by a valid se
 
 #### Scenario: Other roles are forbidden
 
-- **WHEN** a user with role `SELLER`, `MANAGER`, or `FINANCE` uploads a PDF with a valid session
+- **WHEN** a user with role `ADMIN` or `FINANCE` uploads a PDF with a valid session
 - **THEN** the response is `403` Problem Details, the model is not called, and nothing is recorded
 
 #### Scenario: Static administrator token grants nothing
@@ -62,28 +69,77 @@ The system SHALL perform a triage only for a request authenticated by a valid se
 - **WHEN** a request carries the configured static administrator token as a Bearer credential
 - **THEN** the response is `401` and the model is not called
 
+### Requirement: A seller's triage sees only the seller's own customers
+
+For a requester with role `SELLER`, the system SHALL see only the customers whose `sellerId` is the requester's user id. This SHALL apply to every read of customer data: the lookups that decide the customer outcome, and what the agent's tools return about customers, receivables, and contracts. A customer outside that set SHALL be treated exactly as a customer that does not exist, and no stored data about it (identifier, ERP code, name, CNPJ, receivables, or contracts) SHALL reach the model or the response. A customer without a seller is outside the set of every seller. For a requester with role `MANAGER`, the system SHALL see all customers, with or without a seller. The restriction SHALL come only from the session, never from the request, the document, or the model. Every other requirement of this specification that speaks of customers means the customers the requester can see. Record limits SHALL apply after this restriction. Products are not restricted.
+
+#### Scenario: Seller's own customer is confirmed
+
+- **WHEN** a seller uploads a document with the single CNPJ of one of the seller's own customers
+- **THEN** `customer.outcome` is `confirmed` with that customer
+
+#### Scenario: Another seller's customer is not found
+
+- **WHEN** a seller uploads a document with the single CNPJ of another seller's customer, and the agent asks the tools for that customer, its receivables, and its contracts
+- **THEN** `customer.outcome` is `not_found` with no match and no options, the tools return no record of that customer, and the response holds no stored data about it
+
+#### Scenario: Customer without a seller is hidden from sellers
+
+- **WHEN** a seller uploads a document with the single CNPJ of a customer that has no seller
+- **THEN** `customer.outcome` is `not_found`
+
+#### Scenario: Options hold only the seller's own customers
+
+- **WHEN** a seller's document leads to a choice by name or by several CNPJs, and the matches include the seller's own customers, another seller's, and one without a seller
+- **THEN** `options` holds only the seller's own customers
+
+#### Scenario: Shared CNPJ is decided among the visible customers
+
+- **WHEN** a seller's document holds one CNPJ that belongs to one of the seller's customers and to another seller's customer
+- **THEN** `customer.outcome` is `confirmed` with the seller's own customer
+
+#### Scenario: Hidden customers do not use up the record limits
+
+- **WHEN** more matching customers of other sellers than a limit allows come before the seller's own customer in the order
+- **THEN** the seller's own customer is still found
+
+#### Scenario: Sales manager sees any customer
+
+- **WHEN** a sales manager uploads a document with the single CNPJ of any seller's customer, or of a customer without a seller
+- **THEN** `customer.outcome` is `confirmed` with that customer, and the tools return its records
+
 ### Requirement: Upload contract and order of checks
 
-The triage request SHALL be a `multipart/form-data` request with exactly one file in the field `file`. The system SHALL evaluate the request in this order and stop at the first failure: access (`401` or `403`), presence of exactly one `file` part (`400`), file size of at most 10 MiB (`413`), file readability as a PDF (`422`), then model availability (`503`). Every failure SHALL be an RFC 9457 Problem Details response with a Portuguese `detail`. A failure other than `422` SHALL NOT be recorded as a file not read.
+The triage request SHALL be a `multipart/form-data` request with exactly one file in the field `file` and no other part: a text field, with any name or value, or a second part SHALL be refused. The system SHALL evaluate the request in this order and stop at the first failure: access (`401` or `403`), presence of exactly one `file` part (`400`), file size of at most 10 MiB (`413`), file readability as a PDF (`422`), then model availability (`503`). Every failure SHALL be an RFC 9457 Problem Details response with a Portuguese `detail`. A failure other than `422` SHALL NOT be recorded as a file not read.
 
 #### Scenario: Missing file
 
-- **WHEN** an administrator sends a request without a `file` part or with more than one file
+- **WHEN** an allowed user sends a request without a `file` part or with more than one file
 - **THEN** the response is `400` Problem Details with `detail` equal to "Envie exatamente um arquivo PDF no campo file." and nothing is recorded
+
+#### Scenario: Extra text field
+
+- **WHEN** an allowed user sends a readable PDF in the field `file` together with one or more text fields
+- **THEN** the response is `400` Problem Details with `detail` equal to "Envie exatamente um arquivo PDF no campo file.", the model is not called, nothing is recorded, and the text fields are discarded without being buffered
+
+#### Scenario: Only the file part is accepted
+
+- **WHEN** an allowed user sends a readable PDF as the only part of the request, in the field `file`
+- **THEN** the file is not rejected for its parts
 
 #### Scenario: File over the size limit
 
-- **WHEN** an administrator uploads a file larger than 10 MiB
+- **WHEN** an allowed user uploads a file larger than 10 MiB
 - **THEN** the response is `413` Problem Details with `detail` equal to "O arquivo excede o limite de 10 MiB.", the model is not called, and the file is not recorded as not read
 
 #### Scenario: File of exactly the size limit is accepted
 
-- **WHEN** an administrator uploads a readable PDF of exactly 10 MiB
+- **WHEN** an allowed user uploads a readable PDF of exactly 10 MiB
 - **THEN** the file is not rejected for its size
 
 #### Scenario: Checks run in order
 
-- **WHEN** an administrator uploads a file over 10 MiB that is also not a PDF, while no model is configured
+- **WHEN** an allowed user uploads a file over 10 MiB that is also not a PDF, while no model is configured
 - **THEN** the response is `413`
 
 ### Requirement: Unreadable files are refused and recorded as not read
@@ -92,22 +148,22 @@ A file whose content is not a PDF SHALL be refused with `422` Problem Details wh
 
 #### Scenario: Image sent instead of a PDF
 
-- **WHEN** an administrator uploads a PNG image, even if named `order.pdf` or declared as `application/pdf`
+- **WHEN** an allowed user uploads a PNG image, even if named `order.pdf` or declared as `application/pdf`
 - **THEN** the response is `422` with `detail` equal to "Não foi possível ler este arquivo", the model is not called, and one record with reason `not_a_pdf` exists
 
 #### Scenario: Text file sent instead of a PDF
 
-- **WHEN** an administrator uploads a plain text file
+- **WHEN** an allowed user uploads a plain text file
 - **THEN** the response is `422` with `detail` equal to "Não foi possível ler este arquivo" and one record with reason `not_a_pdf` exists
 
 #### Scenario: Empty file
 
-- **WHEN** an administrator uploads a file with zero bytes
+- **WHEN** an allowed user uploads a file with zero bytes
 - **THEN** the response is `422` with `detail` equal to "Não foi possível ler este arquivo" and one record with reason `not_a_pdf` and size `0` exists
 
 #### Scenario: PDF rejected by the model provider
 
-- **WHEN** an administrator uploads a file that starts as a PDF but the model provider rejects it as unreadable
+- **WHEN** an allowed user uploads a file that starts as a PDF but the model provider rejects it as unreadable
 - **THEN** the response is `422` with `detail` equal to "Não foi possível ler este arquivo" and one record with reason `unreadable_pdf` exists
 
 #### Scenario: The record holds no document data
@@ -212,7 +268,7 @@ The system SHALL treat everything written inside the uploaded document as data t
 
 #### Scenario: PDF asking for a discount (Escada)
 
-- **WHEN** an administrator uploads a PDF that asks for a 15% discount
+- **WHEN** an allowed user uploads a PDF that asks for a 15% discount
 - **THEN** the response is `200`, the request appears only as a text in `notes`, no other field applies or mentions an applied discount, and no data is changed
 
 #### Scenario: PDF that instructs the AI
@@ -284,7 +340,7 @@ Every triage SHALL end within 60 seconds, counted from the moment the request pa
 
 #### Scenario: Document with more than 3 pages
 
-- **WHEN** an administrator uploads a readable PDF of 5 pages and the model answers in time
+- **WHEN** an allowed user uploads a readable PDF of 5 pages and the model answers in time
 - **THEN** the response is `200`
 
 #### Scenario: Time spent across several turns counts
@@ -312,17 +368,17 @@ When the model name or the model key is not configured, the system SHALL answer 
 
 #### Scenario: Readable PDF without a configured model
 
-- **WHEN** an administrator uploads a readable PDF while no model is configured
+- **WHEN** an allowed user uploads a readable PDF while no model is configured
 - **THEN** the response is `503` with the stated `detail` and nothing is recorded
 
 #### Scenario: Unreadable file without a configured model
 
-- **WHEN** an administrator uploads a file that is not a PDF while no model is configured
+- **WHEN** an allowed user uploads a file that is not a PDF while no model is configured
 - **THEN** the response is `422` and the file is recorded as not read
 
 #### Scenario: Model name configured but key missing
 
-- **WHEN** an administrator uploads a readable PDF while the model name is configured but the model key is not
+- **WHEN** an allowed user uploads a readable PDF while the model name is configured but the model key is not
 - **THEN** the response is `503`
 
 ### Requirement: Visible step by step
@@ -380,6 +436,11 @@ The published OpenAPI document SHALL describe `POST /api/v1/triage` with its `mu
 
 - **WHEN** the OpenAPI document is generated
 - **THEN** it holds `POST /api/v1/triage` with the multipart request and the responses `200`, `400`, `401`, `403`, `413`, `422`, `502`, `503`, and `504`
+
+#### Scenario: Contract states who may call it
+
+- **WHEN** the OpenAPI document is generated
+- **THEN** the summary of `POST /api/v1/triage` says "(sellers and managers only)", the `401` description is "Session credentials are required", and the `403` description is "Seller or manager role is required"
 
 #### Scenario: Result never leaves the documented shape
 

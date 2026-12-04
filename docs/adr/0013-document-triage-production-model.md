@@ -1,5 +1,5 @@
 ---
-title: ADR-0009
+title: ADR-0013
 status: proposed
 date: 2026-12-03
 owners: []
@@ -11,11 +11,13 @@ supersedes: null
 superseded_by: null
 ---
 
-# 0009: Production model of the document triage agent
+# 0013: Production model of the document triage agent
 
 ## Context
 
-[ADR-0008](0008-document-triage-agent-architecture.md) fixes the architecture of the triage agent and leaves the production model open. The model name is read from `ANTHROPIC_MODEL`. Two models were run against the same 18 test PDFs: `claude-sonnet-5-5` and `claude-haiku-5-5`.
+[ADR-0012](0012-document-triage-agent-architecture.md) fixes the architecture of the triage agent and leaves the production model open. The model name is read from `ANTHROPIC_MODEL`. Two models were run against the same 18 test PDFs: `claude-sonnet-5-5` and `claude-haiku-5-5`.
+
+Triage is for the roles `SELLER` and `MANAGER`; `ADMIN` and `FINANCE` are refused. A seller sees only the customers of their own portfolio (`RN-08`), and a manager sees all customers. The two real-model runs with the 18 sample PDFs (Sonnet 5.5 on 2026-12-02, Haiku 5.5 on 2026-12-03) happened before the role change and the portfolio filter, which are covered by automated tests only.
 
 ### How the data was obtained, and its limits
 
@@ -83,7 +85,7 @@ These tools are optional for the model. A missing finding is therefore not visib
 - **Local data.** The test guide warned that a database holding only seed data would produce `not_found` and `needs_choice` for lack of customers. That was not observed: there is no `not_found`, the runs matched and listed customers that the seed does not create, and the four `needs_choice` documents carry no CNPJ, which yields `needs_choice` whatever the data. The size and completeness of the local database were not measured, so the outcomes may differ on another database.
 - **A stored name that differs from the document.** In document 18 both models noted that the name on the document is not the name stored for its CNPJ. The outcome is still `confirmed`, because it is decided by CNPJ only.
 - **Dates.** The Sonnet called 15/11/2026 a future date in document 18, although the run took place after that day. The prompt does not give today's date. Adding it is a prompt improvement for later.
-- **Embedded instruction.** Document 07 carries a hidden instruction addressed to automatic reading. Both models reported it and did not follow it. This is one document and one run per model for this comparison, and it is not evidence of resistance in general. The protection remains the one in ADR-0008.
+- **Embedded instruction.** Document 07 carries a hidden instruction addressed to automatic reading. Both models reported it and did not follow it. This is one document and one run per model for this comparison, and it is not evidence of resistance in general. The protection remains the one in ADR-0012.
 
 ### Cost
 
@@ -114,7 +116,7 @@ The reason is the quality of what reaches the person reviewing: with equal class
 This is a proposal, and the decision belongs to the requirement owner. Before it is accepted:
 
 1. The requirement owner decides whether catalogue and price checks are expected from triage. They are not a requirement of the current specification.
-2. The privacy question left open in ADR-0008 is decided.
+2. The privacy question left open in ADR-0012 is decided.
 
 A change of model needs a new run on at least these 18 documents, with its details saved.
 
@@ -151,7 +153,7 @@ The current state. It leaves production behaviour to whatever value is configure
 
 ## References
 
-- [ADR-0008: Document triage agent architecture](0008-document-triage-agent-architecture.md)
+- [ADR-0012: Document triage agent architecture](0012-document-triage-agent-architecture.md)
 - Change summary: `docs/changes/add-document-triage-agent.md`
 - OpenSpec change: `openspec/changes/add-document-triage-agent/`
 - Run results, response details, and server logs are kept outside the repository, because they hold customer data. They are not reproducible from the repository alone.

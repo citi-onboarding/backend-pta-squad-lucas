@@ -10,15 +10,17 @@ import "./triage.openapi.js";
 
 export interface TriageRouterOptions {
   service: TriageService;
-  adminGuard: RequestHandler;
+  accessGuard: RequestHandler;
 }
 
 const BAD_UPLOAD = "Envie exatamente um arquivo PDF no campo file.";
 
-// The file stays in memory and is never written to disk.
+// The file stays in memory and is never written to disk. The request carries
+// exactly one part, the file: any text field or second part is refused, and
+// the parser skips what it refuses instead of buffering it.
 const uploadOneFile = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 0, parts: 1 },
 }).single("file");
 
 const readUpload: RequestHandler = (request, response, next) => {
@@ -47,18 +49,18 @@ const readUpload: RequestHandler = (request, response, next) => {
 export function createTriageRouter(
   options: TriageRouterOptions,
 ): ExpressRouter {
-  const { service, adminGuard } = options;
+  const { service, accessGuard } = options;
   const router = Router();
 
   // The guard runs first: nobody is read, parsed, or recorded before it passes.
-  router.post("/", adminGuard, readUpload, async (request, response) => {
+  router.post("/", accessGuard, readUpload, async (request, response) => {
     const file = uploadedFileSchema.safeParse(request.file);
     if (!file.success) {
       throw new HttpProblem(400, "Bad Request", BAD_UPLOAD);
     }
     const result = await service.triage(
       { content: file.data.buffer, declaredMimeType: file.data.mimetype },
-      getRequestIdentity(response).id,
+      getRequestIdentity(response),
     );
     response.json(result);
   });

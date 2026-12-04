@@ -7,17 +7,17 @@ import {
 
 // The security schemes are registered by the owner of authentication; only
 // their names are referenced here.
-const administratorSecurity = [{ bearerAuth: [] }, { cookieAuth: [] }];
+const sessionSecurity = [{ bearerAuth: [] }, { cookieAuth: [] }];
 
 openApiRegistry.registerPath({
   method: "post",
   path: "/api/v1/triage",
   tags: ["Document triage"],
   summary:
-    "Classify an uploaded PDF and propose its customer (administrators only)",
+    "Classify an uploaded PDF and propose its customer (sellers and managers only)",
   description:
     "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. Nothing read from the document is saved.",
-  security: administratorSecurity,
+  security: sessionSecurity,
   request: {
     body: {
       required: true,
@@ -34,11 +34,11 @@ openApiRegistry.registerPath({
       content: problemContent,
     },
     401: {
-      description: "Administrator credentials are required",
+      description: "Session credentials are required",
       content: problemContent,
     },
     403: {
-      description: "Administrator role is required",
+      description: "Seller or manager role is required",
       content: problemContent,
     },
     413: {

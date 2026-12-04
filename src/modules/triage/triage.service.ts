@@ -1,12 +1,14 @@
 import type { Logger } from "pino";
 
 import { HttpProblem } from "../../shared/http/problem.js";
+import type { RequestIdentity } from "../../shared/http/request-identity.js";
 import {
   DocumentRejectedError,
   runTriageAgent,
   TriageAgentError,
   type AgentModelClient,
 } from "./triage.agent.js";
+import type { CustomerScope } from "./triage.repository.js";
 import { triageResultSchema, type TriageResultBody } from "./triage.schemas.js";
 import { safeToolName, type TriageTools } from "./triage.tools.js";
 import type { CustomerLookup } from "./triage-customer-decision.js";
@@ -40,10 +42,13 @@ export interface TriageServiceOptions {
   timeoutMs?: number;
 }
 
+// Taken from the session, never from the request or the document.
+export type TriageRequester = Pick<RequestIdentity, "id" | "role">;
+
 export interface TriageService {
   triage(
     document: UploadedDocument,
-    requestedById: string,
+    requester: TriageRequester,
   ): Promise<TriageResultBody>;
 }
 
@@ -79,7 +84,7 @@ export function createTriageService(
   }
 
   return {
-    async triage(document, requestedById) {
+    async triage(document, { id: requestedById }) {
       const startedAt = Date.now();
       let turns = 0;
       const tools: string[] = [];
@@ -166,5 +171,35 @@ export function createTriageService(
         throw refuse(502, "Bad Gateway", NOT_COMPLETED_DETAIL);
       }
     },
+  };
+}
+
+type TriageReads = Pick<TriageServiceOptions, "tools" | "customers">;
+
+export type PortfolioTriageServiceOptions = Omit<
+  TriageServiceOptions,
+  keyof TriageReads
+> & {
+  readsFor: (scope: CustomerScope) => TriageReads;
+};
+
+// A manager reads every customer. Anyone else reads only their own portfolio
+// (RN-08), so a role that should not be here sees nothing that is not theirs.
+function customerScope({ id, role }: TriageRequester): CustomerScope {
+  return role === "MANAGER" ? "all" : { sellerId: id };
+}
+
+// The reads are built again for every request, from who is asking.
+export function createPortfolioTriageService(
+  options: PortfolioTriageServiceOptions,
+): TriageService {
+  const { readsFor, ...shared } = options;
+
+  return {
+    triage: (document, requester) =>
+      createTriageService({
+        ...shared,
+        ...readsFor(customerScope(requester)),
+      }).triage(document, requester),
   };
 }

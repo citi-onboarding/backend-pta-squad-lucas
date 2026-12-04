@@ -3,7 +3,7 @@
 See `proposal.md` for motivation and `specs/document-triage/spec.md` for the observable behavior. This document explains how to build it inside the existing architecture.
 
 - The data the agent reads already exists: `Customer` (`erpId`, `name`, 14-digit `cnpj` guaranteed by the ERP schema), `Receivable`, `Product`, and `Contract` in `prisma/schema.prisma`. The `contracts`, `erp-sync`, `authentication`, and `user-administration` modules exist, and modules must not import each other.
-- Administrator-only routes are wired in `src/app/create-app.ts` with `requireRole("ADMIN")`, which composes the role guard from the authentication service. The synchronization router receives the guard as `adminGuard`; the triage router will do the same.
+- Role-restricted routes are wired in `src/app/create-app.ts` with `requireRole(...)`, built by `createRoleGuard` in the authentication module. The guard accepts one or more roles. Routers receive it as an injected handler, and so does the triage router.
 - Errors are RFC 9457 through `HttpProblem` and `problemHandler` in `src/shared/http/problem.ts`. OpenAPI is generated from Zod schemas (`@asteasolutions/zod-to-openapi`).
 - Environment variables are validated in `src/shared/config/env.ts`. `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` are optional there, with empty strings read as not configured (Red tests already exist in `env.test.ts`).
 - `@anthropic-ai/sdk` 1.15.0, `multer` 2.5.0, and `@types/multer` 2.3.0 are approved and installed.
@@ -33,7 +33,7 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 
 ### D2: Request pipeline and order of checks
 
-- **Choice:** Router order: administrator guard → upload parsing with `multer` memory storage (`limits: { fileSize: 10 MiB, files: 1 }`, field `file`) → file check → model availability → agent run → response validation. `multer` errors map to Problem Details: missing or extra file `400`, size limit `413`. The file check reads the content: a PDF must start with the `%PDF-` signature, and an empty or unmatched content is `not_a_pdf`. The declared mime type is stored as sent by the client (truncated to 100 characters) and is never trusted for the decision. The model-availability check comes after the file check, as the owner decided, so a bad file is always recorded.
+- **Choice:** Router order: access guard (`SELLER` or `MANAGER`, see D12) → upload parsing with `multer` memory storage (`limits: { fileSize: 10 MiB, files: 1, fields: 0, parts: 1 }`, field `file`) → file check → model availability → agent run → response validation. `multer` errors map to Problem Details: missing or extra file `400`, any text field or second part `400` (the request carries exactly one part, the file, so the parser skips extra data without buffering it and a request cannot fill memory with fields), size limit `413`. The file check reads the content: a PDF must start with the `%PDF-` signature, and an empty or unmatched content is `not_a_pdf`. The declared mime type is stored as sent by the client (truncated to 100 characters) and is never trusted for the decision. The model-availability check comes after the file check, as the owner decided, so a bad file is always recorded.
 - **Rationale:** The order is observable behavior in the spec. Checking by signature defeats a PNG named `order.pdf`. Memory storage avoids writing documents to disk, which supports "the PDF is never stored".
 - **Alternatives rejected:** Disk storage (leaves document copies on the server); trusting `Content-Type` or the extension (trivially forged); checking the model before the file (a misconfigured environment would hide unreadable-file records).
 
@@ -59,7 +59,7 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 ### D5: Read-only tools, limited and stable
 
 - **Choice:** Four tools, each with a Zod input schema and a Zod output schema: `find_customer` (by CNPJ digits or name fragment), `list_receivables` (by customer id), `list_products` (by description fragment), and `list_contracts` (by customer id). Each returns at most 20 rows with a fixed order (customers by name then `erpId`; receivables by due date then `erpId`; products by description then `erpId`; contracts by start date then number) and the raw stored fields only. No tool computes credit, overdue, or contract status (`RN-19`), and no tool writes. An invalid call or unknown tool name returns an error result to the model and the loop continues.
-- **Rationale:** The tools give the model context to describe a document (for example that an order's customer has contracts) while the rules stay in code. A fixed order makes the 20-record cut reproducible and testable. The result shown to the administrator never includes tool rows, only the steps that describe the calls.
+- **Rationale:** The tools give the model context to describe a document (for example that an order's customer has contracts) while the rules stay in code. A fixed order makes the 20-record cut reproducible and testable. The result shown to the user never includes tool rows, only the steps that describe the calls.
 - **Alternatives rejected:** One generic query tool (too powerful and hard to bound); tools returning computed status (belongs to sprint 3 and would repeat rules in two places); no tools at all (the owner wants queries visible in the step by step).
 
 ### D6: Agent loop, turns, and the final answer
@@ -82,7 +82,7 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 
 ### D9: Additive table for files not read
 
-- **Choice:** A new Prisma model `UnreadDocument` mapped to `unread_documents` with `id` (uuid), `createdAt`, `reason` (`not_a_pdf` or `unreadable_pdf`, stored as a database enum), `mimeType` (text, at most 100 characters), `sizeBytes` (integer), and `requestedById` (foreign key to `User`). A new migration named `20261202120000_s2_03_unread_documents` creates it; no applied migration is touched. No content, filename, or bytes column exists.
+- **Choice:** A new Prisma model `UnreadDocument` mapped to `unread_documents` with `id` (uuid), `createdAt`, `reason` (`not_a_pdf` or `unreadable_pdf`, stored as a database enum), `mimeType` (text, at most 100 characters), `sizeBytes` (integer), and `requestedById` (foreign key to `User`). A new migration named `20261203180000_s2_03_unread_documents` creates it; no applied migration is touched. No content, filename, or bytes column exists.
 - **Rationale:** The owner wants the record to prove what was refused without keeping documents. An enum keeps the reason set closed.
 - **Alternatives rejected:** Storing the filename (can carry personal or customer data); a general audit log (out of scope); logging only (the record must be queryable).
 
@@ -94,22 +94,39 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 
 ### D11: Contract through Zod and OpenAPI
 
-- **Choice:** Request file part rules, the model's final answer, tool inputs and outputs, and the HTTP result are Zod schemas. The HTTP result schema is parsed before sending; a parse failure becomes `502`. The OpenAPI registration adds the multipart request body and the listed Problem Details responses, and `openapi.json` is regenerated, never edited by hand.
+- **Choice:** Request file part rules, the model's final answer, tool inputs and outputs, and the HTTP result are Zod schemas. The HTTP result schema is parsed before sending; a parse failure becomes `502`. The OpenAPI registration adds the multipart request body and the listed Problem Details responses, with the summary "Classify an uploaded PDF and propose its customer (sellers and managers only)", the `401` description "Session credentials are required", and the `403` description "Seller or manager role is required", and `openapi.json` is regenerated, never edited by hand.
 - **Rationale:** One source of truth for validation and documentation, as required by `AGENTS.md`.
 - **Alternatives rejected:** Hand-written OpenAPI fragments (drift risk).
 
+### D12: Sellers and sales managers use triage
+
+- **Choice:** The route is guarded with `requireRole("SELLER", "MANAGER")`. `ADMIN` and `FINANCE` receive `403`; a request without a valid session receives `401`. The static administrator token still grants nothing.
+- **Rationale:** The client's PRD section 4.2 gives "subir documentos na triagem" to the Vendedor and "tudo o que o vendedor pode, para todos os clientes" to the Gerente comercial, US-018 says "Como vendedor ou gerente", and the squad lead confirmed it in person.
+- **Alternatives rejected:** Keeping the administrator-only rule (contradicts the PRD and US-018); also allowing `ADMIN` or `FINANCE` (neither source gives them this action).
+- **Trade-off:** More people can call the endpoint. What a seller can reach through it is limited by D13. This is part of ADR 0012.
+
+### D13: A seller's triage is limited to the seller's portfolio
+
+- **Choice:** A `SELLER` sees only the customers whose `sellerId` is the signed-in user's id; a `MANAGER` sees all customers (`RN-08`, PRD section 4.2). The scope is built for each request from the session identity, never from the request or from anything the model says, and has two forms: all customers, or one seller's id. It is bound when the two read paths are created (`createTriageReadRepository(database, scope)` for the tools and `createCustomerLookup(database, scope)` for the decision), so no method can be called without it. The filter is part of each database query, before the record limits. Receivables and contracts are filtered through their customer. Products are not customer data and are not filtered.
+- **Where it is built:** the router passes the session identity to the service. `createPortfolioTriageService` turns it into the scope (`MANAGER` reads all; any other role only its own portfolio, so an unexpected role never reads more) and builds the tools and the lookup for that request through a factory injected by `src/app`. `src/shared/database/customer-portfolio.ts` keeps `sellerId` up to date and has no read filter, so the filter lives in the triage repository.
+- **Rationale:** `RN-08` and PRD section 4.2. Filtering in the query keeps another seller's rows out of the process, so they cannot reach the model or the response. Filtering before the limits keeps other sellers' rows from pushing the seller's own out of the first results.
+- **Alternatives rejected:** Asking the model to respect the portfolio (the document is untrusted); filtering the result after the lookups (the model would already have read the rows, and limits would be applied to the wrong set); a scope argument chosen by each caller of each method (easy to forget); comparing `erpSellerName` at read time (the name match belongs to the portfolio reconciliation, which fills `sellerId`; a second rule could disagree with it).
+- **Compatibility:** This replaces the note of 2026-11-29 in `openspec/changes/s1-04-user-administration/tasks.md` (filter by `erpSellerName`), as the later portfolio ADR on `develop` does. `sellerId` is filled by the ERP synchronization (and when a seller account is registered), following the portfolio ADR `docs/adr/0008-customer-portfolio-authorization.md`, on which this rule is based.
+
 ## Risks / Trade-offs
 
-- [Documents and customer records go to a third-party provider] → For the requirement owner to assess before real use. Only administrators can call the endpoint, only the data the tools return is shared, and the key is server-side. The change does not decide acceptability.
+- [Documents and customer records go to a third-party provider] → For the requirement owner to assess before real use. Only sellers and sales managers can call the endpoint, only the data the tools return is shared, and the key is server-side. The change does not decide acceptability.
 - [Prompt injection through the PDF] → The model cannot write, the outcome is decided by code, and its output is validated and limited to the documented fields. Residual risk: a manipulated model can write misleading `reason`, `notes`, or `steps` text, which a person reads and must confirm before anything is saved in a later change.
 - [Model answers drift from the schema] → Turn-limited retry with corrective feedback and `502` after 6 turns; the loop is tested with scripted models.
 - [Long PDFs end in `504`] → Accepted by the owner. The client can retry; nothing was saved.
 - [A real model may wrap the JSON answer in a markdown code block] → D6 requires the final answer to be plain JSON, so a fenced answer would count as invalid and consume a turn, and a model that always fences would end in `502`. To verify in the round with the 18 test PDFs (measure how often it happens per candidate model). The system prompt already asks for JSON only, with no markdown. If it happens in practice, tolerating a single surrounding code fence must first become a spec change; the tests are not changed before that evidence exists.
 - [Provider error text for "bad PDF" may change] → Isolated in one adapter with a test; an unrecognized failure becomes `502`, never a wrong `422`.
 - ["Read-only" is guaranteed by tests, not by the compiler] → The read repository receives the whole `Database` type, which also exposes write methods. Today the guarantee comes from the integration test that spies on every database call and checks that only read operations run and no row changes. A future hardening can pass only a read-only `Pick` type of the four tables, so a write would not compile. It is not done here to keep the cycle small.
-- [Cost abuse] → Only administrators, a 10 MiB limit, a 6-turn cap, and the 60-second limit bound the cost per request. No per-user rate limit is added here.
+- [Cost abuse] → Only sellers and sales managers, a 10 MiB limit, a 6-turn cap, and the 60-second limit bound the cost per request. No per-user rate limit is added here.
 - [Name search returns noise for short fragments] → The person chooses among at most 10 options and nothing is confirmed from a name.
-- [A manipulated model can make code confirm a customer that the PDF does not name] → A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and an administrator sees the result, with its reason and steps, before any later change persists it. This is not changed here.
+- [A manipulated model can make code confirm a customer that the PDF does not name] → A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and a seller or sales manager sees the result, with its reason and steps, before any later change persists it. This is not changed here.
+- [`sellerId` may be empty or out of date] A seller then finds fewer customers than they should, never more, as long as the links are correct. A wrong link would show another seller's customer. The links are kept by the portfolio reconciliation (ADR 0008), not by triage.
+- [The document itself can name another seller's customer] The PDF is sent to the model whole, and `reason` and `notes` are model text, so they can repeat what the uploader's own document says. No stored data of a hidden customer is added to it.
 - [Pending observation: `x-request-id` echoed from the client] The application copies the `x-request-id` request header into the response and into the logs. This predates this change and applies to all routes, not only triage. It was not changed here; the squad decides whether and how to limit it.
 
 ## Known limits
@@ -118,19 +135,30 @@ These were found in an independent review and are recorded, not changed here. Ea
 
 - **The provider response is now validated with Zod** in `triage.anthropic-client.ts` (a list of blocks; a `text` or `tool_use` block must be complete, a block of another type is ignored). Anything malformed becomes a generic provider failure (`502`) with a fixed message that repeats nothing the provider sent. It was a known limit until a review flagged it.
 - **The upload is now validated with Zod** (`uploadedFileSchema` in `triage.schemas.ts`: content, declared type, and size, checked in the router before the service). It was a known limit until a review flagged it. The declared mime type is still free text, cut at 100 characters before it is recorded.
-- **`as unknown as AnthropicSdk` in `create-app.ts`.** The real SDK client does not match the small `AnthropicSdk` interface by type, so a cast joins them. A change in the SDK signature would not be caught by the compiler.
+- **`as unknown as AnthropicSdk` in `create-app.ts`.** The real SDK client does not match the small `AnthropicSdk` interface by type, so a cast joins them. A change in the SDK signature would not be caught by the compiler. **Effect:** the adapter is never tested against the real SDK (the tests with the environment variables cover only the `503` paths), so a request shape that drifts from the SDK compiles, passes every test, and fails in production as a `502`.
 - **`413` beats `400` when two files are sent and the first is too big.** Checked: a first file above 10 MiB answers `413`, while a too big second file answers `400`. Both are refusals, but the status depends on the file order.
-- **A provider `400` about pages is recorded as `unreadable_pdf`.** The adapter treats any `400` whose message mentions a PDF as an unreadable document, so a limit on the number of pages (or any other PDF limit) is stored and answered as `422` like a corrupted file.
-- **Cost: the PDF is sent again in every turn.** The first message holds the document and the conversation is sent whole at each model call, so a triage of up to 6 turns sends the same PDF up to 6 times.
+- **A provider `400` about pages is recorded as `unreadable_pdf`.** The adapter treats any `400` whose message mentions a PDF as an unreadable document, so a limit on the number of pages (or any other PDF limit) is stored and answered as `422` like a corrupted file. **Effect:** a valid PDF over the provider's page limit is reported to the person as unreadable ("Não foi possível ler este arquivo") and saved as `unreadable_pdf`, which also contradicts the spec rule that a document is not rejected for its page count.
+- **A PDF over the model's context window answers a `502` that repeats forever.** The provider's error for a prompt that is too long does not mention a PDF, so it is classified as a generic provider failure. **Effect:** the person sees "Não foi possível concluir a triagem. Tente novamente.", but retrying the same file fails the same way every time, and nothing tells them that the file is the cause.
+- **Cost: the PDF is sent again in every turn.** The first message holds the document and the conversation is sent whole at each model call, so a triage of up to 6 turns sends the same PDF up to 6 times. **Effect:** there is no prompt caching, so the input cost of a long PDF is up to about 6 times its size.
+- **Closing the tab does not stop the work.** The abort controller of the triage is not linked to the closing of the request. **Effect:** a person who closes the tab or loses the connection after 5 seconds still pays for a triage that runs up to the 60-second deadline and up to 6 model calls, and nobody receives the answer.
+- **Concurrent triages are unbounded.** Only the global limit of 100 requests per minute per IP applies. **Effect:** each running triage holds the file (up to 10 MiB), its base64 text (about 13.3 MB), and the request body that the SDK builds again at every turn, so many triages at once can use a lot of memory and spend the provider quota. A limit per user or a queue is a later decision.
 - **Stuck work keeps running after the deadline.** When the 60-second deadline cuts the wait for a stuck tool or customer lookup, that work keeps running in the background and triage only stops waiting for it.
 - **No check of the CNPJ against the PDF.** See the risk above.
+- **Provider failures all log as a bare `502`.** An authentication error (a revoked key), a rate limit, a provider outage, six turns without a valid answer, and a database failure inside a tool all end as `status: 502` with the same fixed text. **Effect:** whoever reads the logs cannot tell a revoked key from an outage, and the logs must stay free of provider messages. A fixed category code, with no provider text, would add this without leaking anything; it is not added here.
+- **The PDF check requires `%PDF-` at byte 0.** The PDF format allows the header anywhere in the first 1024 bytes. **Effect:** a real file with some leading bytes (for example from an export or a mail gateway) is refused as `not_a_pdf` with `422` and is saved as not read, although a reader would open it.
 
 ## Migration Plan
 
-1. Add the `UnreadDocument` model and `reason` enum to `prisma/schema.prisma` and create `20261202120000_s2_03_unread_documents` with the repository's migration command; the migration only creates a table, an enum, and a foreign key.
+1. Add the `UnreadDocument` model and `reason` enum to `prisma/schema.prisma` and create `20261203180000_s2_03_unread_documents` (dated after the latest migration of `develop`) with the repository's migration command; the migration only creates a table, an enum, and a foreign key.
 2. Regenerate the Prisma client. Deploy applies the migration before the new code starts serving the endpoint.
 3. Rollback: the table is new and unused by other features, so the previous code ignores it. A corrective migration would drop it if it ever had to go; no applied migration is edited.
 4. Environments without `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` keep working: only this endpoint answers `503`.
+
+## Open Questions
+
+- **For the owner: language of errors.** `AGENTS.md` says errors, comments, and documentation are written in English, and the other modules answer in English. The specification (assumptions A2 and A4) asks for Brazilian Portuguese `detail` texts in the triage. The two rules conflict, and no ADR records an exception. The same conflict explains why the `403` of the shared role guard is in English ("Your role does not allow this operation.") while the spec says every triage failure has a Portuguese `detail`. The owner decides: keep Portuguese and record the exception, or move the triage texts to English. Until then the code follows the spec.
+- **For the owner: sending real documents to the provider is not approved.** The assessment is still open (ADR 0012). Nothing in code enforces test-only use: setting `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` in any environment turns the endpoint on for real customer documents. Keeping the endpoint test-only today depends on the people who configure the environment.
+- **For the squad lead, confirm this default or change it:** a seller's triage sees only the customers whose `sellerId` is the seller's id, and a customer without a seller is hidden from sellers and visible to managers.
 
 ## Assumptions awaiting owner review
 
@@ -143,3 +171,6 @@ These choices were needed to write testable scenarios and are not stated in the 
 - A missing `ANTHROPIC_API_KEY` is treated like a missing model: `503` after the file check.
 - The 60-second deadline starts after the file check passes, not at request arrival.
 - Customers are not filtered by status (inactive customers can be options).
+- A customer without a seller is hidden from sellers and visible to managers.
+- A seller's outcome is decided only from the customers the seller can see. So a CNPJ shared with a hidden customer can be `confirmed` for the seller's own one.
+- For a seller, the receivables and contracts of a hidden customer read as an empty list, the same as for a customer that has none.

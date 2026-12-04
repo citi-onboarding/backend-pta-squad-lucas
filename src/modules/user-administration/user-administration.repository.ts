@@ -1,4 +1,9 @@
 import type { Database } from "../../shared/database/create-database.js";
+import {
+  lockCustomerPortfolioWithin,
+  PortfolioLockTimeoutError,
+  reconcileCustomerPortfolio,
+} from "../../shared/database/customer-portfolio.js";
 import type {
   IssueOutcome,
   NewInvitation,
@@ -65,6 +70,10 @@ function uniqueViolationField(
     : "email";
 }
 
+// Short overlaps with a synchronization finish within this wait, and a longer
+// one is reported well inside the web client's request budget.
+const PORTFOLIO_LOCK_WAIT_MS = 2_000;
+
 type Transaction = Parameters<Parameters<Database["$transaction"]>[0]>[0];
 
 // Issuing and accepting an invitation both take this lock before touching
@@ -101,12 +110,29 @@ export class UserAdministrationRepository implements UserAdministrationStore {
     now: Date,
   ): Promise<RegisterOutcome> {
     try {
-      const row = await this.database.user.create({
-        data: { ...user, invitations: { create: invitation } },
-        select: accountSelect(now),
+      // Account, invitation and portfolio links commit together or not at all.
+      const row = await this.database.$transaction(async (transaction) => {
+        if (user.role === "SELLER") {
+          await lockCustomerPortfolioWithin(
+            transaction,
+            PORTFOLIO_LOCK_WAIT_MS,
+          );
+        }
+        const created = await transaction.user.create({
+          data: { ...user, invitations: { create: invitation } },
+          select: accountSelect(now),
+        });
+        if (user.role === "SELLER" && user.erpSellerName !== null) {
+          await reconcileCustomerPortfolio(transaction, user.erpSellerName);
+        }
+        return created;
       });
       return { kind: "created", account: toAccount(row) };
     } catch (error) {
+      // Reached only after the transaction rolled back, so nothing was saved.
+      if (error instanceof PortfolioLockTimeoutError) {
+        return { kind: "contention" };
+      }
       const field = uniqueViolationField(error);
       if (field) {
         return { kind: "conflict", field };

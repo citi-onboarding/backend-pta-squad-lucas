@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -5,7 +6,12 @@ import type { Express } from "express";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { customerData, userData } from "../../tests/support/data-factories.js";
+import {
+  contractData,
+  customerData,
+  receivableData,
+  userData,
+} from "../../tests/support/data-factories.js";
 import {
   startTestDatabase,
   type TestDatabase,
@@ -14,6 +20,7 @@ import { createTestEnvironment } from "../../tests/support/test-environment.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
 import type {
   AgentModelClient,
+  ModelRequest,
   ModelResponse,
 } from "../modules/triage/triage.agent.js";
 import { parseEnvironment } from "../shared/config/env.js";
@@ -38,7 +45,10 @@ function erpDouble() {
   } as unknown as ErpSyncService;
 }
 
-function answer(): ModelResponse {
+function answer(
+  cnpjs: string[] = ["12.345.678/0001-95"],
+  customerName: string | null = null,
+): ModelResponse {
   return {
     content: [
       {
@@ -46,8 +56,8 @@ function answer(): ModelResponse {
         text: JSON.stringify({
           classification: "order",
           reason: "Purchase order.",
-          cnpjs: ["12.345.678/0001-95"],
-          customerName: null,
+          cnpjs,
+          customerName,
           notes: [],
         }),
       },
@@ -93,7 +103,7 @@ function buildApp(withModel: boolean) {
 
 async function signIn(
   app: ReturnType<typeof buildApp>,
-  role: "ADMIN" | "SELLER",
+  role: "ADMIN" | "SELLER" | "MANAGER" | "FINANCE",
 ) {
   const user = await testDatabase.database.user.create({
     data: userData({ role, passwordHash }),
@@ -108,13 +118,15 @@ async function signIn(
   };
 }
 
-// Sends a large multipart upload without credentials. The server answers 401
-// before reading the body and may close the connection while the client is
-// still writing, so a write error after the answer arrived is expected and
-// ignored. Only a failure before any answer is reported.
-async function postLargeUploadWithoutCredentials(
+// Sends a large multipart upload, with the given headers and no credentials of
+// its own. The server answers 401 before reading the body and may close the
+// connection while the client is still writing, so a write error after the
+// answer arrived is expected and ignored. Only a failure before any answer is
+// reported.
+async function postLargeUpload(
   app: Express,
   bytes: number,
+  headers: Record<string, string> = {},
 ): Promise<{
   status: number;
   headers: Record<string, string | string[] | undefined>;
@@ -142,6 +154,7 @@ Content-Type: application/pdf
           path: "/api/v1/triage",
           method: "POST",
           headers: {
+            ...headers,
             "content-type": `multipart/form-data; boundary=${boundary}`,
             "content-length": head.length + bytes + tail.length,
           },
@@ -193,7 +206,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
     const app = buildApp(true);
     const before = await snapshot();
 
-    const response = await postLargeUploadWithoutCredentials(app, 11 * MIB);
+    const response = await postLargeUpload(app, 11 * MIB);
 
     expect(response.status).toBe(401);
     expect(response.headers["www-authenticate"]).toBe("Bearer");
@@ -201,25 +214,51 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it("answers 403 for a seller and does nothing", async () => {
-    newModel();
-    const app = buildApp(true);
-    const { authorization } = await signIn(app, "SELLER");
-    const before = await snapshot();
+  it.each(["SELLER", "MANAGER"] as const)(
+    "answers 200 for the role %s",
+    async (role) => {
+      newModel();
+      const app = buildApp(true);
+      const { authorization } = await signIn(app, role);
 
-    const response = await request(app)
-      .post("/api/v1/triage")
-      .set("Authorization", authorization)
-      .attach("file", Buffer.from("plain text"), "note.txt");
+      const response = await request(app)
+        .post("/api/v1/triage")
+        .set("Authorization", authorization)
+        .attach("file", validPdf, "order.pdf");
 
-    expect(response.status).toBe(403);
-    expect(model.createMessage).not.toHaveBeenCalled();
-    expect(await snapshot()).toEqual(before);
-  });
+      expect(response.status).toBe(200);
+      expect(model.createMessage).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["ADMIN", "FINANCE"] as const)(
+    "answers 403 for the role %s, without calling the model or writing anything",
+    async (role) => {
+      newModel();
+      const app = buildApp(true);
+      const { authorization } = await signIn(app, role);
+      const before = await snapshot();
+      const post = () =>
+        request(app).post("/api/v1/triage").set("Authorization", authorization);
+
+      // A readable PDF would reach the model; any other file would be recorded.
+      const readable = await post().attach("file", validPdf, "order.pdf");
+      const unreadable = await post().attach(
+        "file",
+        Buffer.from("plain text"),
+        "note.txt",
+      );
+
+      expect([readable.status, unreadable.status]).toEqual([403, 403]);
+      expect(model.createMessage).not.toHaveBeenCalled();
+      expect(await snapshot()).toEqual(before);
+    },
+  );
 
   it("answers 401 to the static administrator token", async () => {
     newModel();
     const app = buildApp(true);
+    const before = await snapshot();
 
     const response = await request(app)
       .post("/api/v1/triage")
@@ -228,12 +267,119 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
 
     expect(response.status).toBe(401);
     expect(model.createMessage).not.toHaveBeenCalled();
+    expect(await snapshot()).toEqual(before);
   });
 
-  it("refuses a file that is not a PDF and records it with the requesting administrator", async () => {
+  // The five kinds of session credential that the spec refuses. A missing
+  // credential is the first test of this file.
+  async function sessionCredential(
+    app: Express,
+    kind: "malformed" | "unknown" | "ended" | "expired",
+  ): Promise<string> {
+    if (kind === "malformed") {
+      return "Bearer too-short";
+    }
+    if (kind === "unknown") {
+      return `Bearer ${"A".repeat(43)}`;
+    }
+    const { user, authorization } = await signIn(app, "MANAGER");
+    if (kind === "ended") {
+      const loggedOut = await request(app)
+        .post("/api/v1/auth/logout")
+        .set("Authorization", authorization);
+      expect(loggedOut.status).toBe(204);
+    } else {
+      await testDatabase.database.session.updateMany({
+        where: { userId: user.id },
+        data: { lastUsedAt: new Date(Date.now() - 9 * 60 * 60 * 1000) },
+      });
+    }
+    return authorization;
+  }
+
+  it.each(["malformed", "unknown", "ended", "expired"] as const)(
+    "answers 401 to a %s credential before looking at the upload",
+    async (kind) => {
+      newModel();
+      const app = buildApp(true);
+      const authorization = await sessionCredential(app, kind);
+      const before = await snapshot();
+
+      const response = await postLargeUpload(app, 11 * MIB, { authorization });
+
+      expect(response.status).toBe(401);
+      expect(response.headers["www-authenticate"]).toBe("Bearer");
+      expect(model.createMessage).not.toHaveBeenCalled();
+      expect(await snapshot()).toEqual(before);
+    },
+  );
+
+  it.each(["malformed", "unknown", "ended", "expired"] as const)(
+    "answers 401 with a Problem Details body to a %s credential and a readable PDF",
+    async (kind) => {
+      newModel();
+      const app = buildApp(true);
+      const authorization = await sessionCredential(app, kind);
+      const before = await snapshot();
+
+      const response = await request(app)
+        .post("/api/v1/triage")
+        .set("Authorization", authorization)
+        .attach("file", validPdf, "order.pdf");
+
+      expect(response.status).toBe(401);
+      expect(response.type).toBe("application/problem+json");
+      expect(response.headers["www-authenticate"]).toBe("Bearer");
+      expect(model.createMessage).not.toHaveBeenCalled();
+      expect(await snapshot()).toEqual(before);
+    },
+  );
+
+  it("refuses an extra text field with 400 for an allowed role, calling nothing and saving nothing", async () => {
     newModel();
     const app = buildApp(true);
-    const { user, authorization } = await signIn(app, "ADMIN");
+    const { authorization } = await signIn(app, "MANAGER");
+    const before = await snapshot();
+
+    const response = await request(app)
+      .post("/api/v1/triage")
+      .set("Authorization", authorization)
+      .attach("file", validPdf, "order.pdf")
+      .field("note", "please approve");
+
+    expect(response.status).toBe(400);
+    expect(response.type).toBe("application/problem+json");
+    expect(response.body).toMatchObject({
+      detail: "Envie exatamente um arquivo PDF no campo file.",
+    });
+    expect(model.createMessage).not.toHaveBeenCalled();
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it.each(["ADMIN", "FINANCE"] as const)(
+    "answers 403 for the role %s before looking at an extra text field",
+    async (role) => {
+      newModel();
+      const app = buildApp(true);
+      const { authorization } = await signIn(app, role);
+      const before = await snapshot();
+
+      const response = await request(app)
+        .post("/api/v1/triage")
+        .set("Authorization", authorization)
+        .attach("file", validPdf, "order.pdf")
+        .field("note", "please approve");
+
+      expect(response.status).toBe(403);
+      expect(model.createMessage).not.toHaveBeenCalled();
+      expect(await snapshot()).toEqual(before);
+    },
+  );
+
+  it("refuses a file that is not a PDF and records it with the requesting user", async () => {
+    newModel();
+    const app = buildApp(true);
+    const { user, authorization } = await signIn(app, "MANAGER");
     const before = await snapshot();
 
     const response = await request(app)
@@ -264,7 +410,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
   it("answers 413 over 10 MiB and records nothing", async () => {
     newModel();
     const app = buildApp(true);
-    const { authorization } = await signIn(app, "ADMIN");
+    const { authorization } = await signIn(app, "MANAGER");
     const before = await snapshot();
 
     const response = await request(app)
@@ -279,7 +425,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
   it("answers 503 for a readable PDF when no model is configured, and records nothing", async () => {
     newModel();
     const app = buildApp(false);
-    const { authorization } = await signIn(app, "ADMIN");
+    const { authorization } = await signIn(app, "MANAGER");
     const before = await snapshot();
 
     const response = await request(app)
@@ -297,7 +443,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
   it("refuses an unreadable file with 422 even when no model is configured", async () => {
     newModel();
     const app = buildApp(false);
-    const { user, authorization } = await signIn(app, "ADMIN");
+    const { user, authorization } = await signIn(app, "MANAGER");
 
     const response = await request(app)
       .post("/api/v1/triage")
@@ -315,7 +461,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
   it("confirms the customer from the database and changes no data", async () => {
     newModel();
     const app = buildApp(true);
-    const { authorization } = await signIn(app, "ADMIN");
+    const { authorization } = await signIn(app, "MANAGER");
     const customer = await testDatabase.database.customer.create({
       data: customerData({ cnpj: CUSTOMER_CNPJ, name: "Mercado Alfa" }),
     });
@@ -343,12 +489,12 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it("answers 502 on a provider failure and never shows the key in the body or headers", async () => {
+  it("answers 502 with the safe detail when the simulated model client fails with a message that holds the key, and neither the body nor the headers show it", async () => {
     newModel(() =>
       Promise.reject(new Error(`401 invalid key ${KEY_SENTINEL}`)),
     );
     const app = buildApp(true);
-    const { authorization } = await signIn(app, "ADMIN");
+    const { authorization } = await signIn(app, "MANAGER");
     const before = await snapshot();
 
     const response = await request(app)
@@ -368,7 +514,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
   it("never carries the key in the body or headers of a success, a refusal, or a bad request", async () => {
     newModel();
     const app = buildApp(true);
-    const { authorization } = await signIn(app, "ADMIN");
+    const { authorization } = await signIn(app, "MANAGER");
     const post = () =>
       request(app).post("/api/v1/triage").set("Authorization", authorization);
 
@@ -396,6 +542,262 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
     expect(response.status).toBe(200);
     const body = response.body as { paths: Record<string, unknown> };
     expect(body.paths["/api/v1/triage"]).toBeDefined();
+  });
+});
+
+// ---- seller portfolio (RN-08) ----
+
+// An invented CNPJ with valid check digits, different for each number.
+function validCnpj(seed: number): string {
+  const digit = (digits: string) => {
+    let weight = digits.length - 7;
+    let sum = 0;
+    for (const value of digits) {
+      sum += Number(value) * weight;
+      weight = weight === 2 ? 9 : weight - 1;
+    }
+    return String(sum % 11 < 2 ? 0 : 11 - (sum % 11));
+  };
+  const base = `${String(seed).padStart(8, "0")}0001`;
+  const first = digit(base);
+  return `${base}${first}${digit(base + first)}`;
+}
+
+let cnpjSeed = 40_000_000;
+const newCnpj = () => validCnpj((cnpjSeed += 1));
+let amountSeed = 700_000_000;
+
+async function newSeller() {
+  return testDatabase.database.user.create({
+    data: userData({ role: "SELLER" }),
+  });
+}
+
+// A customer with one receivable and one contract, all recognizable.
+async function newCustomer(
+  sellerId: string | null,
+  overrides: { name?: string; cnpj?: string } = {},
+) {
+  const { database } = testDatabase;
+  const customer = await database.customer.create({
+    data: customerData({
+      erpId: `ERP-${randomUUID()}`,
+      name: `Loja ${randomUUID()}`,
+      cnpj: newCnpj(),
+      sellerId,
+      ...overrides,
+    }),
+  });
+  const receivable = await database.receivable.create({
+    data: receivableData({
+      customerId: customer.id,
+      amountCents: (amountSeed += 1),
+    }),
+  });
+  const contract = await database.contract.create({
+    data: contractData({
+      customerId: customer.id,
+      number: `CT-${randomUUID()}`,
+    }),
+  });
+  // Everything stored about the customer that must not leak.
+  const secrets = [
+    customer.id,
+    customer.erpId,
+    customer.name,
+    customer.cnpj,
+    receivable.id,
+    String(receivable.amountCents),
+    contract.id,
+    contract.number,
+  ];
+  return { ...customer, receivable, contract, secrets };
+}
+
+type SeededCustomer = Awaited<ReturnType<typeof newCustomer>>;
+
+// A model that asks the tools about one customer, even by its internal id, as a
+// manipulated model could, and then reports what the document says.
+function modelAsking(
+  customer: SeededCustomer,
+  cnpjs: string[] = [customer.cnpj],
+) {
+  const calls: [string, object][] = [
+    ["find_customer", { cnpj: customer.cnpj }],
+    ["find_customer", { name: customer.name }],
+    ["list_receivables", { customerId: customer.id }],
+    ["list_contracts", { customerId: customer.id }],
+  ];
+  let turn = 0;
+  return newModel(() => {
+    turn += 1;
+    return Promise.resolve(
+      turn === 1
+        ? {
+            content: calls.map(([name, input], index) => ({
+              type: "tool_use" as const,
+              id: `call-${String(index)}`,
+              name,
+              input,
+            })),
+          }
+        : answer(cnpjs),
+    );
+  });
+}
+
+// What the tools handed to the model, one entry per call.
+function toolResults(): { content: string; isError: boolean }[] {
+  const [first] = model.createMessage.mock.calls[0] as [ModelRequest];
+  return first.messages
+    .flatMap((message) => message.content)
+    .flatMap((block) => (block.type === "tool_result" ? [block] : []))
+    .map(({ content, isError }) => ({ content, isError }));
+}
+
+function option(customer: SeededCustomer) {
+  const { id, erpId, name, cnpj } = customer;
+  return { id, erpId, name, cnpj };
+}
+
+async function triageAs(app: Express, authorization: string) {
+  return request(app)
+    .post("/api/v1/triage")
+    .set("Authorization", authorization)
+    .attach("file", validPdf, "order.pdf");
+}
+
+function expectToolsToShow(customer: SeededCustomer) {
+  const [byCnpj, byName, receivables, contracts] = toolResults();
+  expect(byCnpj?.content).toContain(customer.id);
+  expect(byName?.content).toContain(customer.id);
+  expect(receivables?.content).toContain(customer.receivable.id);
+  expect(contracts?.content).toContain(customer.contract.id);
+}
+
+describe("a seller's triage sees only the seller's own customers", () => {
+  it("confirms the seller's own customer and shows the agent its records", async () => {
+    newModel();
+    const signInApp = buildApp(true);
+    const { user, authorization } = await signIn(signInApp, "SELLER");
+    const own = await newCustomer(user.id);
+    modelAsking(own);
+    const app = buildApp(true);
+
+    const response = await triageAs(app, authorization);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      customer: { outcome: "confirmed", match: option(own), options: [] },
+    });
+    expectToolsToShow(own);
+  });
+
+  it.each([
+    ["another seller's customer", async () => (await newSeller()).id],
+    ["a customer without a seller", () => Promise.resolve(null)],
+  ])(
+    "does not find %s, and no data of it reaches the model or the response",
+    async (_label, ownerId) => {
+      newModel();
+      const signInApp = buildApp(true);
+      const { authorization } = await signIn(signInApp, "SELLER");
+      const hidden = await newCustomer(await ownerId());
+      modelAsking(hidden);
+      const app = buildApp(true);
+
+      const response = await triageAs(app, authorization);
+
+      expect(response.status).toBe(200);
+      expect((response.body as { customer: unknown }).customer).toEqual({
+        outcome: "not_found",
+        match: null,
+        options: [],
+      });
+      const results = toolResults();
+      expect(results).toEqual(
+        Array.from({ length: 4 }, () => ({ content: "[]", isError: false })),
+      );
+      for (const secret of hidden.secrets) {
+        expect(response.text).not.toContain(secret);
+        expect(JSON.stringify(results)).not.toContain(secret);
+      }
+    },
+  );
+
+  it.each(["name", "two CNPJs"] as const)(
+    "offers only the seller's own customers when a person must choose by %s",
+    async (by) => {
+      newModel();
+      const signInApp = buildApp(true);
+      const { user, authorization } = await signIn(signInApp, "SELLER");
+      const word = randomUUID();
+      const own = await newCustomer(user.id, { name: `${word} A own` });
+      const foreign = await newCustomer((await newSeller()).id, {
+        name: `${word} B foreign`,
+      });
+      const orphan = await newCustomer(null, { name: `${word} C orphan` });
+      newModel(() =>
+        Promise.resolve(
+          by === "name"
+            ? answer([], word)
+            : answer([own.cnpj, foreign.cnpj, orphan.cnpj]),
+        ),
+      );
+      const app = buildApp(true);
+
+      const response = await triageAs(app, authorization);
+
+      expect(response.status).toBe(200);
+      expect((response.body as { customer: unknown }).customer).toEqual({
+        outcome: "needs_choice",
+        match: null,
+        options: [option(own)],
+      });
+      for (const secret of [...foreign.secrets, ...orphan.secrets]) {
+        // The shared word is part of the names, not a name by itself.
+        expect(response.text).not.toContain(secret);
+      }
+    },
+  );
+
+  it("decides a CNPJ shared with another seller's customer among the seller's own", async () => {
+    newModel();
+    const signInApp = buildApp(true);
+    const { user, authorization } = await signIn(signInApp, "SELLER");
+    const cnpj = newCnpj();
+    const own = await newCustomer(user.id, { cnpj });
+    const foreign = await newCustomer((await newSeller()).id, { cnpj });
+    newModel(() => Promise.resolve(answer([cnpj])));
+    const app = buildApp(true);
+
+    const response = await triageAs(app, authorization);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      customer: { outcome: "confirmed", match: option(own), options: [] },
+    });
+    expect(response.text).not.toContain(foreign.id);
+  });
+
+  it.each([
+    ["another seller's customer", async () => (await newSeller()).id],
+    ["a customer without a seller", () => Promise.resolve(null)],
+  ])("lets a sales manager see %s", async (_label, ownerId) => {
+    newModel();
+    const signInApp = buildApp(true);
+    const { authorization } = await signIn(signInApp, "MANAGER");
+    const customer = await newCustomer(await ownerId());
+    modelAsking(customer);
+    const app = buildApp(true);
+
+    const response = await triageAs(app, authorization);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      customer: { outcome: "confirmed", match: option(customer), options: [] },
+    });
+    expectToolsToShow(customer);
   });
 });
 
@@ -427,7 +829,7 @@ describe("POST /api/v1/triage with the model configured by environment variables
     ["a key but no model name", { ANTHROPIC_API_KEY: KEY_SENTINEL }],
   ])("answers 503 with %s", async (_label, variables) => {
     const app = buildAppFromVariables(variables);
-    const { authorization } = await signIn(app, "ADMIN");
+    const { authorization } = await signIn(app, "MANAGER");
     const before = await snapshot();
 
     const response = await request(app)

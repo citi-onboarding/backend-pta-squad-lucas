@@ -12,6 +12,7 @@ import {
   startTestDatabase,
   type TestDatabase,
 } from "../../../tests/support/test-database.js";
+import { insertUnassignedOrder } from "../../../tests/support/unassigned-order.js";
 
 let testDatabase: TestDatabase;
 
@@ -152,5 +153,50 @@ describe("order identity and ownership", () => {
         data: orderData({ ...owners, sellerId: randomUUID() }),
       }),
     ).rejects.toThrow();
+  });
+
+  it("stores a draft with no seller and retains existing seller references", async () => {
+    const { database } = testDatabase;
+    const owners = await createOwners();
+    const assigned = await database.order.create({
+      data: orderData({ ...owners }),
+    });
+
+    const unassigned = await insertUnassignedOrder(database, owners.customerId);
+
+    expect(
+      await database.order.findUniqueOrThrow({
+        where: { id: unassigned.id },
+        select: { customerId: true, sellerId: true },
+      }),
+    ).toEqual({ customerId: owners.customerId, sellerId: null });
+    expect(
+      await database.order.findUniqueOrThrow({
+        where: { id: assigned.id },
+        select: { sellerId: true },
+      }),
+    ).toEqual({ sellerId: owners.sellerId });
+  });
+
+  it("refuses to delete a user who is the assigned seller of an order", async () => {
+    const { database } = testDatabase;
+    const owners = await createOwners();
+    // A second user keeps the customer from being the reference under test.
+    const assignee = await database.user.create({
+      data: userData({ role: "SELLER" as const }),
+    });
+    const order = await database.order.create({
+      data: orderData({ ...owners, sellerId: assignee.id }),
+    });
+
+    await expect(
+      database.user.delete({ where: { id: assignee.id } }),
+    ).rejects.toMatchObject({ code: "P2003" });
+    expect(
+      await database.order.findUniqueOrThrow({
+        where: { id: order.id },
+        select: { sellerId: true },
+      }),
+    ).toEqual({ sellerId: assignee.id });
   });
 });
