@@ -350,7 +350,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
     expect(response.status).toBe(400);
     expect(response.type).toBe("application/problem+json");
     expect(response.body).toMatchObject({
-      detail: "Envie exatamente um arquivo PDF no campo file.",
+      detail: "Send exactly one PDF file in the field file.",
     });
     expect(model.createMessage).not.toHaveBeenCalled();
     expect(await snapshot()).toEqual(before);
@@ -392,7 +392,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
 
     expect(response.status).toBe(422);
     expect(response.body).toMatchObject({
-      detail: "Não foi possível ler este arquivo",
+      detail: "The file could not be read.",
     });
     expect(model.createMessage).not.toHaveBeenCalled();
     const rows = await testDatabase.database.unreadDocument.findMany({
@@ -435,7 +435,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
 
     expect(response.status).toBe(503);
     expect(response.body).toMatchObject({
-      detail: "A triagem não está disponível neste ambiente.",
+      detail: "Triage is not available in this environment.",
     });
     expect(await snapshot()).toEqual(before);
   });
@@ -504,7 +504,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
 
     expect(response.status).toBe(502);
     expect(response.body).toMatchObject({
-      detail: "Não foi possível concluir a triagem. Tente novamente.",
+      detail: "The triage could not be completed. Try again.",
     });
     expect(response.text).not.toContain(KEY_SENTINEL);
     expect(JSON.stringify(response.headers)).not.toContain(KEY_SENTINEL);
@@ -839,7 +839,7 @@ describe("POST /api/v1/triage with the model configured by environment variables
 
     expect(response.status).toBe(503);
     expect(response.body).toMatchObject({
-      detail: "A triagem não está disponível neste ambiente.",
+      detail: "Triage is not available in this environment.",
     });
     expect(response.text).not.toContain(KEY_SENTINEL);
     expect(await snapshot()).toEqual(before);

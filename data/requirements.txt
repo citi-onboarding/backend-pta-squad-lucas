@@ -1,6 +1,8 @@
-# Historical data pipeline (s1-07-history-load). Install in a virtual
+# Historical data and churn risk pipeline (s1-07, s1-08, s2-05). Install in a virtual
 # environment: python -m venv data/.venv && data/.venv/bin/pip install -r data/requirements.txt
 openpyxl==3.1.5
 pandas==3.1.1
 psycopg[binary]==3.3.9
 pytest==9.2.0
+scikit-learn==1.9.1
+scipy==1.17.1

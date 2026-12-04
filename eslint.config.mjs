@@ -80,6 +80,7 @@ export default tseslint.config(
     ignores: [
       "dist/**",
       "coverage/**",
+      "data/.venv/**",
       "src/shared/database/generated/**",
       "tests/architecture/fixtures/**",
       "openapi.json",

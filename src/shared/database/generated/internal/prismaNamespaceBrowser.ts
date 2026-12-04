@@ -65,6 +65,7 @@ export const ModelName = {
   HistoricalReceivable: 'HistoricalReceivable',
   LoadIssue: 'LoadIssue',
   ChurnFeature: 'ChurnFeature',
+  ChurnRisk: 'ChurnRisk',
   UnreadDocument: 'UnreadDocument',
   ExampleItem: 'ExampleItem'
 } as const
@@ -309,6 +310,21 @@ export const ChurnFeatureScalarFieldEnum = {
 } as const
 
 export type ChurnFeatureScalarFieldEnum = (typeof ChurnFeatureScalarFieldEnum)[keyof typeof ChurnFeatureScalarFieldEnum]
+
+
+export const ChurnRiskScalarFieldEnum = {
+  id: 'id',
+  customerCode: 'customerCode',
+  band: 'band',
+  probability: 'probability',
+  mainReason: 'mainReason',
+  snapshotMonth: 'snapshotMonth',
+  calculatedAt: 'calculatedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ChurnRiskScalarFieldEnum = (typeof ChurnRiskScalarFieldEnum)[keyof typeof ChurnRiskScalarFieldEnum]
 
 
 export const UnreadDocumentScalarFieldEnum = {

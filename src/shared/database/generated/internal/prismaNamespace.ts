@@ -411,6 +411,7 @@ export const ModelName = {
   HistoricalReceivable: 'HistoricalReceivable',
   LoadIssue: 'LoadIssue',
   ChurnFeature: 'ChurnFeature',
+  ChurnRisk: 'ChurnRisk',
   UnreadDocument: 'UnreadDocument',
   ExampleItem: 'ExampleItem'
 } as const
@@ -428,7 +429,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "churnFeature" | "unreadDocument" | "exampleItem"
+    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "churnFeature" | "churnRisk" | "unreadDocument" | "exampleItem"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1468,6 +1469,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    ChurnRisk: {
+      payload: Prisma.$ChurnRiskPayload<ExtArgs>
+      fields: Prisma.ChurnRiskFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ChurnRiskFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ChurnRiskFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        findFirst: {
+          args: Prisma.ChurnRiskFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ChurnRiskFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        findMany: {
+          args: Prisma.ChurnRiskFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>[]
+        }
+        create: {
+          args: Prisma.ChurnRiskCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        createMany: {
+          args: Prisma.ChurnRiskCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ChurnRiskCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>[]
+        }
+        delete: {
+          args: Prisma.ChurnRiskDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        update: {
+          args: Prisma.ChurnRiskUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        deleteMany: {
+          args: Prisma.ChurnRiskDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ChurnRiskUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ChurnRiskUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>[]
+        }
+        upsert: {
+          args: Prisma.ChurnRiskUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        aggregate: {
+          args: Prisma.ChurnRiskAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateChurnRisk>
+        }
+        groupBy: {
+          args: Prisma.ChurnRiskGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ChurnRiskGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ChurnRiskCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ChurnRiskCountAggregateOutputType> | number
+        }
+      }
+    }
     UnreadDocument: {
       payload: Prisma.$UnreadDocumentPayload<ExtArgs>
       fields: Prisma.UnreadDocumentFieldRefs
@@ -1881,6 +1956,21 @@ export const ChurnFeatureScalarFieldEnum = {
 export type ChurnFeatureScalarFieldEnum = (typeof ChurnFeatureScalarFieldEnum)[keyof typeof ChurnFeatureScalarFieldEnum]
 
 
+export const ChurnRiskScalarFieldEnum = {
+  id: 'id',
+  customerCode: 'customerCode',
+  band: 'band',
+  probability: 'probability',
+  mainReason: 'mainReason',
+  snapshotMonth: 'snapshotMonth',
+  calculatedAt: 'calculatedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ChurnRiskScalarFieldEnum = (typeof ChurnRiskScalarFieldEnum)[keyof typeof ChurnRiskScalarFieldEnum]
+
+
 export const UnreadDocumentScalarFieldEnum = {
   id: 'id',
   createdAt: 'createdAt',
@@ -2127,16 +2217,16 @@ export type ListEnumHistoricalReceivableStatusFieldRefInput<$PrismaModel> = Fiel
 
 
 /**
- * Reference to a field of type 'UnreadDocumentReason'
+ * Reference to a field of type 'ChurnRiskBand'
  */
-export type EnumUnreadDocumentReasonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'UnreadDocumentReason'>
+export type EnumChurnRiskBandFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ChurnRiskBand'>
     
 
 
 /**
- * Reference to a field of type 'UnreadDocumentReason[]'
+ * Reference to a field of type 'ChurnRiskBand[]'
  */
-export type ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'UnreadDocumentReason[]'>
+export type ListEnumChurnRiskBandFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ChurnRiskBand[]'>
     
 
 
@@ -2151,6 +2241,20 @@ export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, '
  * Reference to a field of type 'Float[]'
  */
 export type ListFloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float[]'>
+    
+
+
+/**
+ * Reference to a field of type 'UnreadDocumentReason'
+ */
+export type EnumUnreadDocumentReasonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'UnreadDocumentReason'>
+    
+
+
+/**
+ * Reference to a field of type 'UnreadDocumentReason[]'
+ */
+export type ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'UnreadDocumentReason[]'>
     
 
 /**
@@ -2318,6 +2422,7 @@ export type GlobalOmitConfig = {
   historicalReceivable?: Prisma.HistoricalReceivableOmit
   loadIssue?: Prisma.LoadIssueOmit
   churnFeature?: Prisma.ChurnFeatureOmit
+  churnRisk?: Prisma.ChurnRiskOmit
   unreadDocument?: Prisma.UnreadDocumentOmit
   exampleItem?: Prisma.ExampleItemOmit
 }
