@@ -36,10 +36,13 @@ We adopt four decisions as one architecture. Future changes must preserve them u
 3. **The agent has only read-only tools.** There are four, each limited to 20 rows in a fixed order: `find_customer`, `list_receivables`, `list_products`, and `list_contracts`. They return stored rows and never a computed credit, overdue, or contract status. No write tool exists.
 4. **Document data goes to an external provider, under limits.**
    - The uploaded PDF, and the customer, receivable, product, and contract rows that the tools return, are sent to Anthropic.
-   - Access is limited to administrators.
+   - Access is limited to sellers and sales managers (`SELLER` and `MANAGER`); `ADMIN` and `FINANCE` are refused. The client's PRD section 4.2 gives "subir documentos na triagem" to the Vendedor and "tudo o que o vendedor pode, para todos os clientes" to the Gerente comercial, US-018 says "Como vendedor ou gerente", and the squad lead confirmed it in person.
+   - A `SELLER` sees only the customers whose `sellerId` is the signed-in user's id; a `MANAGER` sees all customers (`RN-08`, PRD section 4.2). The restriction comes from the session, is applied in the database queries of both the tools and the decision lookups, and so keeps other customers' stored data away from the model and the response. A customer without a seller is hidden from sellers and visible to managers.
    - The upload is limited to 10 MiB, the loop to 6 model calls, and the whole triage to 60 seconds. The SDK does not retry on its own.
    - The key exists only in backend configuration. Without it the endpoint answers `503`.
    - Logs carry only status, duration, turns, and tool names. A tool name that is not one of the offered tools is shown as `unknown`.
+
+**For the squad lead, confirm this default or change it:** a seller's triage sees only the customers whose `sellerId` is the seller's id, and a customer without a seller is hidden from sellers and visible to managers.
 
 Whether sending real customer documents to the provider is acceptable has **not** been decided. The owner of the requirement still has to assess it before real use.
 
@@ -47,7 +50,7 @@ Whether sending real customer documents to the provider is acceptable has **not*
 
 ### Positive
 
-- A manipulated model cannot write anything and cannot state a customer. The effect of prompt injection is limited to the text of `reason`, `notes`, and `steps`, and to the CNPJs it reports, which an administrator sees in the result.
+- A manipulated model cannot write anything and cannot state a customer. The effect of prompt injection is limited to the text of `reason`, `notes`, and `steps`, and to the CNPJs it reports, which a seller or sales manager sees in the result.
 - Scanned photos and text PDFs follow one path, and the backend has no OCR dependency.
 - The provider is hidden behind one adapter, so a provider failure maps to a safe `502` and no provider message reaches a client or a log.
 - The customer rules are pure code, easy to test and independent of the model chosen later.
@@ -58,7 +61,8 @@ Whether sending real customer documents to the provider is acceptable has **not*
 - The agent depends on a third-party service and its availability, cost, and file limits. A long PDF may end in `504`, because no page-count rule exists.
 - A real model may wrap its JSON answer in a markdown code block. The answer is then invalid, and the corrective retry costs a turn out of the 6.
 - "Read-only" is guaranteed by tests and not by the compiler, because the read repository receives the whole database client.
-- **Residual risk: the reported CNPJ is not verified.** A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and an administrator sees the result, with its reason and steps, before any later change persists it.
+- **Residual risk: the reported CNPJ is not verified.** A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and a seller or sales manager sees the result, with its reason and steps, before any later change persists it.
+- **The portfolio limit depends on `Customer.sellerId`.** It is filled by the customer portfolio reconciliation, which is on `develop`. A missing link hides a customer from its seller, and a wrong link would show it to another one.
 - A new write capability, or sending more data to the provider, needs a new ADR and cannot be added as a routine change.
 
 ## Alternatives considered

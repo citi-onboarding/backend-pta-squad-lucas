@@ -44,13 +44,15 @@ const adminGuard: RequestHandler = (incoming, response, next) => {
     next(new HttpProblem(401, "Unauthorized", "Credentials are required."));
     return;
   }
-  if (role !== "ADMIN") {
-    next(new HttpProblem(403, "Forbidden", "Administrator role is required."));
+  if (role !== "SELLER" && role !== "MANAGER") {
+    next(
+      new HttpProblem(403, "Forbidden", "Seller or manager role is required."),
+    );
     return;
   }
   setRequestIdentity(response, {
     id: REQUESTING_USER,
-    role: "ADMIN",
+    role,
     erpSellerName: null,
   });
   next();
@@ -181,7 +183,7 @@ interface Upload {
   contentType?: string;
 }
 
-function upload(app: express.Express, file?: Upload, role = "ADMIN") {
+function upload(app: express.Express, file?: Upload, role = "MANAGER") {
   const pending = request(app).post("/api/v1/triage").set("x-test-role", role);
   if (file === undefined) {
     return pending;
@@ -305,7 +307,7 @@ ${pages.join("")}%%EOF`,
   });
 });
 
-describe("only administrators can triage", () => {
+describe("only sellers and managers can triage", () => {
   it("answers 401 without credentials, before any model or record", async () => {
     const { app, model, entries } = createTestApp();
 
@@ -324,7 +326,7 @@ describe("only administrators can triage", () => {
     const response = await upload(
       app,
       { content: Buffer.from("not a pdf") },
-      "SELLER",
+      "ADMIN",
     );
 
     expect(response.status).toBe(403);
@@ -352,7 +354,7 @@ describe("the upload contract", () => {
 
     const response = await request(app)
       .post("/api/v1/triage")
-      .set("x-test-role", "ADMIN")
+      .set("x-test-role", "MANAGER")
       .attach("document", validPdf, "order.pdf");
 
     expectProblem(
@@ -367,7 +369,7 @@ describe("the upload contract", () => {
 
     const response = await request(app)
       .post("/api/v1/triage")
-      .set("x-test-role", "ADMIN")
+      .set("x-test-role", "MANAGER")
       .attach("file", validPdf, "one.pdf")
       .attach("file", validPdf, "two.pdf");
 
@@ -383,7 +385,7 @@ describe("the upload contract", () => {
 
     const response = await request(app)
       .post("/api/v1/triage")
-      .set("x-test-role", "ADMIN")
+      .set("x-test-role", "MANAGER")
       .send({ file: "text" });
 
     expectProblem(
@@ -437,7 +439,7 @@ describe("the uploaded file is validated before the service is called", () => {
 
     const response = await request(app)
       .post("/api/v1/triage")
-      .set("x-test-role", "ADMIN")
+      .set("x-test-role", "MANAGER")
       .send({});
 
     expectProblem(

@@ -12,11 +12,13 @@ openspec_change: openspec/changes/add-document-triage-agent/
 
 ## Objective
 
-Purchase orders, contracts, and scanned photos arrive as PDF files that a person reads, classifies, and matches to a customer by hand. This change adds an administrator-only endpoint where a read-only AI agent reads one PDF and proposes its classification and its customer, while a person stays in control: nothing read from the document is saved or acted on (`RN-10`, `RN-19`).
+Purchase orders, contracts, and scanned photos arrive as PDF files that a person reads, classifies, and matches to a customer by hand. This change adds an endpoint for sellers and sales managers where a read-only AI agent reads one PDF and proposes its classification and its customer, while a person stays in control: nothing read from the document is saved or acted on (`RN-10`, `RN-19`).
 
 ## Change made
 
-- **Endpoint.** `POST /api/v1/triage` receives one PDF in the `file` field of a `multipart/form-data` request (10 MiB limit, kept in memory and never written to disk). It sits behind `requireRole("ADMIN")`, so the guard runs before the upload is read.
+- **Endpoint.** `POST /api/v1/triage` receives one PDF in the `file` field of a `multipart/form-data` request (10 MiB limit, kept in memory and never written to disk). The specified guard is `requireRole("SELLER", "MANAGER")`, run before the upload is read. **Not implemented yet:** the code still uses `requireRole("ADMIN")` until tasks 8.1 to 8.3 of `tasks.md` are done.
+- **Seller portfolio (specified, not implemented yet; tasks 9.1 to 9.3).** A `SELLER` sees only the customers whose `sellerId` is the signed-in user's id; a `MANAGER` sees all customers (`RN-08`, PRD section 4.2). It applies to the tools and to the decision lookups, so another seller's customer is simply not found. Assumption: A customer without a seller is hidden from sellers and visible to managers.
+- **Access rule changed from "only ADMIN".** The client's PRD section 4.2 gives "subir documentos na triagem" to the Vendedor and "tudo o que o vendedor pode, para todos os clientes" to the Gerente comercial, US-018 says "Como vendedor ou gerente", and the squad lead confirmed it in person.
 - **Module `src/modules/triage`.**
   - `triage.router.ts` handles only HTTP and the upload errors, and checks the file read from the body with `uploadedFileSchema`.
   - `triage.service.ts` orchestrates the request: file check, model availability, agent run, response validation, and the mapping of every outcome to a Problem Details answer.
@@ -39,7 +41,7 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - A readable PDF answers `200` with `classification` (`order`, `contract`, or `other`), `reason`, `customer` (`outcome`, `match`, `options`), `notes`, and `steps`.
 - Exactly one valid CNPJ that matches exactly one customer answers `confirmed`. Several valid CNPJs, several matches, or a name-only match answer `needs_choice`. Nothing found answers `not_found`.
 - A request written inside the document, such as a discount, appears only as a note and changes nothing. Computed credit, overdue, or contract status never appear in the result.
-- Without credentials the answer is `401`. For a non-administrator it is `403`. The static administrator token grants nothing here. Both happen before any upload parsing or model call.
+- Without credentials the answer is `401`. For `ADMIN` and `FINANCE` it is `403`; `SELLER` and `MANAGER` are accepted (specified, not implemented yet). The static administrator token grants nothing here. Both happen before any upload parsing or model call.
 - A missing file, a file in another field, more than one file, or a request that is not multipart answers `400`. A file above 10 MiB answers `413`, and `413` wins over `422` and `503`. A file of exactly 10 MiB is accepted.
 - A file that is not a PDF (checked by its `%PDF-` signature, whatever its name or declared type) or that is empty answers `422` "Não foi possível ler este arquivo", and one not-read record is saved. A PDF that the provider rejects as unreadable answers the same `422` and is saved as `unreadable_pdf`. A failure to save the record does not change the `422`.
 - When no model is configured, a readable PDF answers `503`. The file check happens first, so an unreadable file still answers `422` and is recorded.
@@ -53,10 +55,12 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - **Database.** One additive migration (a table, an enum, and a foreign key). Rollback would be a corrective migration that drops the table; the previous code ignores it.
 - **Environment and compatibility.** Two optional variables. Environments without them keep working, and only this endpoint answers `503`. The Prisma client was regenerated.
 - **Dependencies.** Three packages added, listed above.
-- **Security.** Only administrators can call it. The agent has read-only tools and the customer outcome is decided by code, which limits the effect of prompt injection. The key is used only to build the provider client.
+- **Security.** Only sellers and sales managers may call it (specified; the code still allows only administrators). The agent has read-only tools and the customer outcome is decided by code, which limits the effect of prompt injection. The key is used only to build the provider client.
 - **Privacy risk, for the requirement owner to assess before real use.** The uploaded PDF, and the customer, receivable, product, and contract rows the tools return, are sent to the model provider (Anthropic). This change does not decide whether that is acceptable for real customer documents.
 - **Known risks and observations.**
-  - **A manipulated model can make code confirm a customer that the PDF does not name.** A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and an administrator sees the result, with its reason and steps, before any later change persists it.
+  - **A manipulated model can make code confirm a customer that the PDF does not name.** A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and a seller or sales manager sees the result, with its reason and steps, before any later change persists it.
+  - **The portfolio rule is not implemented yet.** Today the customer lookups and the four tools search all customers.
+  - **`Customer.sellerId` is not filled in this branch.** The code that fills it is on `develop`. Until it is merged, a seller restricted by it would find no customer.
   - **Markdown around the JSON.** A real model may wrap its JSON answer in a markdown code block. That makes the answer invalid, and the corrective retry costs a turn out of the 6. The prompt asks for plain JSON, but no real model has been run yet.
   - **"Read-only" is guaranteed by tests, not by the compiler.** The read repository receives the whole database client, so a future edit could add a write without a type error. Tests prove that the offered tools only read.
   - **Long PDFs may end in `504`.** No page-count rule exists.
@@ -67,6 +71,8 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - **Pending: model choice and the 18 test PDFs.** No real model was called in this change, so there is no accuracy, cost, or latency result. To finish it, the team needs the 18 test PDFs, a non-production key and model name set in `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`, the requirement owner's decision that the test documents may be sent to the provider, and agreed pass criteria. The run must then record what was measured. After that, a separate ADR chooses the production model. It is out of this change and is not written here.
 
 ## Validations executed
+
+The results below predate the access rule change to `SELLER` and `MANAGER` and the seller portfolio rule. Their tests were written afterwards (Red, tasks 8.1 and 9.1) and fail until the production code exists.
 
 Run in the final pass of this change, on 2026-12-02:
 
@@ -117,6 +123,10 @@ Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. The
 - **A6.** The 60-second deadline starts after the file check passes, not when the request arrives.
 - **A7.** Customers are not filtered by status, so inactive customers can be options.
 
+## Open question for the squad lead
+
+**For the squad lead, confirm this default or change it:** a seller's triage sees only the customers whose `sellerId` is the seller's id, and a customer without a seller is hidden from sellers and visible to managers.
+
 ## Related artifacts
 
 - Proposal: `openspec/changes/add-document-triage-agent/proposal.md`
@@ -128,7 +138,7 @@ Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. The
 ## Usage
 
 - Set `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` in the backend environment. Both are optional; without them the endpoint answers `503` for a readable PDF.
-- Sign in as an administrator and send `POST /api/v1/triage` as `multipart/form-data` with one PDF in the field `file`. The Bearer access token or the session cookie is accepted. The static administrator token is not.
+- Sign in as a seller (who finds only their own customers, after tasks 9.1 to 9.3) or sales manager (after tasks 8.1 to 8.3; until then, as an administrator) and send `POST /api/v1/triage` as `multipart/form-data` with one PDF in the field `file`. The Bearer access token or the session cookie is accepted. The static administrator token is not.
 - The result is a proposal only: a person confirms it in a later change before anything is saved.
 
 ## Implementation notes

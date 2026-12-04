@@ -18,13 +18,24 @@ function responseOf(status: string): unknown {
 }
 
 describe("document triage OpenAPI contract", () => {
-  it("documents the operation for administrators with bearer or cookie credentials", () => {
+  it("documents the operation with bearer or cookie credentials", () => {
     const operation = triageOperation();
 
     expect(operation.security).toEqual([
       { bearerAuth: [] },
       { cookieAuth: [] },
     ]);
+  });
+
+  it("says in the summary that only sellers and managers may call it", () => {
+    expect(triageOperation().summary).toContain("(sellers and managers only)");
+  });
+
+  it.each([
+    ["401", "Session credentials are required"],
+    ["403", "Seller or manager role is required"],
+  ])("describes the %s response as '%s'", (status, description) => {
+    expect(responseOf(status)).toMatchObject({ description });
   });
 
   it("documents a multipart body with one binary file in the field file", () => {
