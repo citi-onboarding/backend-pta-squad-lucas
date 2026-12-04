@@ -1,0 +1,59 @@
+Every phase ends with an explicit stop. Before each stop, explain the next phase in Portuguese and wait for the user's confirmation (AGENTS.md, TDD flow). Record the command and its output for each Red, Green and Refactor step, for the pull request.
+
+## 1. SDD — Specification
+
+- [x] 1.1 Write `proposal.md`, `design.md`, `specs/customer-search/spec.md`, `specs/customer-card/spec.md` and this task list, and run `pnpm exec openspec validate s2-02-customer-search --strict --no-interactive`
+- [ ] 1.2 Get the squad lead's answer to assumptions A1–A9 in `design.md` (A10 is decided: option 1, known limit L3); update the specs first for any answer that differs, and validate again
+- [ ] 1.3 STOP: explain cycle 1 Red in Portuguese and wait for confirmation
+
+## 2. Cycle 1 — Portfolio scope (RN-08)
+
+- [x] 2.1 Red: the developer writes the portfolio filter tests before any production code, in `src/app/create-app-customers.integration.test.ts` (the whole app, real sessions and PostgreSQL, like `create-app-orders.integration.test.ts`):
+  - the "Search is limited to the caller's portfolio" scenarios: seller sees only their customers, never customers without a seller, other portfolios do not use up the 20 places, manager and finance see every portfolio, a `sellerId` query parameter answers `400`
+  - the "Card is limited to the caller's portfolio" scenarios: own customer `200`; another seller's customer, a customer without a seller and a random UUID all `404` with the same type, title and detail; manager and finance `200`; a portfolio move changes access
+  - access on both routes: `ADMIN` gets `403` and a request without a session gets `401`
+  - no service unit test in this cycle: before the module exists it could only fail on a missing file, and the integration tests already prove the scope through the database query
+- [x] 2.2 Run `pnpm exec vitest run --config vitest.integration.config.ts src/app/create-app-customers.integration.test.ts` and record that every test fails on its assertion (status or problem detail), not on an import or a typo
+- [ ] 2.3 STOP: explain the Green phase in Portuguese and wait for confirmation
+- [ ] 2.4 Green: start with `pnpm gen:module customers` (asked by the squad lead, to keep the standard module structure), report exactly which files it creates, and adapt them; then add the minimal `customers.schemas.ts`, `customers.repository.ts` (scope in every `where`, before `take`), `customers.service.ts` (scope from the role, same `404` for missing and out of scope) and `customers.router.ts`; wire `/api/v1/customers` in `src/app/create-app.ts` with `requireRole("SELLER", "MANAGER", "FINANCE")`; run the cycle 1 tests and record that they pass
+- [ ] 2.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
+- [ ] 2.6 Refactor: tidy names and types without changing behavior; run the cycle 1 tests and `pnpm typecheck` and record that they stay green
+- [ ] 2.7 STOP: explain cycle 2 Red in Portuguese and wait for confirmation
+
+## 3. Cycle 2 — Search criteria, access, order, limit and response time
+
+- [ ] 3.1 Red: the developer writes the tests for the remaining `customer-search` scenarios:
+  - integration: name contains in any case, exact code in any case (`C0091` but not `C00912`), CNPJ with punctuation, part of a CNPJ, fewer than 4 digits do not search CNPJs, a customer matching two criteria appears once, ordering by name then code, limit of 20, result fields with `seller: null`
+  - integration: 5,000 customers seeded, each search mode answers in under 2 seconds
+  - router tests (`customers.router.test.ts`): `200` for `SELLER`, `MANAGER` and `FINANCE` (`401` and `403` are covered in cycle 1), empty list for a missing, empty or 1-character `q`, `400` for `q` over 100 characters and for an unknown parameter such as `sellerId`
+  - OpenAPI test (`customers.openapi.test.ts`): `GET /api/v1/customers` documents `q`, `200`, `400`, `401` and `403`
+- [ ] 3.2 Run the new tests and record that they fail for the expected reasons
+- [ ] 3.3 STOP: explain the Green phase in Portuguese and wait for confirmation
+- [ ] 3.4 Green: implement the search criteria, trimming, short-query rule, ordering and limit; add `customers.openapi.ts`, register it in `scripts/generate-openapi.ts`, run `pnpm openapi:generate`; run the tests and record that they pass
+- [ ] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
+- [ ] 3.6 Refactor: keep the query building readable (one `OR`, one place for the 2-character, 4-digit, 100-character and 20-result constants); run the cycle 1 and 2 tests and `pnpm typecheck` and record that they stay green
+- [ ] 3.7 STOP: explain cycle 3 Red in Portuguese and wait for confirmation
+
+## 4. Cycle 3 — Card content
+
+- [ ] 4.1 Red: the developer writes the tests for the remaining `customer-card` scenarios, with a fixed clock:
+  - service unit tests: open and overdue amounts apart with paid excluded, due date decides over stored status, due today is open, the Recife day at `2026-12-05T01:30:00Z`, negative available credit, no receivables, overdue list content and order (30 then 4 days), new order availability for `SELLER`, `MANAGER` and `FINANCE` with each status, `risk` is `null`
+  - a check that the available credit equals `getAvailableCreditCents` for the same receivables and that limit minus open minus overdue equals it
+  - integration: identity fields, `seller` and `erpSellerName` for a linked and an unlinked customer, amounts read from PostgreSQL
+  - router tests: `400` for a non-UUID `id` (`401` and `403` are covered in cycle 1), response validated against the schema
+  - OpenAPI test: `GET /api/v1/customers/{id}` documents `200`, `400`, `401`, `403` and `404`, with `risk` as `null`
+  - run the service tests with `TZ=UTC` and `TZ=America/Recife` and expect the same results
+- [ ] 4.2 Run the new tests and record that they fail for the expected reasons
+- [ ] 4.3 STOP: explain the Green phase in Portuguese and wait for confirmation
+- [ ] 4.4 Green: read the unpaid receivables with the card, compute the available credit with `getAvailableCreditCents`, split by Recife day (`customer-dates.ts`), build the overdue list, `newOrder` and `risk: null`; update `customers.openapi.ts`; run `pnpm openapi:generate`; run the tests and record that they pass
+- [ ] 4.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
+- [ ] 4.6 Refactor: simplify the amount and date code without changing behavior; run every test of the module and `pnpm typecheck` and record that they stay green
+- [ ] 4.7 STOP: explain the Consolidation phase in Portuguese and wait for confirmation
+
+## 5. Consolidation and verification
+
+- [ ] 5.1 Run `pnpm format:check`, `pnpm verify` (typecheck, lint, tests, architecture, `spec:validate`, `openapi:check`, skills check), `pnpm test:coverage`, `pnpm test:integration` and `pnpm build`, and `pnpm exec openspec validate s2-02-customer-search --strict --no-interactive`
+- [ ] 5.2 Confirm that no log line written by the module contains the search text or customer data
+- [ ] 5.3 Write `docs/changes/s2-02-customer-search.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and decide on an ADR (D8)
+- [ ] 5.4 Prepare the pull request; repeat there the known limits L1 (the request log contains the search text), L2 (receivables before 2026-10-01 are missing) and L3 (the name search does not fold accents; option 2 of A10 changes it if the lead asks), that the card reads the last synchronization, and the `paid_at` versus `status` difference with `overdue-customers`
+- [ ] 5.5 Ask the user for explicit confirmation before archiving the change
