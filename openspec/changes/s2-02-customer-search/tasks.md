@@ -33,18 +33,17 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [x] 3.4 Green: escape `%`, `_` and `\` in the name and code filters; implement the search criteria, trimming, short-query rule, ordering and limit; add `customers.openapi.ts`, register it in `scripts/generate-openapi.ts` and `scripts/check-openapi.ts`, run `pnpm openapi:generate`; run the tests and record that they pass
 - [ ] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation (not done this way: the developer gave the Refactor instructions directly, without that explanation first)
 - [x] 3.6 Refactor: keep the query building readable (one `OR`, one place for the 2-character, 4-digit, 100-character and 20-result constants); run the cycle 1 and 2 tests and `pnpm typecheck` and record that they stay green
-- [ ] 3.7 STOP: explain cycle 3 Red in Portuguese and wait for confirmation
+- [x] 3.7 STOP: explain cycle 3 Red in Portuguese and wait for confirmation
 
 ## 4. Cycle 3 — Card content
 
-- [ ] 4.1 Red: the developer writes the tests for the remaining `customer-card` scenarios, with a fixed clock:
-  - service unit tests: open and overdue amounts apart with paid excluded, due date decides over stored status, due today is open, the Recife day at `2026-12-05T01:30:00Z`, negative available credit, no receivables, overdue list content and order (30 then 4 days), new order availability for `SELLER`, `MANAGER` and `FINANCE` with each status, `risk` is `null`
-  - a check that the available credit equals `getAvailableCreditCents` for the same receivables and that limit minus open minus overdue equals it
-  - integration: identity fields, `seller` and `erpSellerName` for a linked and an unlinked customer, amounts read from PostgreSQL
-  - router tests: `400` for a non-UUID `id` (`401` and `403` are covered in cycle 1), response validated against the schema
-  - OpenAPI test: `GET /api/v1/customers/{id}` documents `200`, `400`, `401`, `403` and `404`, with `risk` as `null`
-  - run the service tests with `TZ=UTC` and `TZ=America/Recife` and expect the same results
-- [ ] 4.2 Run the new tests and record that they fail for the expected reasons
+- [x] 4.1 Red: the developer writes the tests for the remaining `customer-card` scenarios, all through the real API (no service unit test: before the service takes a clock it would only break the typecheck):
+  - integration, in `src/app/create-app-customers.integration.test.ts`, with a fixed clock: identity, `seller` and `erpSellerName` for a linked and an unlinked customer (whole body); open and overdue amounts apart with paid excluded; due date decides over stored status, with the available credit unchanged by the split; due today is open; the Recife day at `2026-12-05T01:30:00Z`; negative available credit; no receivables; overdue list content and order; new order availability for `SELLER`, `MANAGER` and `FINANCE` by status; `risk` is `null`
+  - OpenAPI test (`src/modules/customers/customers.openapi.test.ts`): `GET /api/v1/customers/{id}` documents `200`, `400`, `401`, `403` and `404`, with `risk` as `null`
+  - guard that already passes: `400` for a non-UUID `id` (portfolio, `401`, `403` and `404` are covered in cycle 1)
+  - run the integration tests with `TZ=UTC` and `TZ=America/Recife` and expect the same results
+  - the tests check the values, not that `getAvailableCreditCents` is the function called: that is checked in the review
+- [x] 4.2 Run the new tests and record that they fail for the expected reasons
 - [ ] 4.3 STOP: explain the Green phase in Portuguese and wait for confirmation
 - [ ] 4.4 Green: read the unpaid receivables with the card, compute the available credit with `getAvailableCreditCents`, split by Recife day (`customer-dates.ts`), build the overdue list, `newOrder` and `risk: null`; update `customers.openapi.ts`; run `pnpm openapi:generate`; run the tests and record that they pass
 - [ ] 4.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation

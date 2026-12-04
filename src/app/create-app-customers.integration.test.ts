@@ -38,6 +38,9 @@ const NOT_FOUND_PROBLEM = {
 
 let testDatabase: TestDatabase;
 let app: ReturnType<typeof createApp>;
+// The clock of the app, set by the card tests. Sessions use the real one.
+const NOON_IN_RECIFE = "2026-12-04T15:00:00.000Z";
+let currentTime = new Date(NOON_IN_RECIFE);
 
 beforeAll(async () => {
   testDatabase = await startTestDatabase();
@@ -55,6 +58,7 @@ beforeAll(async () => {
       DATABASE_URL: testDatabase.databaseUrl,
     }),
     erpSyncService,
+    now: () => currentTime,
   });
 });
 
@@ -517,5 +521,293 @@ describe("customer search criteria", () => {
       expect(response.status).toBe(200);
       expect(elapsedMs).toBeLessThan(2_000);
     }
+  });
+});
+
+// Cycle 3. The card is read with a fixed clock: noon of 2026-12-04 in Recife.
+describe("customer card content", () => {
+  beforeEach(() => {
+    currentTime = new Date(NOON_IN_RECIFE);
+  });
+
+  function createCardCustomer(
+    overrides: Partial<{
+      sellerId: string | null;
+      erpSellerName: string | null;
+      status: "ACTIVE" | "BLOCKED" | "INACTIVE" | "PROSPECT";
+      creditLimitCents: number;
+    }> = {},
+  ) {
+    return testDatabase.database.customer.create({
+      data: customerData({ creditLimitCents: 1_000_000, ...overrides }),
+    });
+  }
+
+  function createReceivable(
+    customerId: string,
+    erpId: number,
+    amountCents: number,
+    dueDay: string,
+    status: "PAID" | "OPEN" | "OVERDUE" = "OPEN",
+  ) {
+    return testDatabase.database.receivable.create({
+      data: receivableData({
+        customerId,
+        erpId,
+        amountCents,
+        dueDate: new Date(`${dueDay}T00:00:00.000Z`),
+        status,
+        paidAt: status === "PAID" ? new Date("2026-11-20") : null,
+      }),
+    });
+  }
+
+  async function cardAs(role: Role, customerId: string) {
+    const user = await createUser(role);
+    // A seller reaches only their own portfolio.
+    if (role === "SELLER") {
+      await testDatabase.database.customer.update({
+        where: { id: customerId },
+        data: { sellerId: user.id },
+      });
+    }
+    const response = await readCard(user.authorization, customerId);
+    expect(response.status).toBe(200);
+    return response.body as Record<string, unknown>;
+  }
+
+  function identityOf(
+    customer: Awaited<ReturnType<typeof createCardCustomer>>,
+  ) {
+    return {
+      id: customer.id,
+      erpId: customer.erpId,
+      name: customer.name,
+      cnpj: customer.cnpj,
+      city: customer.city,
+      state: customer.state,
+      segment: customer.segment,
+      status: customer.status,
+    };
+  }
+
+  const emptyCard = {
+    credit: {
+      limitCents: 1_000_000,
+      openCents: 0,
+      overdueCents: 0,
+      availableCents: 1_000_000,
+    },
+    overdueReceivables: [],
+    newOrder: { allowed: true, reason: null },
+    risk: null,
+  };
+
+  it("carries the identity and the portfolio seller of a linked customer", async () => {
+    const seller = await createUser("SELLER");
+    const { name: sellerName } =
+      await testDatabase.database.user.findUniqueOrThrow({
+        where: { id: seller.id },
+      });
+    const customer = await createCardCustomer({
+      sellerId: seller.id,
+      erpSellerName: "Patrícia Lins",
+    });
+
+    const body = await cardAs("MANAGER", customer.id);
+
+    // The whole body, so no extra field can leak.
+    expect(body).toEqual({
+      ...identityOf(customer),
+      seller: { id: seller.id, name: sellerName },
+      erpSellerName: "Patrícia Lins",
+      ...emptyCard,
+    });
+  });
+
+  it("keeps the ERP seller name of a customer without a seller account", async () => {
+    const customer = await createCardCustomer({
+      erpSellerName: "Vendedor Sem Conta ",
+    });
+
+    const body = await cardAs("MANAGER", customer.id);
+
+    expect(body).toEqual({
+      ...identityOf(customer),
+      seller: null,
+      erpSellerName: "Vendedor Sem Conta ",
+      ...emptyCard,
+    });
+  });
+
+  it("shows open and overdue amounts apart and ignores paid receivables", async () => {
+    const customer = await createCardCustomer();
+    await createReceivable(customer.id, 1, 300_000, "2026-12-20");
+    await createReceivable(customer.id, 2, 200_000, "2026-11-30", "OVERDUE");
+    await createReceivable(customer.id, 3, 500_000, "2026-11-10", "PAID");
+
+    const body = await cardAs("MANAGER", customer.id);
+
+    expect(body.credit).toEqual({
+      limitCents: 1_000_000,
+      openCents: 300_000,
+      overdueCents: 200_000,
+      availableCents: 500_000,
+    });
+  });
+
+  it("splits by due date, not by the stored status, without changing the available credit", async () => {
+    const customer = await createCardCustomer();
+    // Stored as OPEN but already past due, and stored as OVERDUE but not yet due.
+    await createReceivable(customer.id, 1, 100_000, "2026-12-01", "OPEN");
+    await createReceivable(customer.id, 2, 250_000, "2026-12-10", "OVERDUE");
+
+    const body = await cardAs("MANAGER", customer.id);
+
+    expect(body.credit).toEqual({
+      limitCents: 1_000_000,
+      openCents: 250_000,
+      overdueCents: 100_000,
+      // limit - (open + overdue), however the split falls.
+      availableCents: 650_000,
+    });
+    expect(body.overdueReceivables).toMatchObject([{ erpId: 1 }]);
+  });
+
+  it("counts a receivable due today as open", async () => {
+    const customer = await createCardCustomer();
+    await createReceivable(customer.id, 1, 100_000, "2026-12-04");
+
+    const body = await cardAs("MANAGER", customer.id);
+
+    expect(body.credit).toMatchObject({
+      openCents: 100_000,
+      overdueCents: 0,
+    });
+    expect(body.overdueReceivables).toEqual([]);
+  });
+
+  it("counts days in Recife, not in UTC or in the server time zone", async () => {
+    const customer = await createCardCustomer();
+    await createReceivable(customer.id, 1, 100_000, "2026-12-04");
+
+    // 22:30 on 2026-12-04 in Recife, already 2026-12-05 in UTC.
+    currentTime = new Date("2026-12-05T01:30:00.000Z");
+    const stillDueToday = await cardAs("MANAGER", customer.id);
+    // 00:00 on 2026-12-05 in Recife.
+    currentTime = new Date("2026-12-05T03:00:00.000Z");
+    const nextDay = await cardAs("MANAGER", customer.id);
+
+    expect(stillDueToday.credit).toMatchObject({
+      openCents: 100_000,
+      overdueCents: 0,
+    });
+    expect(nextDay.credit).toMatchObject({
+      openCents: 0,
+      overdueCents: 100_000,
+    });
+    expect(nextDay.overdueReceivables).toMatchObject([{ daysOverdue: 1 }]);
+  });
+
+  it("does not limit the available credit to zero", async () => {
+    const customer = await createCardCustomer({ creditLimitCents: 100_000 });
+    await createReceivable(customer.id, 1, 130_000, "2026-12-20");
+
+    const body = await cardAs("MANAGER", customer.id);
+
+    expect(body.credit).toMatchObject({ availableCents: -30_000 });
+  });
+
+  it("shows zero amounts and an empty list without receivables", async () => {
+    const customer = await createCardCustomer();
+
+    const body = await cardAs("MANAGER", customer.id);
+
+    expect(body.credit).toEqual(emptyCard.credit);
+    expect(body.overdueReceivables).toEqual([]);
+  });
+
+  it("lists overdue receivables by days overdue, then by receivable number", async () => {
+    const customer = await createCardCustomer();
+    await createReceivable(customer.id, 104, 40_000, "2026-11-30");
+    await createReceivable(customer.id, 101, 10_000, "2026-11-30");
+    await createReceivable(customer.id, 103, 30_000, "2026-12-20");
+    await createReceivable(customer.id, 102, 20_000, "2026-11-04");
+
+    const body = await cardAs("MANAGER", customer.id);
+
+    const item = (
+      erpId: number,
+      amountCents: number,
+      dueDate: string,
+      daysOverdue: number,
+    ) => ({ erpId, installment: "1/1", amountCents, dueDate, daysOverdue });
+    expect(body.overdueReceivables).toEqual([
+      item(102, 20_000, "2026-11-04", 30),
+      item(101, 10_000, "2026-11-30", 4),
+      item(104, 40_000, "2026-11-30", 4),
+    ]);
+  });
+
+  it.each(["SELLER", "MANAGER"] as const)(
+    "lets a %s start an order for an active customer, even without credit",
+    async (role) => {
+      const customer = await createCardCustomer({ creditLimitCents: 100_000 });
+      await createReceivable(customer.id, 1, 130_000, "2026-11-30");
+
+      const body = await cardAs(role, customer.id);
+
+      expect(body.newOrder).toEqual({ allowed: true, reason: null });
+    },
+  );
+
+  it.each(["BLOCKED", "INACTIVE", "PROSPECT"] as const)(
+    "refuses a new order for a %s customer",
+    async (status) => {
+      const customer = await createCardCustomer({ status });
+
+      for (const role of ["SELLER", "MANAGER"] as const) {
+        const body = await cardAs(role, customer.id);
+
+        expect(body.status).toBe(status);
+        expect(body.newOrder).toEqual({
+          allowed: false,
+          reason: "customer-not-active",
+        });
+      }
+    },
+  );
+
+  it.each(["ACTIVE", "BLOCKED"] as const)(
+    "never lets FINANCE start an order, customer %s",
+    async (status) => {
+      const customer = await createCardCustomer({ status });
+
+      const body = await cardAs("FINANCE", customer.id);
+
+      expect(body.newOrder).toEqual({
+        allowed: false,
+        reason: "role-cannot-order",
+      });
+    },
+  );
+
+  it("reserves an empty risk field", async () => {
+    const customer = await createCardCustomer();
+
+    const body = await cardAs("MANAGER", customer.id);
+
+    expect(body).toHaveProperty("risk", null);
+  });
+
+  it("rejects an ID that is not a UUID", async () => {
+    const manager = await createUser("MANAGER");
+
+    const response = await readCard(manager.authorization, "C0091");
+
+    expect(response.status).toBe(400);
+    expect(response.headers["content-type"]).toContain(
+      "application/problem+json",
+    );
   });
 });

@@ -79,6 +79,7 @@ All amounts SHALL be integer cents (RN-13). The card SHALL carry the credit limi
 
 - **WHEN** on 2026-12-04 in Recife an unpaid receivable still has status `OPEN` but is due 2026-12-01, and another has status `OVERDUE` but is due 2026-12-10
 - **THEN** the first counts in the overdue amount and the second in the open amount
+- **AND** the available credit is the credit limit minus both amounts, however the split falls
 
 #### Scenario: Due today is open
 
