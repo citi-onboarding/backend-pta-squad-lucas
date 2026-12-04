@@ -194,7 +194,8 @@ export function createErpSendSessions(
           if (response.status === 400 || response.status === 401) {
             return { kind: "not-created" };
           }
-          if (!response.ok) {
+          // Only 201 documents a creation; another success proves nothing.
+          if (response.status !== 201) {
             return { kind: "uncertain" };
           }
           try {

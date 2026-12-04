@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                                 | Title                                         | Status      | Related ADRs                           |
 | ----------------------------------------- | --------------------------------------------- | ----------- | -------------------------------------- |
+| s2-06-fix-order-send-outcomes             | Require HTTP 201 for ERP order acceptance     | in-progress | ADR-0013                               |
 | s2-05-churn-model                         | Churn risk prediction model and weekly run    | in-progress | ADR-0001, ADR-0006, ADR-0014           |
 | s2-06-order-send                          | Send order drafts to the ERP                  | in-progress | ADR-0013                               |
 | s2-04-credit-check-on-send                | Check the credit of a draft on request        | in-progress | ADR-0011                               |

@@ -432,6 +432,11 @@ When an earlier POST may have reached the ERP (the dispatch marker is present, i
 - **WHEN** the ERP returns a status that is not documented for the POST, a redirect, or a success whose body is invalid or does not match this order (a `422` is a definitive refusal and is excluded)
 - **THEN** the order is in `SEND_ERROR` with `order-send-uncertain` and the next action is `reconcile`
 
+#### Scenario: An undocumented success status with a valid order body
+
+- **WHEN** the ERP POST answers 202 with an otherwise valid body matching the submitted order
+- **THEN** the portal leaves the order in `SEND_ERROR` with `order-send-uncertain`, keeps the dispatch marker and offers `reconcile`
+
 #### Scenario: Recover an acceptance whose response was lost
 
 - **WHEN** the ERP accepted the order, the portal lost the response, and recovery finds a matching ERP order

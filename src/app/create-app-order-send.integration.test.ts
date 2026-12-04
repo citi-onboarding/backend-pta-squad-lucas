@@ -1157,6 +1157,36 @@ describe("order send recovery", () => {
     },
   );
 
+  it("keeps the order uncertain when the ERP answers 202 with a matching body", async () => {
+    const { seller, order } = await arrange();
+    // The ERP registers the order and answers with an undocumented success.
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const response = await erp.fetch(input, init);
+      return init?.method === "POST"
+        ? new Response(await response.text(), {
+            status: 202,
+            headers: response.headers,
+          })
+        : response;
+    });
+
+    const response = await send(seller, order.id);
+
+    expectUncertain(response);
+    const stored = await storedOrder(order.id);
+    expect(stored).toMatchObject({
+      status: "SEND_ERROR",
+      erpOrderNumber: null,
+    });
+    expect(stored.dispatchedAt).toBeInstanceOf(Date);
+    await expectOutcome(seller, order.id, {
+      status: "SEND_ERROR",
+      nextAction: "reconcile",
+      outcome: { code: "order-send-uncertain" },
+    });
+    expect(erp.state.posts).toHaveLength(1);
+  });
+
   it.each(["server-error", "malformed-success"] as const)(
     "treats %s as uncertain, consults first and then resends with the same key",
     async (mode) => {

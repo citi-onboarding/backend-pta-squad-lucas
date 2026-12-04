@@ -113,6 +113,18 @@ describe("ERP order post", () => {
     expect(JSON.parse(erp.received[0]?.body ?? "")).toEqual(ORDER);
   });
 
+  it("does not accept a 202 that carries a matching order", async () => {
+    const registered = createFakeOrderErp().register(ORDER);
+    const erp = await startErp((response) => {
+      sendJson(response, 202, registered);
+    });
+
+    const result = await erp.openSession().postOrder(ORDER, SEND_KEY);
+
+    expect(result).toEqual({ kind: "uncertain" });
+    expect(erp.lines()).toEqual(["POST /v1/pedidos"]);
+  });
+
   it.each([
     ["invalid JSON", 201, "{not json"],
     ["a body outside the contract", 201, '{"numero":"invalid"}'],
