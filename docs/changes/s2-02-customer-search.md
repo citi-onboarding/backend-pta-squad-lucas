@@ -50,28 +50,23 @@ Sellers, the commercial manager, and finance need to find a customer quickly and
 
 ## Validations executed
 
-Run on 2026-12-04 on the finished production code (commit `11b0d11`), on Windows with Node 24 (the repository asks for Node 22):
+Run on 2026-12-04 after the merge of `develop` with S2-05 (no production code of this change was altered), on Windows with Node 24 (the repository asks for Node 22). `pnpm build` and the two format commands were run before the merge and not again:
 
 | Command                                                                       | Result                                                                                                                       |
 | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm verify`                                                                 | exit 0: `Tests 629 passed (629)` in 49 files, 3 architecture tests, `Totals: 24 passed, 0 failed`, OpenAPI and skills checks |
+| `pnpm verify`                                                                 | exit 0: `Tests 629 passed (629)` in 49 files, 3 architecture tests, `Totals: 25 passed, 0 failed`, OpenAPI and skills checks |
 | `pnpm test:coverage`                                                          | exit 0: `All files` (`src/shared` only) 97.56% statements, 95.58% branches, 98.03% functions, 97.48% lines                   |
-| `pnpm test:integration`                                                       | `Test Files 29 passed (29)`, `Tests 428 passed (428)`                                                                        |
-| `pnpm test:container`                                                         | `Production container smoke test passed.`                                                                                    |
-| `pnpm build`                                                                  | exit 0                                                                                                                       |
-| `pnpm openapi:check`                                                          | exit 0                                                                                                                       |
+| `pnpm test:integration`                                                       | `Test Files 30 passed (30)`, `Tests 442 passed (442)`                                                                        |
+| `pnpm test:container`                                                         | 9 migrations applied, `Production container smoke test passed.`                                                              |
+| `pnpm build`                                                                  | exit 0 (before the merge)                                                                                                    |
+| `pnpm openapi:check`                                                          | exit 0, after `pnpm openapi:generate` rewrote the CRLF line endings; no content change                                       |
 | `pnpm exec openspec validate s2-02-customer-search --strict --no-interactive` | `Change 's2-02-customer-search' is valid`                                                                                    |
-| `pnpm format:check`                                                           | exit 1: `Code style issues found in 331 files`, from CRLF line endings on this checkout (`core.autocrlf=true`)               |
-| `pnpm exec prettier --check . --end-of-line auto`                             | exit 0: `All matched files use Prettier code style!`                                                                         |
+| `pnpm format:check`                                                           | exit 1 before the merge: `Code style issues found in 331 files`, from CRLF line endings (`core.autocrlf=true`)               |
+| `pnpm exec prettier --check . --end-of-line auto`                             | exit 0 before the merge: `All matched files use Prettier code style!`                                                        |
 
-Coverage of `src/modules/customers` (the customers integration file, 49 tests at that point): 75/76 statements, 19/20 branches, 29/29 functions, 98.64% lines. The uncovered line is the `500` answer for a response that breaks its own schema. `pnpm test:coverage` itself measures only `src/shared`.
+Coverage of `src/modules/customers` (before the merge, with the customers integration file at 49 tests): 75/76 statements, 19/20 branches, 29/29 functions, 98.64% lines. The uncovered line is the `500` answer for a response that breaks its own schema. `pnpm test:coverage` itself measures only `src/shared`.
 
-Run on 2026-12-04 after the characterization tests and the document updates (no production code changed):
-
-- `pnpm typecheck` and `pnpm lint`: exit 0. `pnpm test:architecture`: `Tests 3 passed (3)`. `pnpm test`: `Tests 629 passed (629)`.
-- Customers integration file with `TZ=UTC`: `Tests 60 passed (60)`. The full `pnpm test:integration` was not run again.
-- `openspec validate s2-02-customer-search --strict` and Prettier (`--end-of-line auto`) on the touched files: passed.
-- `pnpm openapi:check`: exit 1 on this checkout. A Git checkout rewrote `openapi.json` with CRLF line endings and the script compares the exact text; read with LF, the file matches the generated document.
+The customers integration file has 60 tests; after the merge it passed with `TZ=America/Recife` (`Tests 60 passed (60)`).
 
 ## Related artifacts
 

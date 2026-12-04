@@ -73,9 +73,9 @@ Current state that shapes the approach:
 ```
 
 - `newOrder.reason` reuses the identifier of the `409` that `POST /api/v1/orders` already returns (`urn:distrilux:problem:customer-not-active`), so the web shows one message for both.
-- `risk` is declared as `null` in the Zod schema and OpenAPI. F27 will widen it to `{ band, mainReason } | null`; a client that already handles `null` keeps working.
+- `risk` is declared as `null` in the Zod schema and OpenAPI. The risk data now exists (table `churn_risks` from S2-05, linked by `customer_code` = `erpId`, with `band`, `mainReason` and `calculatedAt`), but in this change `risk` stays `null`: filling it belongs to a later change (F27, sprint 3). The planned shape `{ band, mainReason } | null` does not include the calculation date. A client that already handles `null` keeps working.
 - The search answers `{ customers: [...] }`, the same envelope as `{ products: [...] }` on `GET /api/v1/products`. Each result carries the same identity fields as the card plus `seller`, without amounts, so the search query does not read receivables.
-- **Alternatives rejected:** declaring the risk object now (its band values and reason format are not defined yet, and a guessed shape would be a breaking change later); omitting `risk` (the web would need a contract change to read it); the `code` name used by `overdue-customers` (the `orders` and `triage` contracts say `erpId`).
+- **Alternatives rejected:** declaring the risk object now (filling it is outside this change); omitting `risk` (the web would need a contract change to read it); the `code` name used by `overdue-customers` (the `orders` and `triage` contracts say `erpId`).
 
 ### D6: Recife day helpers duplicated locally
 
