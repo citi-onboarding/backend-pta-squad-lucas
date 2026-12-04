@@ -411,6 +411,7 @@ export const ModelName = {
   HistoricalReceivable: 'HistoricalReceivable',
   LoadIssue: 'LoadIssue',
   ChurnFeature: 'ChurnFeature',
+  ChurnRisk: 'ChurnRisk',
   ExampleItem: 'ExampleItem'
 } as const
 
@@ -427,7 +428,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "churnFeature" | "exampleItem"
+    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "churnFeature" | "churnRisk" | "exampleItem"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1467,6 +1468,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    ChurnRisk: {
+      payload: Prisma.$ChurnRiskPayload<ExtArgs>
+      fields: Prisma.ChurnRiskFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ChurnRiskFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ChurnRiskFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        findFirst: {
+          args: Prisma.ChurnRiskFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ChurnRiskFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        findMany: {
+          args: Prisma.ChurnRiskFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>[]
+        }
+        create: {
+          args: Prisma.ChurnRiskCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        createMany: {
+          args: Prisma.ChurnRiskCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ChurnRiskCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>[]
+        }
+        delete: {
+          args: Prisma.ChurnRiskDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        update: {
+          args: Prisma.ChurnRiskUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        deleteMany: {
+          args: Prisma.ChurnRiskDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ChurnRiskUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ChurnRiskUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>[]
+        }
+        upsert: {
+          args: Prisma.ChurnRiskUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnRiskPayload>
+        }
+        aggregate: {
+          args: Prisma.ChurnRiskAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateChurnRisk>
+        }
+        groupBy: {
+          args: Prisma.ChurnRiskGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ChurnRiskGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ChurnRiskCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ChurnRiskCountAggregateOutputType> | number
+        }
+      }
+    }
     ExampleItem: {
       payload: Prisma.$ExampleItemPayload<ExtArgs>
       fields: Prisma.ExampleItemFieldRefs
@@ -1805,6 +1880,21 @@ export const ChurnFeatureScalarFieldEnum = {
 export type ChurnFeatureScalarFieldEnum = (typeof ChurnFeatureScalarFieldEnum)[keyof typeof ChurnFeatureScalarFieldEnum]
 
 
+export const ChurnRiskScalarFieldEnum = {
+  id: 'id',
+  customerCode: 'customerCode',
+  band: 'band',
+  probability: 'probability',
+  mainReason: 'mainReason',
+  snapshotMonth: 'snapshotMonth',
+  calculatedAt: 'calculatedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type ChurnRiskScalarFieldEnum = (typeof ChurnRiskScalarFieldEnum)[keyof typeof ChurnRiskScalarFieldEnum]
+
+
 export const ExampleItemScalarFieldEnum = {
   id: 'id',
   name: 'name',
@@ -2039,6 +2129,20 @@ export type ListEnumHistoricalReceivableStatusFieldRefInput<$PrismaModel> = Fiel
 
 
 /**
+ * Reference to a field of type 'ChurnRiskBand'
+ */
+export type EnumChurnRiskBandFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ChurnRiskBand'>
+    
+
+
+/**
+ * Reference to a field of type 'ChurnRiskBand[]'
+ */
+export type ListEnumChurnRiskBandFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ChurnRiskBand[]'>
+    
+
+
+/**
  * Reference to a field of type 'Float'
  */
 export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
@@ -2216,6 +2320,7 @@ export type GlobalOmitConfig = {
   historicalReceivable?: Prisma.HistoricalReceivableOmit
   loadIssue?: Prisma.LoadIssueOmit
   churnFeature?: Prisma.ChurnFeatureOmit
+  churnRisk?: Prisma.ChurnRiskOmit
   exampleItem?: Prisma.ExampleItemOmit
 }
 

@@ -88,6 +88,11 @@ export type LoadIssue = Prisma.LoadIssueModel
  */
 export type ChurnFeature = Prisma.ChurnFeatureModel
 /**
+ * Model ChurnRisk
+ * 
+ */
+export type ChurnRisk = Prisma.ChurnRiskModel
+/**
  * Model ExampleItem
  * 
  */
