@@ -411,6 +411,7 @@ export const ModelName = {
   HistoricalReceivable: 'HistoricalReceivable',
   LoadIssue: 'LoadIssue',
   ChurnFeature: 'ChurnFeature',
+  UnreadDocument: 'UnreadDocument',
   ExampleItem: 'ExampleItem'
 } as const
 
@@ -427,7 +428,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "churnFeature" | "exampleItem"
+    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "churnFeature" | "unreadDocument" | "exampleItem"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1467,6 +1468,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    UnreadDocument: {
+      payload: Prisma.$UnreadDocumentPayload<ExtArgs>
+      fields: Prisma.UnreadDocumentFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.UnreadDocumentFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UnreadDocumentPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.UnreadDocumentFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UnreadDocumentPayload>
+        }
+        findFirst: {
+          args: Prisma.UnreadDocumentFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UnreadDocumentPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.UnreadDocumentFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UnreadDocumentPayload>
+        }
+        findMany: {
+          args: Prisma.UnreadDocumentFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UnreadDocumentPayload>[]
+        }
+        create: {
+          args: Prisma.UnreadDocumentCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UnreadDocumentPayload>
+        }
+        createMany: {
+          args: Prisma.UnreadDocumentCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.UnreadDocumentCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UnreadDocumentPayload>[]
+        }
+        delete: {
+          args: Prisma.UnreadDocumentDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UnreadDocumentPayload>
+        }
+        update: {
+          args: Prisma.UnreadDocumentUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UnreadDocumentPayload>
+        }
+        deleteMany: {
+          args: Prisma.UnreadDocumentDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.UnreadDocumentUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.UnreadDocumentUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UnreadDocumentPayload>[]
+        }
+        upsert: {
+          args: Prisma.UnreadDocumentUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$UnreadDocumentPayload>
+        }
+        aggregate: {
+          args: Prisma.UnreadDocumentAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateUnreadDocument>
+        }
+        groupBy: {
+          args: Prisma.UnreadDocumentGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.UnreadDocumentGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.UnreadDocumentCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.UnreadDocumentCountAggregateOutputType> | number
+        }
+      }
+    }
     ExampleItem: {
       payload: Prisma.$ExampleItemPayload<ExtArgs>
       fields: Prisma.ExampleItemFieldRefs
@@ -1806,6 +1881,18 @@ export const ChurnFeatureScalarFieldEnum = {
 export type ChurnFeatureScalarFieldEnum = (typeof ChurnFeatureScalarFieldEnum)[keyof typeof ChurnFeatureScalarFieldEnum]
 
 
+export const UnreadDocumentScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  reason: 'reason',
+  mimeType: 'mimeType',
+  sizeBytes: 'sizeBytes',
+  requestedById: 'requestedById'
+} as const
+
+export type UnreadDocumentScalarFieldEnum = (typeof UnreadDocumentScalarFieldEnum)[keyof typeof UnreadDocumentScalarFieldEnum]
+
+
 export const ExampleItemScalarFieldEnum = {
   id: 'id',
   name: 'name',
@@ -2040,6 +2127,20 @@ export type ListEnumHistoricalReceivableStatusFieldRefInput<$PrismaModel> = Fiel
 
 
 /**
+ * Reference to a field of type 'UnreadDocumentReason'
+ */
+export type EnumUnreadDocumentReasonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'UnreadDocumentReason'>
+    
+
+
+/**
+ * Reference to a field of type 'UnreadDocumentReason[]'
+ */
+export type ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'UnreadDocumentReason[]'>
+    
+
+
+/**
  * Reference to a field of type 'Float'
  */
 export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
@@ -2217,6 +2318,7 @@ export type GlobalOmitConfig = {
   historicalReceivable?: Prisma.HistoricalReceivableOmit
   loadIssue?: Prisma.LoadIssueOmit
   churnFeature?: Prisma.ChurnFeatureOmit
+  unreadDocument?: Prisma.UnreadDocumentOmit
   exampleItem?: Prisma.ExampleItemOmit
 }
 

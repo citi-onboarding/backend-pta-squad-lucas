@@ -48,6 +48,7 @@ to date as the change evolves.
 | add-contract-status-calculation           | Contract notice status calculation            | shipped     | ADR-0007                               |
 | add-contract-list                         | Contract list with notice deadline and status | shipped     | ADR-0007                               |
 | fix-contract-seed-customer-link           | Link seeded contracts to customers by CNPJ    | in-progress | —                                      |
+| add-document-triage-agent                 | Document triage agent                         | in-progress | ADR-0012                               |
 | s2-08-overdue-customers                   | List customers with overdue receivables       | in-progress | ADR-0001, ADR-0004, ADR-0007, ADR-0008 |
 
 <!--
