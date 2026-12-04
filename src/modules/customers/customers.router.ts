@@ -11,6 +11,7 @@ import {
   customerSearchResultSchema,
 } from "./customers.schemas.js";
 import type { CustomersService } from "./customers.service.js";
+import "./customers.openapi.js";
 
 export interface CustomersRouterOptions {
   service: CustomersService;

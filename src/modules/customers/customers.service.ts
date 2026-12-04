@@ -7,11 +7,18 @@ export type CustomerScope = "all" | { sellerId: string };
 
 export type CustomerReader = Pick<RequestIdentity, "id" | "role">;
 
+export interface SearchCriteria {
+  // Plain text, compared with the name and the customer code.
+  text: string;
+  // Null when the query has too few digits to be compared with CNPJs.
+  cnpjDigits: string | null;
+}
+
 export interface CustomersRepository {
   // The scope is applied before the limit.
   searchCustomers: (
     scope: CustomerScope,
-    text: string,
+    criteria: SearchCriteria,
     limit: number,
   ) => Promise<CustomerSummary[]>;
   // Null when the customer does not exist or is outside the scope.
@@ -22,6 +29,8 @@ export interface CustomersRepository {
 }
 
 const SEARCH_LIMIT = 20;
+const MIN_QUERY_LENGTH = 2;
+const MIN_CNPJ_DIGITS = 4;
 
 // The one answer for a customer that is missing or outside the scope, so the
 // two can never be told apart.
@@ -42,10 +51,18 @@ function scopeFor(reader: CustomerReader): CustomerScope {
 export class CustomersService {
   constructor(private readonly repository: CustomersRepository) {}
 
-  search(reader: CustomerReader, text: string): Promise<CustomerSummary[]> {
+  // The text arrives already trimmed.
+  async search(
+    reader: CustomerReader,
+    text: string,
+  ): Promise<CustomerSummary[]> {
+    if (text.length < MIN_QUERY_LENGTH) {
+      return [];
+    }
+    const digits = text.replace(/\D/g, "");
     return this.repository.searchCustomers(
       scopeFor(reader),
-      text,
+      { text, cnpjDigits: digits.length >= MIN_CNPJ_DIGITS ? digits : null },
       SEARCH_LIMIT,
     );
   }

@@ -7,10 +7,23 @@ export const customerSearchQuerySchema = z.strictObject({
 
 export const customerParamsSchema = z.strictObject({ id: z.uuid() });
 
+const customerStatusSchema = z.enum([
+  "ACTIVE",
+  "BLOCKED",
+  "INACTIVE",
+  "PROSPECT",
+]);
+
 export const customerSummarySchema = z.strictObject({
   id: z.uuid(),
   erpId: z.string(),
   name: z.string(),
+  cnpj: z.string(),
+  city: z.string(),
+  state: z.string(),
+  segment: z.string(),
+  status: customerStatusSchema,
+  seller: z.strictObject({ id: z.uuid(), name: z.string() }).nullable(),
 });
 
 export const customerSearchResultSchema = z.strictObject({
@@ -21,7 +34,7 @@ export const customerCardSchema = z.strictObject({
   id: z.uuid(),
   erpId: z.string(),
   name: z.string(),
-  status: z.enum(["ACTIVE", "BLOCKED", "INACTIVE", "PROSPECT"]),
+  status: customerStatusSchema,
 });
 
 export type CustomerSummary = z.infer<typeof customerSummarySchema>;
