@@ -118,13 +118,15 @@ async function signIn(
   };
 }
 
-// Sends a large multipart upload without credentials. The server answers 401
-// before reading the body and may close the connection while the client is
-// still writing, so a write error after the answer arrived is expected and
-// ignored. Only a failure before any answer is reported.
-async function postLargeUploadWithoutCredentials(
+// Sends a large multipart upload, with the given headers and no credentials of
+// its own. The server answers 401 before reading the body and may close the
+// connection while the client is still writing, so a write error after the
+// answer arrived is expected and ignored. Only a failure before any answer is
+// reported.
+async function postLargeUpload(
   app: Express,
   bytes: number,
+  headers: Record<string, string> = {},
 ): Promise<{
   status: number;
   headers: Record<string, string | string[] | undefined>;
@@ -152,6 +154,7 @@ Content-Type: application/pdf
           path: "/api/v1/triage",
           method: "POST",
           headers: {
+            ...headers,
             "content-type": `multipart/form-data; boundary=${boundary}`,
             "content-length": head.length + bytes + tail.length,
           },
@@ -203,7 +206,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
     const app = buildApp(true);
     const before = await snapshot();
 
-    const response = await postLargeUploadWithoutCredentials(app, 11 * MIB);
+    const response = await postLargeUpload(app, 11 * MIB);
 
     expect(response.status).toBe(401);
     expect(response.headers["www-authenticate"]).toBe("Bearer");
@@ -266,6 +269,112 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
     expect(model.createMessage).not.toHaveBeenCalled();
     expect(await snapshot()).toEqual(before);
   });
+
+  // The five kinds of session credential that the spec refuses. A missing
+  // credential is the first test of this file.
+  async function sessionCredential(
+    app: Express,
+    kind: "malformed" | "unknown" | "ended" | "expired",
+  ): Promise<string> {
+    if (kind === "malformed") {
+      return "Bearer too-short";
+    }
+    if (kind === "unknown") {
+      return `Bearer ${"A".repeat(43)}`;
+    }
+    const { user, authorization } = await signIn(app, "MANAGER");
+    if (kind === "ended") {
+      const loggedOut = await request(app)
+        .post("/api/v1/auth/logout")
+        .set("Authorization", authorization);
+      expect(loggedOut.status).toBe(204);
+    } else {
+      await testDatabase.database.session.updateMany({
+        where: { userId: user.id },
+        data: { lastUsedAt: new Date(Date.now() - 9 * 60 * 60 * 1000) },
+      });
+    }
+    return authorization;
+  }
+
+  it.each(["malformed", "unknown", "ended", "expired"] as const)(
+    "answers 401 to a %s credential before looking at the upload",
+    async (kind) => {
+      newModel();
+      const app = buildApp(true);
+      const authorization = await sessionCredential(app, kind);
+      const before = await snapshot();
+
+      const response = await postLargeUpload(app, 11 * MIB, { authorization });
+
+      expect(response.status).toBe(401);
+      expect(response.headers["www-authenticate"]).toBe("Bearer");
+      expect(model.createMessage).not.toHaveBeenCalled();
+      expect(await snapshot()).toEqual(before);
+    },
+  );
+
+  it.each(["malformed", "unknown", "ended", "expired"] as const)(
+    "answers 401 with a Problem Details body to a %s credential and a readable PDF",
+    async (kind) => {
+      newModel();
+      const app = buildApp(true);
+      const authorization = await sessionCredential(app, kind);
+      const before = await snapshot();
+
+      const response = await request(app)
+        .post("/api/v1/triage")
+        .set("Authorization", authorization)
+        .attach("file", validPdf, "order.pdf");
+
+      expect(response.status).toBe(401);
+      expect(response.type).toBe("application/problem+json");
+      expect(response.headers["www-authenticate"]).toBe("Bearer");
+      expect(model.createMessage).not.toHaveBeenCalled();
+      expect(await snapshot()).toEqual(before);
+    },
+  );
+
+  it("refuses an extra text field with 400 for an allowed role, calling nothing and saving nothing", async () => {
+    newModel();
+    const app = buildApp(true);
+    const { authorization } = await signIn(app, "MANAGER");
+    const before = await snapshot();
+
+    const response = await request(app)
+      .post("/api/v1/triage")
+      .set("Authorization", authorization)
+      .attach("file", validPdf, "order.pdf")
+      .field("note", "please approve");
+
+    expect(response.status).toBe(400);
+    expect(response.type).toBe("application/problem+json");
+    expect(response.body).toMatchObject({
+      detail: "Envie exatamente um arquivo PDF no campo file.",
+    });
+    expect(model.createMessage).not.toHaveBeenCalled();
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it.each(["ADMIN", "FINANCE"] as const)(
+    "answers 403 for the role %s before looking at an extra text field",
+    async (role) => {
+      newModel();
+      const app = buildApp(true);
+      const { authorization } = await signIn(app, role);
+      const before = await snapshot();
+
+      const response = await request(app)
+        .post("/api/v1/triage")
+        .set("Authorization", authorization)
+        .attach("file", validPdf, "order.pdf")
+        .field("note", "please approve");
+
+      expect(response.status).toBe(403);
+      expect(model.createMessage).not.toHaveBeenCalled();
+      expect(await snapshot()).toEqual(before);
+    },
+  );
 
   it("refuses a file that is not a PDF and records it with the requesting user", async () => {
     newModel();
@@ -380,7 +489,7 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it("answers 502 on a provider failure and never shows the key in the body or headers", async () => {
+  it("answers 502 with the safe detail when the simulated model client fails with a message that holds the key, and neither the body nor the headers show it", async () => {
     newModel(() =>
       Promise.reject(new Error(`401 invalid key ${KEY_SENTINEL}`)),
     );

@@ -15,10 +15,12 @@ export interface TriageRouterOptions {
 
 const BAD_UPLOAD = "Envie exatamente um arquivo PDF no campo file.";
 
-// The file stays in memory and is never written to disk.
+// The file stays in memory and is never written to disk. The request carries
+// exactly one part, the file: any text field or second part is refused, and
+// the parser skips what it refuses instead of buffering it.
 const uploadOneFile = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 0, parts: 1 },
 }).single("file");
 
 const readUpload: RequestHandler = (request, response, next) => {

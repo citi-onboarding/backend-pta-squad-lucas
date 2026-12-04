@@ -1,3 +1,5 @@
+import type { AddressInfo } from "node:net";
+
 import express from "express";
 import type { RequestHandler } from "express";
 import request from "supertest";
@@ -214,6 +216,7 @@ function expectProblem(
   });
 }
 
+const EXACTLY_ONE_FILE = "Envie exatamente um arquivo PDF no campo file.";
 const UNREADABLE = "Não foi possível ler este arquivo";
 const NOT_COMPLETED = "Não foi possível concluir a triagem. Tente novamente.";
 
@@ -249,7 +252,7 @@ describe("a readable PDF is triaged", () => {
     expect(response.status).toBe(200);
   });
 
-  it("does not reject a PDF for having more than 3 pages", async () => {
+  it("has no page-count rule of its own: a buffer with 5 page objects is passed on and answered 200", async () => {
     const { app, entries } = createTestApp();
     const pages = Array.from(
       { length: 5 },
@@ -278,7 +281,7 @@ ${pages.join("")}%%EOF`,
     expect(response.status).toBe(200);
   });
 
-  it("shows the discount asked by the document only as a note (Escada)", async () => {
+  it("passes on, as a note, the discount request that the simulated model reports (Escada)", async () => {
     const { app } = createTestApp({
       model: modelReturning(
         answerWith({ notes: ["The document asks for a 15% discount."] }),
@@ -341,11 +344,7 @@ describe("the upload contract", () => {
 
     const response = await upload(app);
 
-    expectProblem(
-      response,
-      400,
-      "Envie exatamente um arquivo PDF no campo file.",
-    );
+    expectProblem(response, 400, EXACTLY_ONE_FILE);
     expect(entries).toHaveLength(0);
   });
 
@@ -357,11 +356,7 @@ describe("the upload contract", () => {
       .set("x-test-role", "MANAGER")
       .attach("document", validPdf, "order.pdf");
 
-    expectProblem(
-      response,
-      400,
-      "Envie exatamente um arquivo PDF no campo file.",
-    );
+    expectProblem(response, 400, EXACTLY_ONE_FILE);
   });
 
   it("answers 400 when more than one file is sent", async () => {
@@ -373,11 +368,7 @@ describe("the upload contract", () => {
       .attach("file", validPdf, "one.pdf")
       .attach("file", validPdf, "two.pdf");
 
-    expectProblem(
-      response,
-      400,
-      "Envie exatamente um arquivo PDF no campo file.",
-    );
+    expectProblem(response, 400, EXACTLY_ONE_FILE);
   });
 
   it("answers 400 when the request is not multipart", async () => {
@@ -388,11 +379,37 @@ describe("the upload contract", () => {
       .set("x-test-role", "MANAGER")
       .send({ file: "text" });
 
-    expectProblem(
-      response,
-      400,
-      "Envie exatamente um arquivo PDF no campo file.",
-    );
+    expectProblem(response, 400, EXACTLY_ONE_FILE);
+  });
+
+  it("answers 200 to the exact shape the web sends: one multipart part named file", async () => {
+    const { app } = createTestApp();
+    const server = app.listen(0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const body = new FormData();
+      body.append(
+        "file",
+        new File([validPdf], "order.pdf", { type: "application/pdf" }),
+      );
+
+      const response = await fetch(
+        `http://127.0.0.1:${String(port)}/api/v1/triage`,
+        {
+          method: "POST",
+          headers: { "x-test-role": "SELLER" },
+          body,
+        },
+      );
+
+      expect(response.status).toBe(200);
+    } finally {
+      await new Promise<void>((done) => {
+        server.close(() => {
+          done();
+        });
+      });
+    }
   });
 
   it("answers 413 over 10 MiB, without calling the model or recording the file", async () => {
@@ -414,6 +431,119 @@ describe("the upload contract", () => {
     });
 
     expect(response.status).toBe(413);
+    expect(entries).toHaveLength(0);
+  });
+});
+
+describe("the request carries exactly one part, the file", () => {
+  it("answers 400 when a text field comes after the file", async () => {
+    const { app, model, entries } = createTestApp();
+
+    const response = await request(app)
+      .post("/api/v1/triage")
+      .set("x-test-role", "MANAGER")
+      .attach("file", validPdf, "order.pdf")
+      .field("note", "please approve");
+
+    expectProblem(response, 400, EXACTLY_ONE_FILE);
+    expect(model?.createMessage).not.toHaveBeenCalled();
+    expect(entries).toHaveLength(0);
+  });
+
+  it("answers 400 when a text field comes before the file", async () => {
+    const { app, model, entries } = createTestApp();
+
+    const response = await request(app)
+      .post("/api/v1/triage")
+      .set("x-test-role", "MANAGER")
+      .field("note", "please approve")
+      .attach("file", validPdf, "order.pdf");
+
+    expectProblem(response, 400, EXACTLY_ONE_FILE);
+    expect(model?.createMessage).not.toHaveBeenCalled();
+    expect(entries).toHaveLength(0);
+  });
+
+  it("answers 400 when the text field is the only part", async () => {
+    const { app, model } = createTestApp();
+
+    const response = await request(app)
+      .post("/api/v1/triage")
+      .set("x-test-role", "MANAGER")
+      .field("file", "text");
+
+    expectProblem(response, 400, EXACTLY_ONE_FILE);
+    expect(model?.createMessage).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 when a text field has a large value", async () => {
+    const { app, model, entries } = createTestApp();
+
+    const response = await request(app)
+      .post("/api/v1/triage")
+      .set("x-test-role", "MANAGER")
+      .attach("file", validPdf, "order.pdf")
+      .field("note", "x".repeat(500 * 1024));
+
+    expectProblem(response, 400, EXACTLY_ONE_FILE);
+    expect(model?.createMessage).not.toHaveBeenCalled();
+    expect(entries).toHaveLength(0);
+  });
+
+  it("answers 400 when many text fields are sent", async () => {
+    const { app, model, entries } = createTestApp();
+    let pending = request(app)
+      .post("/api/v1/triage")
+      .set("x-test-role", "MANAGER")
+      .attach("file", validPdf, "order.pdf");
+    for (let index = 0; index < 300; index += 1) {
+      pending = pending.field(`field-${String(index)}`, "value");
+    }
+
+    const response = await pending;
+
+    expectProblem(response, 400, EXACTLY_ONE_FILE);
+    expect(model?.createMessage).not.toHaveBeenCalled();
+    expect(entries).toHaveLength(0);
+  });
+
+  it("answers 400 when a second part is a file under another name", async () => {
+    const { app, model } = createTestApp();
+
+    const response = await request(app)
+      .post("/api/v1/triage")
+      .set("x-test-role", "MANAGER")
+      .attach("file", validPdf, "one.pdf")
+      .attach("extra", validPdf, "two.pdf");
+
+    expectProblem(response, 400, EXACTLY_ONE_FILE);
+    expect(model?.createMessage).not.toHaveBeenCalled();
+  });
+
+  it("answers 401 before looking at extra fields without credentials", async () => {
+    const { app, model, entries } = createTestApp();
+
+    const response = await request(app)
+      .post("/api/v1/triage")
+      .attach("file", validPdf, "order.pdf")
+      .field("note", "please approve");
+
+    expect(response.status).toBe(401);
+    expect(model?.createMessage).not.toHaveBeenCalled();
+    expect(entries).toHaveLength(0);
+  });
+
+  it("answers 403 before looking at extra fields for another role", async () => {
+    const { app, model, entries } = createTestApp();
+
+    const response = await request(app)
+      .post("/api/v1/triage")
+      .set("x-test-role", "FINANCE")
+      .attach("file", validPdf, "order.pdf")
+      .field("note", "please approve");
+
+    expect(response.status).toBe(403);
+    expect(model?.createMessage).not.toHaveBeenCalled();
     expect(entries).toHaveLength(0);
   });
 });
@@ -442,11 +572,7 @@ describe("the uploaded file is validated before the service is called", () => {
       .set("x-test-role", "MANAGER")
       .send({});
 
-    expectProblem(
-      response,
-      400,
-      "Envie exatamente um arquivo PDF no campo file.",
-    );
+    expectProblem(response, 400, EXACTLY_ONE_FILE);
     expect(triage).not.toHaveBeenCalled();
   });
 });

@@ -110,12 +110,22 @@ For a requester with role `SELLER`, the system SHALL see only the customers whos
 
 ### Requirement: Upload contract and order of checks
 
-The triage request SHALL be a `multipart/form-data` request with exactly one file in the field `file`. The system SHALL evaluate the request in this order and stop at the first failure: access (`401` or `403`), presence of exactly one `file` part (`400`), file size of at most 10 MiB (`413`), file readability as a PDF (`422`), then model availability (`503`). Every failure SHALL be an RFC 9457 Problem Details response with a Portuguese `detail`. A failure other than `422` SHALL NOT be recorded as a file not read.
+The triage request SHALL be a `multipart/form-data` request with exactly one file in the field `file` and no other part: a text field, with any name or value, or a second part SHALL be refused. The system SHALL evaluate the request in this order and stop at the first failure: access (`401` or `403`), presence of exactly one `file` part (`400`), file size of at most 10 MiB (`413`), file readability as a PDF (`422`), then model availability (`503`). Every failure SHALL be an RFC 9457 Problem Details response with a Portuguese `detail`. A failure other than `422` SHALL NOT be recorded as a file not read.
 
 #### Scenario: Missing file
 
 - **WHEN** an allowed user sends a request without a `file` part or with more than one file
 - **THEN** the response is `400` Problem Details with `detail` equal to "Envie exatamente um arquivo PDF no campo file." and nothing is recorded
+
+#### Scenario: Extra text field
+
+- **WHEN** an allowed user sends a readable PDF in the field `file` together with one or more text fields
+- **THEN** the response is `400` Problem Details with `detail` equal to "Envie exatamente um arquivo PDF no campo file.", the model is not called, nothing is recorded, and the text fields are discarded without being buffered
+
+#### Scenario: Only the file part is accepted
+
+- **WHEN** an allowed user sends a readable PDF as the only part of the request, in the field `file`
+- **THEN** the file is not rejected for its parts
 
 #### Scenario: File over the size limit
 

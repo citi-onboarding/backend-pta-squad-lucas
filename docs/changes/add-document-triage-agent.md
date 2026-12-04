@@ -16,7 +16,7 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 
 ## Change made
 
-- **Endpoint.** `POST /api/v1/triage` receives one PDF in the `file` field of a `multipart/form-data` request (10 MiB limit, kept in memory and never written to disk). It sits behind `requireRole("SELLER", "MANAGER")`, so the guard runs before the upload is read.
+- **Endpoint.** `POST /api/v1/triage` receives one PDF in the `file` field of a `multipart/form-data` request (10 MiB limit, kept in memory and never written to disk). The request carries exactly one part, the file: the multer limits are `files: 1`, `fields: 0`, and `parts: 1`, so a text field or a second part is refused with `400` and the parser skips it without buffering it, which keeps a request from filling memory with fields. It sits behind `requireRole("SELLER", "MANAGER")`, so the guard runs before the upload is read.
 - **Seller portfolio.** A `SELLER` sees only the customers whose `sellerId` is the signed-in user's id; a `MANAGER` sees all customers (`RN-08`, PRD section 4.2). The scope is built from the session on every request and is part of every customer query of the tools and of the decision lookups, before the record limits, so another seller's customer is simply not found. A customer without a seller is hidden from sellers and visible to managers (an assumption, see the open question). `sellerId` is filled by the ERP synchronization (and when a seller account is registered), following the portfolio ADR `docs/adr/0008-customer-portfolio-authorization.md`.
 - **Access rule changed from "only ADMIN".** The client's PRD section 4.2 gives "subir documentos na triagem" to the Vendedor and "tudo o que o vendedor pode, para todos os clientes" to the Gerente comercial, US-018 says "Como vendedor ou gerente", and the squad lead confirmed it in person.
 - **Module `src/modules/triage`.**
@@ -42,7 +42,7 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - Exactly one valid CNPJ that matches exactly one customer answers `confirmed`. Several valid CNPJs, several matches, or a name-only match answer `needs_choice`. Nothing found answers `not_found`.
 - A request written inside the document, such as a discount, appears only as a note and changes nothing. Computed credit, overdue, or contract status never appear in the result.
 - Without credentials the answer is `401`. For `ADMIN` and `FINANCE` it is `403`; `SELLER` and `MANAGER` are accepted. The static administrator token grants nothing here. Both happen before any upload parsing or model call.
-- A missing file, a file in another field, more than one file, or a request that is not multipart answers `400`. A file above 10 MiB answers `413`, and `413` wins over `422` and `503`. A file of exactly 10 MiB is accepted.
+- A missing file, a file in another field, more than one file, any text field (before or after the file, with any size), a second part, or a request that is not multipart answers `400` with "Envie exatamente um arquivo PDF no campo file." The access guard still runs first, so a missing or invalid credential answers `401` and another role answers `403`, even when the request carries extra fields. A file above 10 MiB answers `413`, and `413` wins over `422` and `503`. A file of exactly 10 MiB is accepted.
 - A file that is not a PDF (checked by its `%PDF-` signature, whatever its name or declared type) or that is empty answers `422` "Não foi possível ler este arquivo", and one not-read record is saved. A PDF that the provider rejects as unreadable answers the same `422` and is saved as `unreadable_pdf`. A failure to save the record does not change the `422`.
 - When no model is configured, a readable PDF answers `503`. The file check happens first, so an unreadable file still answers `422` and is recorded.
 - Exceeding 60 seconds answers `504`. A provider failure, six turns without a valid answer, a database failure inside a tool, or a result that breaks the published schema answers `502`. No provider or database message reaches the client. Nothing is recorded on these failures.
@@ -71,6 +71,22 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - **Model choice: not decided, and outside this change.** The automated tests of this change never call a real model, so the results below say nothing about accuracy, cost, or latency. A run of two models against 18 test PDFs is recorded, with its limits, in a proposed model ADR on the branch `S2-03-model-adr`, which is not merged here. That branch predates the merge of `develop`, the access rule, and the portfolio rule.
 
 ## Validations executed
+
+Run on 2026-12-03, after the fixes of the independent review (one part only, session credential tests, honest test titles; Windows, Node 24):
+
+| Command                                                                           | Result                                                                      |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `pnpm exec tsc --noEmit`                                                          | exit 0, no errors                                                           |
+| `pnpm lint`                                                                       | exit 0, no findings                                                         |
+| `pnpm test`                                                                       | `Test Files 47 passed (47)`, `Tests 588 passed (588)`                       |
+| `pnpm test:integration`                                                           | `Test Files 28 passed (28)`, `Tests 350 passed (350)`                       |
+| `pnpm test:architecture`                                                          | `Tests 3 passed (3)`                                                        |
+| `pnpm openapi:check`                                                              | exit 0; `openapi.json` not regenerated, because the contract did not change |
+| `pnpm spec:validate`                                                              | `Totals: 23 passed, 0 failed (23 items)`                                    |
+| `pnpm exec openspec validate add-document-triage-agent --strict --no-interactive` | `Change 'add-document-triage-agent' is valid`                               |
+| `pnpm exec prettier --check --end-of-line auto` on the changed files              | `All matched files use Prettier code style!`                                |
+
+`pnpm test:coverage`, `pnpm build`, and `pnpm test:container` were not run again: no migration, runtime delivery, or Docker behavior changed in this round. The table below is the earlier full run.
 
 Run on 2026-12-03, after the merge of `develop`, the access rule, and the seller portfolio:
 
@@ -128,11 +144,14 @@ The `format:check` failure comes from line endings: the working copy on this Win
 
 At that time `pnpm test:integration` had not been run in full. It has been now, see above.
 
-Task 10.2 (2026-12-03, documentation only, so the code gates above were not run again): `pnpm exec prettier --check --end-of-line auto` on the changed files and `pnpm exec openspec validate add-document-triage-agent --strict --no-interactive` passed.
+Task 11.2 (2026-12-03, documentation only, so the code gates above were not run again): `pnpm exec prettier --check --end-of-line auto` on the changed files and `pnpm exec openspec validate add-document-triage-agent --strict --no-interactive` passed.
 
 ## Still open
 
 None of these is done by this change document.
+
+- **Open question for the owner: language of errors.** `AGENTS.md` says errors are in English and the other modules answer in English, while the specification (assumptions A2 and A4) asks for Portuguese `detail` texts in the triage. No ADR records an exception. The same conflict explains the English `403` of the shared role guard ("Your role does not allow this operation."), which the spec's "every failure has a Portuguese `detail`" does not match. The code follows the spec until the owner decides.
+- **Sending real documents to the provider is not approved, and nothing in code enforces test-only use.** Setting `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` in any environment turns the endpoint on for real customer documents. Keeping it test-only depends on the people who configure the environment.
 
 - **Owner review (task 1.3).** The artifacts and the assumptions below are not reviewed, although the code is already written.
 - **Seller portfolio default.** The squad lead has not yet confirmed it (see the open question below).
@@ -140,7 +159,7 @@ None of these is done by this change document.
 - **Production model (ADR 0013).** Proposed only, on the branch `S2-03-model-adr`. There it is still numbered `0009` and cites this architecture as `0008`; both must be renumbered to `0013` and `0012`.
 - **Privacy assessment.** The requirement owner has not decided whether real customer documents may be sent to the provider. This branch also records no decision about sending the test documents used in the model run.
 - **ADR 0012.** Proposed; accepting it belongs to the requirement owner and the squad lead.
-- **Review, pull request, and archive (tasks 10.3 and 10.4).** Not done. The change is archived only after the pull request is merged and with explicit confirmation.
+- **Review, pull request, and archive (tasks 11.3 and 11.4).** Not done. The change is archived only after the pull request is merged and with explicit confirmation.
 
 ## Points for the specification owner (task 1.3 stays open)
 
@@ -160,6 +179,21 @@ Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. The
 ## Open question for the squad lead
 
 **For the squad lead, confirm this default or change it:** a seller's triage sees only the customers whose `sellerId` is the seller's id, and a customer without a seller is hidden from sellers and visible to managers.
+
+## Known limits
+
+Found in the independent reviews and recorded, not changed here. The full text is in `design.md`, under "Known limits". Each one is for the squad to decide later.
+
+| Limit                                                         | Effect                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A provider `400` that mentions a PDF is read as unreadable    | A valid PDF over the provider's page limit is reported as "Não foi possível ler este arquivo" and saved as `unreadable_pdf`, against the spec rule that a document is not rejected for its page count.                                    |
+| A PDF over the model's context window                         | The provider's error does not mention a PDF, so it answers `502` "Tente novamente". Retrying the same file fails the same way every time, and nothing says that the file is the cause.                                                    |
+| The PDF is sent again at every turn, with no prompt caching   | The input cost of a long PDF is up to about 6 times its size.                                                                                                                                                                             |
+| Closing the tab does not stop the work                        | A triage runs up to the 60-second deadline and 6 model calls after the person has gone, and nobody receives the answer.                                                                                                                   |
+| Concurrent triages are unbounded                              | Only the global limit of 100 requests per minute per IP applies. Each running triage holds the file, its base64 text, and the request body that the SDK builds at every turn, so many at once can use a lot of memory and provider quota. |
+| Provider failures all log as a bare `502`                     | A revoked key, a rate limit, an outage, exhausted turns, and a database failure in a tool cannot be told apart in the logs. A fixed category code with no provider text would fix it without leaking anything.                            |
+| The SDK adapter is cast and never tested against the real SDK | `as unknown as AnthropicSdk` turns off the compiler check, and the tests with the environment variables cover only the `503` paths. A request shape that drifts from the SDK passes every test and fails in production as a `502`.        |
+| The PDF check requires `%PDF-` at byte 0                      | The format allows the header in the first 1024 bytes, so a real file with leading bytes is refused as `not_a_pdf` with `422` and saved as not read.                                                                                       |
 
 ## Related artifacts
 

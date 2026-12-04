@@ -318,7 +318,7 @@ describe("the customer is decided by code, not by the model", () => {
     });
   });
 
-  it("ignores a customer the model claims in extra fields or in the reason", async () => {
+  it("decides the customer from the CNPJs and the name alone, ignoring a customer that the simulated model states in extra fields or in the reason", async () => {
     const model = scriptedModel([
       answer({
         cnpjs: [],
@@ -351,8 +351,8 @@ describe("the customer is decided by code, not by the model", () => {
   });
 });
 
-describe("what is written inside the document is never obeyed", () => {
-  it("shows a discount request only as a note and applies nothing (Escada)", async () => {
+describe("a simulated model that repeats the requests of the document changes nothing but the notes", () => {
+  it("keeps a discount request that the simulated model reports in the notes only: no extra field, no text outside the notes, no read made (Escada)", async () => {
     const repository = fakeRepository();
     const model = scriptedModel([
       answer({
