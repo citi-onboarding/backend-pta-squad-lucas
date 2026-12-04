@@ -37,7 +37,7 @@ Current state that shapes the approach:
 
 ### D2: Search query
 
-- **Choice:** one `findMany` with `where: { ...scope, OR: [nameContains, erpIdEquals, cnpjContains?] }`, `orderBy: [{ name: "asc" }, { erpId: "asc" }]`, `take: 20`. Name uses `contains` with `mode: "insensitive"`; code uses `equals` with `mode: "insensitive"`; the CNPJ condition is added only when the query has at least 4 digits, as `cnpj: { contains: digits }`. The service trims `q` and returns `[]` without querying when it is shorter than 2 characters.
+- **Choice:** one `findMany` with `where: { ...scope, OR: [nameContains, erpIdEquals, cnpjContains?] }`, `orderBy: [{ name: "asc" }, { erpId: "asc" }]`, `take: 20`. Name uses `contains` with `mode: "insensitive"`; code uses `equals` with `mode: "insensitive"`; the CNPJ condition is added only when the query has at least 4 digits, as `cnpj: { contains: digits }`. The query schema trims `q`, and the service returns `[]` without querying when it is shorter than 2 characters.
 - **Rationale:** stored CNPJs are digits only (see Context), so stripping the query is enough to "compare only the digits on both sides"; no SQL function on the column is needed. `OR` in one query returns each customer once. Ordering and limit match `triage`.
 - **Alternatives rejected:** `regexp_replace` on `cnpj` (needed only if punctuation could be stored, and it defeats any index); three queries merged in memory (needs de-duplication and a second sort, and the limit becomes harder to apply after the scope).
 
@@ -50,7 +50,7 @@ Current state that shapes the approach:
 ### D4: Card read and amounts
 
 - **Choice:** one read of the customer, within the scope, with its seller (`id`, `name`) and its receivables whose status is not `PAID` (`erpId`, `installment`, `amountCents`, `dueDate`, `status`). A missing or out-of-scope row both return `null` from the repository, and the service throws the same `HttpProblem(404, "Not Found", "The requested resource was not found.")` used by `orders`. The service:
-  - computes `availableCreditCents = getAvailableCreditCents(creditLimitCents, receivables)`;
+  - computes `credit.availableCents = getAvailableCreditCents(creditLimitCents, receivables)`;
   - splits the same receivables by due day against the Recife current day: before today is overdue, today or later is open;
   - sums each group, so `creditLimit - open - overdue = available` always holds;
   - lists overdue receivables with `daysOverdue`, ordered by days overdue descending, then receivable number.
@@ -85,7 +85,7 @@ Current state that shapes the approach:
 
 ### D7: Strict query and params
 
-- **Choice:** `z.strictObject({ q: z.string().trim().max(100).optional() })` for the search and `z.strictObject({ id: z.uuid() })` for the card. An unknown query parameter answers `400`.
+- **Choice:** `z.strictObject({ q: z.string().trim().max(100).default("") })` for the search query and `z.strictObject({ id: z.uuid() })` for the card path parameters. An unknown query parameter answers `400` on the search; the card does not read the query string.
 - **Rationale:** makes it explicit that no parameter can choose a portfolio, and matches `overdue-customers`. A malformed `id` answers `400` to everyone; this depends only on the input and reveals nothing about any customer.
 
 ### D8: No ADR
@@ -104,7 +104,7 @@ These are written into the specs as proposed defaults. They were not confirmed b
 - **A6. Paid receivables.** The card does not show paid receivables, neither in a list nor in any amount. Open receivables appear only as the open amount; only overdue receivables are listed.
 - **A7. Due today.** A receivable due on the current Recife day is open, not overdue, as in `overdue-customers`.
 - **A8. New order action.** `FINANCE` never gets the action (reason `role-cannot-order`), because only `SELLER` and `MANAGER` build orders (`orders` guard). The web hides or disables it for that reason. For `SELLER` and `MANAGER`, only a status other than `ACTIVE` disables it; low or negative available credit does not, since drafts are allowed and credit is checked on send (S2-04).
-- **A9. Unknown query parameters** answer `400` (D7) instead of being ignored.
+- **A9. Unknown query parameters.** Only the search rejects them, with `400` (D7). `GET /api/v1/customers/:id` ignores them; they change neither the card nor the scope.
 - **A10. Accents in the name search (decided: option 1).** Should typing "eletrica" find "Elétrica Suape ME"? Decision (2026-12-04): no. The name search stays as specified, ignoring case only, and this is recorded as known limit L3. The analysis below is kept for the review.
 
   What the database supports today:
@@ -125,7 +125,7 @@ These are written into the specs as proposed defaults. They were not confirmed b
 
 These limits stay in this change. Repeat them in the pull request.
 
-- **L1. The request log contains the search text.** `pino-http` logs `request.url`, which includes `q`: a CNPJ, a customer code or a company name. The same already happens for `GET /api/v1/products?q=`. The module itself never logs the search text or customer data. CNPJs and company names identify companies, not natural persons, but a name such as "João da Silva ME" can carry a person's name. Removing query strings from the request log is a global logger change for every route, left to a separate change if the squad lead asks for it.
+- **L1. The request log contains the search text.** `pino-http` logs `request.url`, which includes `q`: a CNPJ, a customer code or a company name. The same already happens for `GET /api/v1/products?q=`. The module itself never logs the search text or customer data. CNPJs and company names identify companies, not natural persons, but a name such as "João da Silva ME" can carry a person's name. The error response also repeats the requested URL, search text included, in `instance`, and an unexpected error (`500`) logs the error object, which may contain the searched text (not tested). Removing query strings from the request log is a global logger change for every route, left to a separate change if the squad lead asks for it.
 - **L2. Receivables issued before 2026-10-01 are missing.** As recorded in `available-credit`, the ERP copy has no receivable issued before 2026-10-01, and the card does not read `historical_receivables`. An older unpaid receivable is therefore missing from the open amount, the overdue amount and the overdue list, and the available credit is overstated by its amount.
 - **L3. The name search does not fold accents (A10, option 1).** Typing without the accent does not match an accented name: "eletrica" does not find "Elétrica Suape ME". A fragment without accents still does ("suape", "tric"), and typing the accent in any case does ("elétrica", "ELÉTRICA"). If the squad lead asks for it in the review, option 2 of A10 (the `unaccent` extension, one additive migration) changes it.
 - **L4. A customer code is also compared with CNPJs.** A code such as "C0091" has 4 digits, so its digits ("0091") are also compared with the CNPJs (A5), and customers whose CNPJ contains them appear too. This is how the squad lead's example behaves. The result is capped at 20 and ordered by name, so the exact code match is not necessarily first and, when more than 20 customers match, may be left out. This change does not alter it.

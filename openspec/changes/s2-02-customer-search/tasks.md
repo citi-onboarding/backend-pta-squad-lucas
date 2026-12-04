@@ -34,6 +34,7 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [ ] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation (not done this way: the developer gave the Refactor instructions directly, without that explanation first)
 - [x] 3.6 Refactor: keep the query building readable (one `OR`, one place for the 2-character, 4-digit, 100-character and 20-result constants); run the cycle 1 and 2 tests and `pnpm typecheck` and record that they stay green
 - [x] 3.7 STOP: explain cycle 3 Red in Portuguese and wait for confirmation
+- [x] 3.8 Characterization tests added before the final review, in `src/app/create-app-customers.integration.test.ts`; they passed at once because the code already existed, so they are not Red evidence: results for exactly 2 characters; the seller scope when searching by code and by CNPJ digits; 100 characters accepted, with the limit applied after trimming; `BLOCKED`, `INACTIVE` and `PROSPECT` customers in the results; spaces at the ends of `q`; `_` and `\` as plain text in the code filter (60 of 60 passing with `TZ=UTC`)
 
 ## 4. Cycle 3 — Card content
 
@@ -48,12 +49,12 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [x] 4.4 Green: read the unpaid receivables with the card, compute the available credit with `getAvailableCreditCents`, split by Recife day (`customer-dates.ts`), build the overdue list, `newOrder` and `risk: null`; update `customers.openapi.ts`; run `pnpm openapi:generate`; run the tests and record that they pass
 - [ ] 4.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation (not done this way: the developer confirmed in advance and asked for the explanation without waiting)
 - [x] 4.6 Refactor: simplify the amount and date code without changing behavior; run every test of the module and `pnpm typecheck` and record that they stay green
-- [ ] 4.7 STOP: explain the Consolidation phase in Portuguese and wait for confirmation
+- [ ] 4.7 STOP: explain the Consolidation phase in Portuguese and wait for confirmation (not done this way: the developer confirmed in advance and asked for the explanation without waiting)
 
 ## 5. Consolidation and verification
 
 - [ ] 5.1 Run `pnpm format:check`, `pnpm verify` (typecheck, lint, tests, architecture, `spec:validate`, `openapi:check`, skills check), `pnpm test:coverage`, `pnpm test:integration` and `pnpm build`, and `pnpm exec openspec validate s2-02-customer-search --strict --no-interactive`
-- [ ] 5.2 Confirm that no log line written by the module contains the search text or customer data
-- [ ] 5.3 Write `docs/changes/s2-02-customer-search.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and decide on an ADR (D8)
+- [x] 5.2 Confirm that no log line written by the module contains the search text or customer data (the module writes no log line; the request log and the global error handler are outside the module, see L1)
+- [x] 5.3 Write `docs/changes/s2-02-customer-search.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and decide on an ADR (D8)
 - [ ] 5.4 Prepare the pull request; repeat there the known limits L1 (the request log contains the search text), L2 (receivables before 2026-10-01 are missing), L3 (the name search does not fold accents; option 2 of A10 changes it if the lead asks) and L4 (the digits of a customer code are also compared with CNPJs), that the card reads the last synchronization, and the `paid_at` versus `status` difference with `overdue-customers`
 - [ ] 5.5 Ask the user for explicit confirmation before archiving the change
