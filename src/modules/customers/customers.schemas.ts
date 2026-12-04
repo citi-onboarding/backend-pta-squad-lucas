@@ -38,6 +38,12 @@ export const customerSearchResultSchema = z.strictObject({
   customers: z.array(customerSummarySchema),
 });
 
+// Why the caller cannot start a new order (RN-02).
+export const NEW_ORDER_BLOCKS = {
+  customerNotActive: "customer-not-active",
+  roleCannotOrder: "role-cannot-order",
+} as const;
+
 // Amounts may be zero or negative: they are shown as the ERP sends them.
 export const customerCardSchema = z.strictObject({
   ...customerSummarySchema.shape,
@@ -59,7 +65,7 @@ export const customerCardSchema = z.strictObject({
   ),
   newOrder: z.strictObject({
     allowed: z.boolean(),
-    reason: z.enum(["customer-not-active", "role-cannot-order"]).nullable(),
+    reason: z.enum(NEW_ORDER_BLOCKS).nullable(),
   }),
   // Reserved for the churn risk band and its main reason (F27).
   risk: z.null(),

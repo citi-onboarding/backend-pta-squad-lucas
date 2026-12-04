@@ -12,12 +12,22 @@ import {
 openApiRegistry.register("CustomerSummary", customerSummarySchema);
 openApiRegistry.register("CustomerCard", customerCardSchema);
 
+// Both routes share the session requirement and the access guard.
+const security = [{ bearerAuth: [] }, { cookieAuth: [] }];
+const accessResponses = {
+  401: { description: "Authentication is required", content: problemContent },
+  403: {
+    description: "Seller, manager or finance role is required",
+    content: problemContent,
+  },
+};
+
 openApiRegistry.registerPath({
   method: "get",
   path: "/api/v1/customers/{id}",
   tags: ["Customers"],
   summary: "Read the card of one customer",
-  security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  security,
   request: { params: customerParamsSchema },
   responses: {
     200: {
@@ -26,11 +36,7 @@ openApiRegistry.registerPath({
       content: { "application/json": { schema: customerCardSchema } },
     },
     400: { description: "Invalid customer ID", content: problemContent },
-    401: { description: "Authentication is required", content: problemContent },
-    403: {
-      description: "Seller, manager or finance role is required",
-      content: problemContent,
-    },
+    ...accessResponses,
     404: {
       description: "The customer is missing or outside the caller's portfolio",
       content: problemContent,
@@ -43,7 +49,7 @@ openApiRegistry.registerPath({
   path: "/api/v1/customers",
   tags: ["Customers"],
   summary: "Search customers by name, customer code or CNPJ",
-  security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  security,
   request: { query: customerSearchQuerySchema },
   responses: {
     200: {
@@ -53,10 +59,6 @@ openApiRegistry.registerPath({
       },
     },
     400: { description: "Invalid query parameters", content: problemContent },
-    401: { description: "Authentication is required", content: problemContent },
-    403: {
-      description: "Seller, manager or finance role is required",
-      content: problemContent,
-    },
+    ...accessResponses,
   },
 });

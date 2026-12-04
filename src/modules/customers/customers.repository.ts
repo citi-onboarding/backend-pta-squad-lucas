@@ -43,6 +43,18 @@ const summarySelect = {
   seller: { select: { id: true, name: true } },
 } as const;
 
+// Unpaid is any status but PAID, as in the available credit (RN-01).
+const unpaidReceivables = {
+  where: { status: { not: "PAID" } },
+  select: {
+    erpId: true,
+    installment: true,
+    amountCents: true,
+    dueDate: true,
+    status: true,
+  },
+} as const;
+
 export class PrismaCustomersRepository implements CustomersRepository {
   constructor(private readonly database: Database) {}
 
@@ -66,17 +78,7 @@ export class PrismaCustomersRepository implements CustomersRepository {
         ...summarySelect,
         erpSellerName: true,
         creditLimitCents: true,
-        // Unpaid is any status but PAID, as in the available credit (RN-01).
-        receivables: {
-          where: { status: { not: "PAID" } },
-          select: {
-            erpId: true,
-            installment: true,
-            amountCents: true,
-            dueDate: true,
-            status: true,
-          },
-        },
+        receivables: unpaidReceivables,
       },
     });
   }

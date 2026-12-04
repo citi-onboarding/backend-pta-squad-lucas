@@ -3,7 +3,7 @@ import type { CreditReceivable } from "../../shared/credit/available-credit.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import type { RequestIdentity } from "../../shared/http/request-identity.js";
 import { calendarDate, daysOverdue } from "./customer-dates.js";
-import { SEARCH_RULES } from "./customers.schemas.js";
+import { NEW_ORDER_BLOCKS, SEARCH_RULES } from "./customers.schemas.js";
 import type { CustomerCard, CustomerSummary } from "./customers.schemas.js";
 
 // Which customers a request may reach: every one, or one seller's portfolio.
@@ -72,13 +72,47 @@ function newOrderFor(
   reader: CustomerReader,
   status: CustomerSummary["status"],
 ): CustomerCard["newOrder"] {
+  // The role comes first: finance cannot order, whatever the customer status.
   if (reader.role === "FINANCE") {
-    return { allowed: false, reason: "role-cannot-order" };
+    return { allowed: false, reason: NEW_ORDER_BLOCKS.roleCannotOrder };
   }
   if (status !== "ACTIVE") {
-    return { allowed: false, reason: "customer-not-active" };
+    return { allowed: false, reason: NEW_ORDER_BLOCKS.customerNotActive };
   }
   return { allowed: true, reason: null };
+}
+
+// The due date decides, not the stored status. A receivable due today is open:
+// it can still be paid today.
+function splitByDueDate(receivables: CardReceivable[], now: Date) {
+  const dated = receivables.map((receivable) => ({
+    ...receivable,
+    daysOverdue: daysOverdue(receivable.dueDate, now),
+  }));
+  return {
+    open: dated.filter((receivable) => receivable.daysOverdue <= 0),
+    overdue: dated.filter((receivable) => receivable.daysOverdue > 0),
+  };
+}
+
+function totalCents(receivables: CardReceivable[]): number {
+  return receivables.reduce((total, { amountCents }) => total + amountCents, 0);
+}
+
+// Longest overdue first, as the most urgent to collect. The receivable number
+// breaks ties, so the order never depends on how the database returned them.
+function overdueList(
+  overdue: ReturnType<typeof splitByDueDate>["overdue"],
+): CustomerCard["overdueReceivables"] {
+  return overdue
+    .toSorted((a, b) => b.daysOverdue - a.daysOverdue || a.erpId - b.erpId)
+    .map((receivable) => ({
+      erpId: receivable.erpId,
+      installment: receivable.installment,
+      amountCents: receivable.amountCents,
+      dueDate: calendarDate(receivable.dueDate),
+      daysOverdue: receivable.daysOverdue,
+    }));
 }
 
 function toCard(
@@ -86,36 +120,16 @@ function toCard(
   reader: CustomerReader,
   now: Date,
 ): CustomerCard {
-  let openCents = 0;
-  let overdueCents = 0;
-  const overdueReceivables: CustomerCard["overdueReceivables"] = [];
-  for (const { erpId, installment, amountCents, dueDate } of receivables) {
-    const days = daysOverdue(dueDate, now);
-    if (days <= 0) {
-      openCents += amountCents;
-      continue;
-    }
-    overdueCents += amountCents;
-    overdueReceivables.push({
-      erpId,
-      installment,
-      amountCents,
-      dueDate: calendarDate(dueDate),
-      daysOverdue: days,
-    });
-  }
-  overdueReceivables.sort(
-    (a, b) => b.daysOverdue - a.daysOverdue || a.erpId - b.erpId,
-  );
+  const { open, overdue } = splitByDueDate(receivables, now);
   return {
     ...customer,
     credit: {
       limitCents: creditLimitCents,
-      openCents,
-      overdueCents,
+      openCents: totalCents(open),
+      overdueCents: totalCents(overdue),
       availableCents: getAvailableCreditCents(creditLimitCents, receivables),
     },
-    overdueReceivables,
+    overdueReceivables: overdueList(overdue),
     newOrder: newOrderFor(reader, customer.status),
     risk: null,
   };

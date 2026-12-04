@@ -46,8 +46,8 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [x] 4.2 Run the new tests and record that they fail for the expected reasons
 - [ ] 4.3 STOP: explain the Green phase in Portuguese and wait for confirmation (not done this way: the developer confirmed in advance and asked for the explanation without waiting)
 - [x] 4.4 Green: read the unpaid receivables with the card, compute the available credit with `getAvailableCreditCents`, split by Recife day (`customer-dates.ts`), build the overdue list, `newOrder` and `risk: null`; update `customers.openapi.ts`; run `pnpm openapi:generate`; run the tests and record that they pass
-- [ ] 4.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
-- [ ] 4.6 Refactor: simplify the amount and date code without changing behavior; run every test of the module and `pnpm typecheck` and record that they stay green
+- [ ] 4.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation (not done this way: the developer confirmed in advance and asked for the explanation without waiting)
+- [x] 4.6 Refactor: simplify the amount and date code without changing behavior; run every test of the module and `pnpm typecheck` and record that they stay green
 - [ ] 4.7 STOP: explain the Consolidation phase in Portuguese and wait for confirmation
 
 ## 5. Consolidation and verification
