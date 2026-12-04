@@ -235,7 +235,10 @@ export function createApp(options: CreateAppOptions): Express {
     "/api/v1/customers",
     createCustomersRouter({
       accessGuard: requireRole("SELLER", "MANAGER", "FINANCE"),
-      service: new CustomersService(new PrismaCustomersRepository(database)),
+      service: new CustomersService(
+        new PrismaCustomersRepository(database),
+        options.now ?? (() => new Date()),
+      ),
     }),
   );
 

@@ -38,11 +38,31 @@ export const customerSearchResultSchema = z.strictObject({
   customers: z.array(customerSummarySchema),
 });
 
+// Amounts may be zero or negative: they are shown as the ERP sends them.
 export const customerCardSchema = z.strictObject({
-  id: z.uuid(),
-  erpId: z.string(),
-  name: z.string(),
-  status: customerStatusSchema,
+  ...customerSummarySchema.shape,
+  erpSellerName: z.string().nullable(),
+  credit: z.strictObject({
+    limitCents: z.int(),
+    openCents: z.int(),
+    overdueCents: z.int(),
+    availableCents: z.int(),
+  }),
+  overdueReceivables: z.array(
+    z.strictObject({
+      erpId: z.int(),
+      installment: z.string(),
+      amountCents: z.int(),
+      dueDate: z.iso.date(),
+      daysOverdue: z.int().positive(),
+    }),
+  ),
+  newOrder: z.strictObject({
+    allowed: z.boolean(),
+    reason: z.enum(["customer-not-active", "role-cannot-order"]).nullable(),
+  }),
+  // Reserved for the churn risk band and its main reason (F27).
+  risk: z.null(),
 });
 
 export type CustomerSummary = z.infer<typeof customerSummarySchema>;

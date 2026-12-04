@@ -62,7 +62,22 @@ export class PrismaCustomersRepository implements CustomersRepository {
   findCustomer(scope: CustomerScope, customerId: string) {
     return this.database.customer.findFirst({
       where: { ...portfolioFilter(scope), id: customerId },
-      select: { id: true, erpId: true, name: true, status: true },
+      select: {
+        ...summarySelect,
+        erpSellerName: true,
+        creditLimitCents: true,
+        // Unpaid is any status but PAID, as in the available credit (RN-01).
+        receivables: {
+          where: { status: { not: "PAID" } },
+          select: {
+            erpId: true,
+            installment: true,
+            amountCents: true,
+            dueDate: true,
+            status: true,
+          },
+        },
+      },
     });
   }
 }
