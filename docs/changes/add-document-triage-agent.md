@@ -84,7 +84,11 @@ Run on 2026-12-03, after the merge of `develop`, the access rule, and the seller
 | `pnpm spec:validate`     | `Totals: 23 passed, 0 failed (23 items)`                                                                                              |
 | `pnpm build`             | exit 0                                                                                                                                |
 
-Not run again: `pnpm test:container` (needed because the migration folder was renamed) and `pnpm format:check` (`prettier --check --end-of-line auto` passes on the changed files).
+`pnpm test:container` passed: `20261203120000_s2_01_manager_order_drafts` and the renamed `20261203180000_s2_03_unread_documents` applied on a fresh database, then `Production container smoke test passed.`
+
+`pnpm format:check` exits 1 on this Windows checkout (`Code style issues found in 204 files`) because of CRLF line endings (`core.autocrlf=true`); `pnpm exec prettier --check . --end-of-line auto` passes. Runs used Node 24; the repository asks for Node 22.
+
+Coverage of `src/modules/triage` (all triage unit and integration tests, 11 files, 258 tests): 98.59% statements, 93.91% branches, 100% functions, 98.56% lines. `pnpm test:coverage` itself measures only `src/shared`.
 
 The results below are older: they predate the merge, the access rule, and the portfolio rule.
 
