@@ -23,6 +23,7 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 | Number | Title                                                                                                                                    | Status   | Superseded by |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------- |
+| 0008   | [Churn risk prediction model, risk-band thresholds, and weekly recalculation architecture](0008-churn-risk-model.md)                     | Proposed | —             |
 | 0001   | Sprint 1 data model                                                                                                                      | Accepted | —             |
 | 0002   | [ERP API access contract, retry policy, and error handling](0002-erp-api-access.md)                                                      | Proposed | —             |
 | 0003   | [ERP synchronization strategy and run results](0003-erp-sync-strategy.md)                                                                | Proposed | —             |
