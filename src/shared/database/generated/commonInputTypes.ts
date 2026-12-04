@@ -402,6 +402,23 @@ export type BoolNullableWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedBoolNullableFilter<$PrismaModel>
 }
 
+export type EnumUnreadDocumentReasonFilter<$PrismaModel = never> = {
+  equals?: $Enums.UnreadDocumentReason | Prisma.EnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  in?: $Enums.UnreadDocumentReason[] | Prisma.ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  notIn?: $Enums.UnreadDocumentReason[] | Prisma.ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumUnreadDocumentReasonFilter<$PrismaModel> | $Enums.UnreadDocumentReason
+}
+
+export type EnumUnreadDocumentReasonWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.UnreadDocumentReason | Prisma.EnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  in?: $Enums.UnreadDocumentReason[] | Prisma.ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  notIn?: $Enums.UnreadDocumentReason[] | Prisma.ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumUnreadDocumentReasonWithAggregatesFilter<$PrismaModel> | $Enums.UnreadDocumentReason
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumUnreadDocumentReasonFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumUnreadDocumentReasonFilter<$PrismaModel>
+}
+
 export type NestedStringFilter<$PrismaModel = never> = {
   equals?: string | Prisma.StringFieldRefInput<$PrismaModel>
   in?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
@@ -774,6 +791,23 @@ export type NestedBoolNullableWithAggregatesFilter<$PrismaModel = never> = {
   _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
   _min?: Prisma.NestedBoolNullableFilter<$PrismaModel>
   _max?: Prisma.NestedBoolNullableFilter<$PrismaModel>
+}
+
+export type NestedEnumUnreadDocumentReasonFilter<$PrismaModel = never> = {
+  equals?: $Enums.UnreadDocumentReason | Prisma.EnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  in?: $Enums.UnreadDocumentReason[] | Prisma.ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  notIn?: $Enums.UnreadDocumentReason[] | Prisma.ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumUnreadDocumentReasonFilter<$PrismaModel> | $Enums.UnreadDocumentReason
+}
+
+export type NestedEnumUnreadDocumentReasonWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.UnreadDocumentReason | Prisma.EnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  in?: $Enums.UnreadDocumentReason[] | Prisma.ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  notIn?: $Enums.UnreadDocumentReason[] | Prisma.ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumUnreadDocumentReasonWithAggregatesFilter<$PrismaModel> | $Enums.UnreadDocumentReason
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumUnreadDocumentReasonFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumUnreadDocumentReasonFilter<$PrismaModel>
 }
 
 

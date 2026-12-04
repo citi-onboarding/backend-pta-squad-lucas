@@ -86,3 +86,11 @@ export const HistoricalReceivableStatus = {
 } as const
 
 export type HistoricalReceivableStatus = (typeof HistoricalReceivableStatus)[keyof typeof HistoricalReceivableStatus]
+
+
+export const UnreadDocumentReason = {
+  not_a_pdf: 'not_a_pdf',
+  unreadable_pdf: 'unreadable_pdf'
+} as const
+
+export type UnreadDocumentReason = (typeof UnreadDocumentReason)[keyof typeof UnreadDocumentReason]

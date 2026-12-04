@@ -112,6 +112,11 @@ export type LoadIssue = Prisma.LoadIssueModel
  */
 export type ChurnFeature = Prisma.ChurnFeatureModel
 /**
+ * Model UnreadDocument
+ * 
+ */
+export type UnreadDocument = Prisma.UnreadDocumentModel
+/**
  * Model ExampleItem
  * 
  */

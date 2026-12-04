@@ -17,6 +17,8 @@ export function createTestEnvironment(
     ERP_REQUEST_TIMEOUT_MS: 60_000,
     ERP_SYNC_ENABLED: false,
     ADMIN_API_TOKEN: undefined,
+    ANTHROPIC_API_KEY: undefined,
+    ANTHROPIC_MODEL: undefined,
     corsOrigins: ["http://localhost:5173"],
     ...overrides,
   };
