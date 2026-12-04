@@ -47,10 +47,10 @@ describe("triage read repository: customers", () => {
       ],
     });
 
-    const rows = await createTriageReadRepository(database).findCustomers(
-      { cnpj },
-      20,
-    );
+    const rows = await createTriageReadRepository(
+      database,
+      "all",
+    ).findCustomers({ cnpj }, 20);
 
     expect(rows.map((row) => row.erpId)).toEqual(["Z-0", "Z-1", "Z-2"]);
   });
@@ -65,10 +65,10 @@ describe("triage read repository: customers", () => {
       ],
     });
 
-    const rows = await createTriageReadRepository(database).findCustomers(
-      { name: word },
-      20,
-    );
+    const rows = await createTriageReadRepository(
+      database,
+      "all",
+    ).findCustomers({ name: word }, 20);
 
     expect(rows.map((row) => row.name)).toEqual([
       `Comercial ${word.toUpperCase()} Ltda`,
@@ -87,10 +87,10 @@ describe("triage read repository: customers", () => {
       ),
     });
 
-    const rows = await createTriageReadRepository(database).findCustomers(
-      { name: word },
-      20,
-    );
+    const rows = await createTriageReadRepository(
+      database,
+      "all",
+    ).findCustomers({ name: word }, 20);
 
     expect(rows).toHaveLength(20);
     expect(rows[0]?.erpId).toBe(`L-${word}-00`);
@@ -127,10 +127,10 @@ describe("triage read repository: receivables", () => {
       data: receivableData({ customerId: other.id }),
     });
 
-    const rows = await createTriageReadRepository(database).listReceivables(
-      customer.id,
-      20,
-    );
+    const rows = await createTriageReadRepository(
+      database,
+      "all",
+    ).listReceivables(customer.id, 20);
 
     expect(rows.map((row) => row.id)).toEqual([
       sameDayLow.id,
@@ -150,10 +150,10 @@ describe("triage read repository: receivables", () => {
       }),
     });
 
-    const [row] = await createTriageReadRepository(database).listReceivables(
-      customer.id,
-      20,
-    );
+    const [row] = await createTriageReadRepository(
+      database,
+      "all",
+    ).listReceivables(customer.id, 20);
 
     expect(row).toMatchObject({
       status: "OPEN",
@@ -173,10 +173,10 @@ describe("triage read repository: receivables", () => {
       });
     }
 
-    const rows = await createTriageReadRepository(database).listReceivables(
-      customer.id,
-      20,
-    );
+    const rows = await createTriageReadRepository(
+      database,
+      "all",
+    ).listReceivables(customer.id, 20);
 
     expect(rows).toHaveLength(20);
   });
@@ -195,7 +195,7 @@ describe("triage read repository: products", () => {
       ],
     });
 
-    const rows = await createTriageReadRepository(database).listProducts(
+    const rows = await createTriageReadRepository(database, "all").listProducts(
       word.toUpperCase(),
       20,
     );
@@ -212,7 +212,7 @@ describe("triage read repository: products", () => {
       ),
     });
 
-    const rows = await createTriageReadRepository(database).listProducts(
+    const rows = await createTriageReadRepository(database, "all").listProducts(
       word,
       20,
     );
@@ -251,10 +251,10 @@ describe("triage read repository: contracts", () => {
       data: contractData({ customerId: other.id }),
     });
 
-    const rows = await createTriageReadRepository(database).listContracts(
-      customer.id,
-      20,
-    );
+    const rows = await createTriageReadRepository(
+      database,
+      "all",
+    ).listContracts(customer.id, 20);
 
     expect(rows.map((row) => row.id)).toEqual([earlyA.id, earlyB.id, late.id]);
   });
@@ -270,10 +270,10 @@ describe("triage read repository: contracts", () => {
       }),
     });
 
-    const [row] = await createTriageReadRepository(database).listContracts(
-      customer.id,
-      20,
-    );
+    const [row] = await createTriageReadRepository(
+      database,
+      "all",
+    ).listContracts(customer.id, 20);
 
     expect(row).toMatchObject({
       noticeDays: 45,
@@ -349,7 +349,7 @@ describe("triage read repository is read-only", () => {
       ]);
     const before = await countRows();
     const { wrapped, calls } = recordCalls(database);
-    const repository = createTriageReadRepository(wrapped);
+    const repository = createTriageReadRepository(wrapped, "all");
 
     await repository.findCustomers({ name: "Loja" }, 20);
     await repository.findCustomers({ cnpj: customer.cnpj }, 20);

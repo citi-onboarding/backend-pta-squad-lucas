@@ -4,7 +4,7 @@ date: 2026-12-02
 status: in-progress
 owners: []
 tags: [triage, ai-agent, pdf, f18, s2-03, rn-10, rn-19]
-related_adrs: [ADR-0008]
+related_adrs: [ADR-0012]
 openspec_change: openspec/changes/add-document-triage-agent/
 ---
 
@@ -16,8 +16,8 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 
 ## Change made
 
-- **Endpoint.** `POST /api/v1/triage` receives one PDF in the `file` field of a `multipart/form-data` request (10 MiB limit, kept in memory and never written to disk). The specified guard is `requireRole("SELLER", "MANAGER")`, run before the upload is read. **Not implemented yet:** the code still uses `requireRole("ADMIN")` until tasks 8.1 to 8.3 of `tasks.md` are done.
-- **Seller portfolio (specified, not implemented yet; tasks 9.1 to 9.3).** A `SELLER` sees only the customers whose `sellerId` is the signed-in user's id; a `MANAGER` sees all customers (`RN-08`, PRD section 4.2). It applies to the tools and to the decision lookups, so another seller's customer is simply not found. Assumption: A customer without a seller is hidden from sellers and visible to managers.
+- **Endpoint.** `POST /api/v1/triage` receives one PDF in the `file` field of a `multipart/form-data` request (10 MiB limit, kept in memory and never written to disk). It sits behind `requireRole("SELLER", "MANAGER")`, so the guard runs before the upload is read.
+- **Seller portfolio.** A `SELLER` sees only the customers whose `sellerId` is the signed-in user's id; a `MANAGER` sees all customers (`RN-08`, PRD section 4.2). The scope is built from the session on every request and is part of every customer query of the tools and of the decision lookups, before the record limits, so another seller's customer is simply not found. A customer without a seller is hidden from sellers and visible to managers (an assumption, see the open question). `sellerId` is filled by the ERP synchronization (and when a seller account is registered), following the portfolio ADR `docs/adr/0008-customer-portfolio-authorization.md`.
 - **Access rule changed from "only ADMIN".** The client's PRD section 4.2 gives "subir documentos na triagem" to the Vendedor and "tudo o que o vendedor pode, para todos os clientes" to the Gerente comercial, US-018 says "Como vendedor ou gerente", and the squad lead confirmed it in person.
 - **Module `src/modules/triage`.**
   - `triage.router.ts` handles only HTTP and the upload errors, and checks the file read from the body with `uploadedFileSchema`.
@@ -30,7 +30,7 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
   - `triage.schemas.ts` and `triage.openapi.ts` hold the Zod schemas that both validate the result and generate `openapi.json`. `scripts/generate-openapi.ts` and `scripts/check-openapi.ts` import `triage.openapi.js`, so the route is in the committed `openapi.json` and `pnpm openapi:check` compares it.
 - **The PDF is sent natively to the model** as a base64 document block. The backend has no OCR or text extraction.
 - **The customer is decided by code, not by the model.** The model only reports the CNPJs and the customer name written in the document. The code does not check them against the text of the PDF (see the risks). Code keeps valid 14-digit CNPJs and decides `confirmed`, `needs_choice` (at most 10 options), or `not_found`.
-- **Additive migration** `20261202120000_s2_03_unread_documents`: the enum `UnreadDocumentReason` (`not_a_pdf`, `unreadable_pdf`) and the table `unread_documents` (`id`, `created_at`, `reason`, `mime_type`, `size_bytes`, `requested_by_id`, with a foreign key to `users`). No applied migration was touched.
+- **Additive migration** `20261203180000_s2_03_unread_documents`: the enum `UnreadDocumentReason` (`not_a_pdf`, `unreadable_pdf`) and the table `unread_documents` (`id`, `created_at`, `reason`, `mime_type`, `size_bytes`, `requested_by_id`, with a foreign key to `users`). No applied migration was touched. The folder was first named `20261202120000_s2_03_unread_documents`; it was renamed, with the same SQL, to come after `20261203120000_s2_01_manager_order_drafts` from `develop`. A local database that applied the old name has to be reset.
 - **Configuration and wiring.** `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` are optional environment variables. `create-app.ts` builds the provider client from them, or accepts a simulated `triageModel` in tests. Dependencies added: `@anthropic-ai/sdk` 1.15.0, `multer` 2.5.0, `@types/multer` 2.3.0.
 - **Privacy details beyond the specification.**
   - A tool name chosen by the model is shown in the steps and in the logs only when it is one of the offered tools. Otherwise it appears as `unknown`. A single function, `safeToolName`, applies this rule in both places.
@@ -41,7 +41,7 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - A readable PDF answers `200` with `classification` (`order`, `contract`, or `other`), `reason`, `customer` (`outcome`, `match`, `options`), `notes`, and `steps`.
 - Exactly one valid CNPJ that matches exactly one customer answers `confirmed`. Several valid CNPJs, several matches, or a name-only match answer `needs_choice`. Nothing found answers `not_found`.
 - A request written inside the document, such as a discount, appears only as a note and changes nothing. Computed credit, overdue, or contract status never appear in the result.
-- Without credentials the answer is `401`. For `ADMIN` and `FINANCE` it is `403`; `SELLER` and `MANAGER` are accepted (specified, not implemented yet). The static administrator token grants nothing here. Both happen before any upload parsing or model call.
+- Without credentials the answer is `401`. For `ADMIN` and `FINANCE` it is `403`; `SELLER` and `MANAGER` are accepted. The static administrator token grants nothing here. Both happen before any upload parsing or model call.
 - A missing file, a file in another field, more than one file, or a request that is not multipart answers `400`. A file above 10 MiB answers `413`, and `413` wins over `422` and `503`. A file of exactly 10 MiB is accepted.
 - A file that is not a PDF (checked by its `%PDF-` signature, whatever its name or declared type) or that is empty answers `422` "Não foi possível ler este arquivo", and one not-read record is saved. A PDF that the provider rejects as unreadable answers the same `422` and is saved as `unreadable_pdf`. A failure to save the record does not change the `422`.
 - When no model is configured, a readable PDF answers `503`. The file check happens first, so an unreadable file still answers `422` and is recorded.
@@ -55,12 +55,11 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - **Database.** One additive migration (a table, an enum, and a foreign key). Rollback would be a corrective migration that drops the table; the previous code ignores it.
 - **Environment and compatibility.** Two optional variables. Environments without them keep working, and only this endpoint answers `503`. The Prisma client was regenerated.
 - **Dependencies.** Three packages added, listed above.
-- **Security.** Only sellers and sales managers may call it (specified; the code still allows only administrators). The agent has read-only tools and the customer outcome is decided by code, which limits the effect of prompt injection. The key is used only to build the provider client.
+- **Security.** Only sellers and sales managers can call it, and a seller reads only their own portfolio. The agent has read-only tools and the customer outcome is decided by code, which limits the effect of prompt injection. The key is used only to build the provider client.
 - **Privacy risk, for the requirement owner to assess before real use.** The uploaded PDF, and the customer, receivable, product, and contract rows the tools return, are sent to the model provider (Anthropic). This change does not decide whether that is acceptable for real customer documents.
 - **Known risks and observations.**
   - **A manipulated model can make code confirm a customer that the PDF does not name.** A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and a seller or sales manager sees the result, with its reason and steps, before any later change persists it.
-  - **The portfolio rule is not implemented yet.** Today the customer lookups and the four tools search all customers.
-  - **`Customer.sellerId` is not filled in this branch.** The code that fills it is on `develop`. Until it is merged, a seller restricted by it would find no customer.
+  - **The portfolio rule depends on `Customer.sellerId`.** `sellerId` is filled by the ERP synchronization (and when a seller account is registered), following the portfolio ADR `docs/adr/0008-customer-portfolio-authorization.md`, on which this rule is based. A customer that is not linked is hidden from its seller.
   - **Markdown around the JSON.** A real model may wrap its JSON answer in a markdown code block. That makes the answer invalid, and the corrective retry costs a turn out of the 6. The prompt asks for plain JSON, but no real model has been run yet.
   - **"Read-only" is guaranteed by tests, not by the compiler.** The read repository receives the whole database client, so a future edit could add a write without a type error. Tests prove that the offered tools only read.
   - **Long PDFs may end in `504`.** No page-count rule exists.
@@ -72,7 +71,22 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 
 ## Validations executed
 
-The results below predate the access rule change to `SELLER` and `MANAGER` and the seller portfolio rule. Their tests were written afterwards (Red, tasks 8.1 and 9.1) and fail until the production code exists.
+Run on 2026-12-03, after the merge of `develop`, the access rule, and the seller portfolio:
+
+| Command                  | Result                                                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm exec tsc --noEmit` | no errors                                                                                                                             |
+| `pnpm lint`              | no findings                                                                                                                           |
+| `pnpm test:coverage`     | `Test Files 47 passed (47)`, `Tests 579 passed (579)`; `All files` 97.56% statements, 95.58% branches, 98.03% functions, 97.48% lines |
+| `pnpm test:integration`  | `Test Files 28 passed (28)`, `Tests 339 passed (339)`                                                                                 |
+| `pnpm test:architecture` | `Tests 3 passed (3)`                                                                                                                  |
+| `pnpm openapi:check`     | passed                                                                                                                                |
+| `pnpm spec:validate`     | `Totals: 23 passed, 0 failed (23 items)`                                                                                              |
+| `pnpm build`             | exit 0                                                                                                                                |
+
+Not run again: `pnpm test:container` (needed because the migration folder was renamed) and `pnpm format:check` (`prettier --check --end-of-line auto` passes on the changed files).
+
+The results below are older: they predate the merge, the access rule, and the portfolio rule.
 
 Run in the final pass of this change, on 2026-12-02:
 
@@ -107,9 +121,7 @@ Run on the final code, after the review fixes and the last edit of `design.md`:
 
 The `format:check` failure comes from line endings: the working copy on this Windows machine uses CRLF (`core.autocrlf=true`) and Prettier expects LF. With `--end-of-line auto` every file passes. CI checks out on Linux, so this was not reproduced there.
 
-Not run by the author of this change:
-
-- `pnpm test:integration`: needs Docker and covers the not-read table, its repository, and the application with the real session guard and database. The owner runs it. Pending.
+At that time `pnpm test:integration` had not been run in full. It has been now, see above.
 
 ## Points for the specification owner (task 1.3 stays open)
 
@@ -133,18 +145,18 @@ Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. The
 - Design: `openspec/changes/add-document-triage-agent/design.md`
 - Tasks: `openspec/changes/add-document-triage-agent/tasks.md`
 - Specification: `openspec/changes/add-document-triage-agent/specs/document-triage/`
-- Related ADRs: [ADR-0008](../adr/0008-document-triage-agent-architecture.md), proposed, for the agent architecture. The ADR for the production model (0009) is pending: it depends on the run with the 18 test PDFs and does not exist yet.
+- Related ADRs: [ADR-0012](../adr/0012-document-triage-agent-architecture.md), proposed, for the agent architecture, and [ADR-0008](../adr/0008-customer-portfolio-authorization.md), from `develop`, for the portfolio link. The ADR for the production model (0013) is pending: it depends on the run with the 18 test PDFs and does not exist yet.
 
 ## Usage
 
 - Set `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` in the backend environment. Both are optional; without them the endpoint answers `503` for a readable PDF.
-- Sign in as a seller (who finds only their own customers, after tasks 9.1 to 9.3) or sales manager (after tasks 8.1 to 8.3; until then, as an administrator) and send `POST /api/v1/triage` as `multipart/form-data` with one PDF in the field `file`. The Bearer access token or the session cookie is accepted. The static administrator token is not.
+- Sign in as a seller (who finds only their own customers) or a sales manager and send `POST /api/v1/triage` as `multipart/form-data` with one PDF in the field `file`. The Bearer access token or the session cookie is accepted. The static administrator token is not.
 - The result is a proposal only: a person confirms it in a later change before anything is saved.
 
 ## Implementation notes
 
-- **ADR assessment.** `docs/adr/` went up to `0007`, so the new record is `0008`, created with status Proposed.
-  - **Deserves an ADR, as one record titled "Document triage agent architecture" (`0008`, Proposed).** It records four choices with real alternatives, and the triggers of `docs/adr/README.md` fire: a durable boundary (the native PDF and the read-only tools), a security and privacy invariant (the customer decided by code, never by the model), and a significant provider and dependency (Anthropic).
+- **ADR assessment.** The record is `0012`, with status Proposed. It was first numbered `0008`; after the merge of `develop`, which uses `0008` to `0010`, and with `0011` taken on another branch, it was renumbered. The ADR for the production model will be `0013`.
+  - **Deserves an ADR, as one record titled "Document triage agent architecture" (`0012`, Proposed).** It records four choices with real alternatives, and the triggers of `docs/adr/README.md` fire: a durable boundary (the native PDF and the read-only tools), a security and privacy invariant (the customer decided by code, never by the model), and a significant provider and dependency (Anthropic).
     - The PDF goes natively to the model, with no OCR.
     - The customer outcome is decided by code.
     - The agent has only read-only tools.
@@ -160,4 +172,4 @@ Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. The
     - `safeToolName` is a local rule.
   - **Not decided here: the production model.** The ADR that chooses it depends on the 18-PDF run and is separate. It must not be written as accepted before that run exists.
 - The `x-request-id` observation is also recorded in the risks of `design.md`.
-- The integration tests and the change archive are not done. Archiving needs its own explicit confirmation.
+- The change is not archived. Archiving needs its own explicit confirmation.

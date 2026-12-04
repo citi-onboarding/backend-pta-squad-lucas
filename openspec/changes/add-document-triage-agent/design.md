@@ -82,7 +82,7 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 
 ### D9: Additive table for files not read
 
-- **Choice:** A new Prisma model `UnreadDocument` mapped to `unread_documents` with `id` (uuid), `createdAt`, `reason` (`not_a_pdf` or `unreadable_pdf`, stored as a database enum), `mimeType` (text, at most 100 characters), `sizeBytes` (integer), and `requestedById` (foreign key to `User`). A new migration named `20261202120000_s2_03_unread_documents` creates it; no applied migration is touched. No content, filename, or bytes column exists.
+- **Choice:** A new Prisma model `UnreadDocument` mapped to `unread_documents` with `id` (uuid), `createdAt`, `reason` (`not_a_pdf` or `unreadable_pdf`, stored as a database enum), `mimeType` (text, at most 100 characters), `sizeBytes` (integer), and `requestedById` (foreign key to `User`). A new migration named `20261203180000_s2_03_unread_documents` creates it; no applied migration is touched. No content, filename, or bytes column exists.
 - **Rationale:** The owner wants the record to prove what was refused without keeping documents. An enum keeps the reason set closed.
 - **Alternatives rejected:** Storing the filename (can carry personal or customer data); a general audit log (out of scope); logging only (the record must be queryable).
 
@@ -103,14 +103,15 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 - **Choice:** The route is guarded with `requireRole("SELLER", "MANAGER")`. `ADMIN` and `FINANCE` receive `403`; a request without a valid session receives `401`. The static administrator token still grants nothing.
 - **Rationale:** The client's PRD section 4.2 gives "subir documentos na triagem" to the Vendedor and "tudo o que o vendedor pode, para todos os clientes" to the Gerente comercial, US-018 says "Como vendedor ou gerente", and the squad lead confirmed it in person.
 - **Alternatives rejected:** Keeping the administrator-only rule (contradicts the PRD and US-018); also allowing `ADMIN` or `FINANCE` (neither source gives them this action).
-- **Trade-off:** More people can call the endpoint. What a seller can reach through it is limited by D13. This is part of ADR 0008.
+- **Trade-off:** More people can call the endpoint. What a seller can reach through it is limited by D13. This is part of ADR 0012.
 
 ### D13: A seller's triage is limited to the seller's portfolio
 
 - **Choice:** A `SELLER` sees only the customers whose `sellerId` is the signed-in user's id; a `MANAGER` sees all customers (`RN-08`, PRD section 4.2). The scope is built for each request from the session identity, never from the request or from anything the model says, and has two forms: all customers, or one seller's id. It is bound when the two read paths are created (`createTriageReadRepository(database, scope)` for the tools and `createCustomerLookup(database, scope)` for the decision), so no method can be called without it. The filter is part of each database query, before the record limits. Receivables and contracts are filtered through their customer. Products are not customer data and are not filtered.
+- **Where it is built:** the router passes the session identity to the service. `createPortfolioTriageService` turns it into the scope (`MANAGER` reads all; any other role only its own portfolio, so an unexpected role never reads more) and builds the tools and the lookup for that request through a factory injected by `src/app`. `src/shared/database/customer-portfolio.ts` keeps `sellerId` up to date and has no read filter, so the filter lives in the triage repository.
 - **Rationale:** `RN-08` and PRD section 4.2. Filtering in the query keeps another seller's rows out of the process, so they cannot reach the model or the response. Filtering before the limits keeps other sellers' rows from pushing the seller's own out of the first results.
-- **Alternatives rejected:** Asking the model to respect the portfolio (the document is untrusted); filtering the result after the lookups (the model would already have read the rows, and limits would be applied to the wrong set); a scope argument chosen by each caller of each method (easy to forget); comparing `erpSellerName` at read time (the name match belongs to the portfolio reconciliation on `develop`, which fills `sellerId`; a second rule could disagree with it).
-- **Compatibility:** This replaces the note of 2026-11-29 in `openspec/changes/s1-04-user-administration/tasks.md` (filter by `erpSellerName`), as the later portfolio ADR on `develop` does. That ADR and the code that fills `sellerId` are not in this branch yet; until `develop` is merged, no application path here fills `sellerId`, so a seller would find no customer.
+- **Alternatives rejected:** Asking the model to respect the portfolio (the document is untrusted); filtering the result after the lookups (the model would already have read the rows, and limits would be applied to the wrong set); a scope argument chosen by each caller of each method (easy to forget); comparing `erpSellerName` at read time (the name match belongs to the portfolio reconciliation, which fills `sellerId`; a second rule could disagree with it).
+- **Compatibility:** This replaces the note of 2026-11-29 in `openspec/changes/s1-04-user-administration/tasks.md` (filter by `erpSellerName`), as the later portfolio ADR on `develop` does. `sellerId` is filled by the ERP synchronization (and when a seller account is registered), following the portfolio ADR `docs/adr/0008-customer-portfolio-authorization.md`, on which this rule is based.
 
 ## Risks / Trade-offs
 
@@ -124,7 +125,7 @@ See `proposal.md` for motivation and `specs/document-triage/spec.md` for the obs
 - [Cost abuse] → Only sellers and sales managers, a 10 MiB limit, a 6-turn cap, and the 60-second limit bound the cost per request. No per-user rate limit is added here.
 - [Name search returns noise for short fragments] → The person chooses among at most 10 options and nothing is confirmed from a name.
 - [A manipulated model can make code confirm a customer that the PDF does not name] → A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and a seller or sales manager sees the result, with its reason and steps, before any later change persists it. This is not changed here.
-- [`sellerId` may be empty or out of date] A seller then finds fewer customers than they should, never more, as long as the links are correct. A wrong link would show another seller's customer. The links are kept by the portfolio reconciliation on `develop`, not by triage.
+- [`sellerId` may be empty or out of date] A seller then finds fewer customers than they should, never more, as long as the links are correct. A wrong link would show another seller's customer. The links are kept by the portfolio reconciliation (ADR 0008), not by triage.
 - [The document itself can name another seller's customer] The PDF is sent to the model whole, and `reason` and `notes` are model text, so they can repeat what the uploader's own document says. No stored data of a hidden customer is added to it.
 - [Pending observation: `x-request-id` echoed from the client] The application copies the `x-request-id` request header into the response and into the logs. This predates this change and applies to all routes, not only triage. It was not changed here; the squad decides whether and how to limit it.
 
@@ -143,7 +144,7 @@ These were found in an independent review and are recorded, not changed here. Ea
 
 ## Migration Plan
 
-1. Add the `UnreadDocument` model and `reason` enum to `prisma/schema.prisma` and create `20261202120000_s2_03_unread_documents` with the repository's migration command; the migration only creates a table, an enum, and a foreign key.
+1. Add the `UnreadDocument` model and `reason` enum to `prisma/schema.prisma` and create `20261203180000_s2_03_unread_documents` (dated after the latest migration of `develop`) with the repository's migration command; the migration only creates a table, an enum, and a foreign key.
 2. Regenerate the Prisma client. Deploy applies the migration before the new code starts serving the endpoint.
 3. Rollback: the table is new and unused by other features, so the previous code ignores it. A corrective migration would drop it if it ever had to go; no applied migration is edited.
 4. Environments without `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` keep working: only this endpoint answers `503`.

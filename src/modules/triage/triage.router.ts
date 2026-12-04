@@ -10,7 +10,7 @@ import "./triage.openapi.js";
 
 export interface TriageRouterOptions {
   service: TriageService;
-  adminGuard: RequestHandler;
+  accessGuard: RequestHandler;
 }
 
 const BAD_UPLOAD = "Envie exatamente um arquivo PDF no campo file.";
@@ -47,18 +47,18 @@ const readUpload: RequestHandler = (request, response, next) => {
 export function createTriageRouter(
   options: TriageRouterOptions,
 ): ExpressRouter {
-  const { service, adminGuard } = options;
+  const { service, accessGuard } = options;
   const router = Router();
 
   // The guard runs first: nobody is read, parsed, or recorded before it passes.
-  router.post("/", adminGuard, readUpload, async (request, response) => {
+  router.post("/", accessGuard, readUpload, async (request, response) => {
     const file = uploadedFileSchema.safeParse(request.file);
     if (!file.success) {
       throw new HttpProblem(400, "Bad Request", BAD_UPLOAD);
     }
     const result = await service.triage(
       { content: file.data.buffer, declaredMimeType: file.data.mimetype },
-      getRequestIdentity(response).id,
+      getRequestIdentity(response),
     );
     response.json(result);
   });

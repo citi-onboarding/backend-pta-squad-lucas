@@ -38,7 +38,7 @@ const alfa: CustomerRecord = {
 
 // ---- the HTTP edge: a guard that stands in for the session check ----
 
-const adminGuard: RequestHandler = (incoming, response, next) => {
+const accessGuard: RequestHandler = (incoming, response, next) => {
   const role = incoming.get("x-test-role");
   if (role === undefined) {
     next(new HttpProblem(401, "Unauthorized", "Credentials are required."));
@@ -166,7 +166,7 @@ function createTestApp(
   });
 
   const app = express();
-  app.use("/api/v1/triage", createTriageRouter({ service, adminGuard }));
+  app.use("/api/v1/triage", createTriageRouter({ service, accessGuard }));
   app.use(notFoundHandler);
   app.use(problemHandler);
 
@@ -432,7 +432,7 @@ describe("the uploaded file is validated before the service is called", () => {
     });
     app.use(
       "/api/v1/triage",
-      createTriageRouter({ service: { triage }, adminGuard }),
+      createTriageRouter({ service: { triage }, accessGuard }),
     );
     app.use(notFoundHandler);
     app.use(problemHandler);

@@ -34,7 +34,7 @@ import {
   createTriageReadRepository,
 } from "../modules/triage/triage.repository.js";
 import { createTriageRouter } from "../modules/triage/triage.router.js";
-import { createTriageService } from "../modules/triage/triage.service.js";
+import { createPortfolioTriageService } from "../modules/triage/triage.service.js";
 import { createTriageTools } from "../modules/triage/triage.tools.js";
 import { createUnreadDocumentRepository } from "../modules/triage/triage.unread-documents.repository.js";
 import type { Environment } from "../shared/config/env.js";
@@ -235,11 +235,13 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(
     "/api/v1/triage",
     createTriageRouter({
-      adminGuard: requireRole("ADMIN"),
-      service: createTriageService({
+      accessGuard: requireRole("SELLER", "MANAGER"),
+      service: createPortfolioTriageService({
         model: resolveTriageModel(options),
-        tools: createTriageTools(createTriageReadRepository(database)),
-        customers: createCustomerLookup(database),
+        readsFor: (scope) => ({
+          tools: createTriageTools(createTriageReadRepository(database, scope)),
+          customers: createCustomerLookup(database, scope),
+        }),
         unreadDocuments: createUnreadDocumentRepository(database),
         logger,
       }),

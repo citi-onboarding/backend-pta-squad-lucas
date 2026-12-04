@@ -3043,7 +3043,7 @@
         "tags": [
           "Document triage"
         ],
-        "summary": "Classify an uploaded PDF and propose its customer (administrators only)",
+        "summary": "Classify an uploaded PDF and propose its customer (sellers and managers only)",
         "description": "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. Nothing read from the document is saved.",
         "security": [
           {
@@ -3223,7 +3223,7 @@
             }
           },
           "401": {
-            "description": "Administrator credentials are required",
+            "description": "Session credentials are required",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3233,7 +3233,7 @@
             }
           },
           "403": {
-            "description": "Administrator role is required",
+            "description": "Seller or manager role is required",
             "content": {
               "application/problem+json": {
                 "schema": {
