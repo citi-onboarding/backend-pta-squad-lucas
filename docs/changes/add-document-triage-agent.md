@@ -1,6 +1,6 @@
 ---
 change_id: add-document-triage-agent
-date: 2026-12-02
+date: 2026-12-03
 status: in-progress
 owners: []
 tags: [triage, ai-agent, pdf, f18, s2-03, rn-10, rn-19]
@@ -60,14 +60,15 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - **Known risks and observations.**
   - **A manipulated model can make code confirm a customer that the PDF does not name.** A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and a seller or sales manager sees the result, with its reason and steps, before any later change persists it.
   - **The portfolio rule depends on `Customer.sellerId`.** `sellerId` is filled by the ERP synchronization (and when a seller account is registered), following the portfolio ADR `docs/adr/0008-customer-portfolio-authorization.md`, on which this rule is based. A customer that is not linked is hidden from its seller.
-  - **Markdown around the JSON.** A real model may wrap its JSON answer in a markdown code block. That makes the answer invalid, and the corrective retry costs a turn out of the 6. The prompt asks for plain JSON, but no real model has been run yet.
+  - **Markdown around the JSON.** A real model may wrap its JSON answer in a markdown code block. That makes the answer invalid, and the corrective retry costs a turn out of the 6. The prompt asks for plain JSON. This branch records no measurement of how often a real model does it.
   - **"Read-only" is guaranteed by tests, not by the compiler.** The read repository receives the whole database client, so a future edit could add a write without a type error. Tests prove that the offered tools only read.
+  - **The company's own CNPJ is not filtered.** No rule in code ignores the CNPJ of DistriLux, and the prompt asks the model to copy every CNPJ written in the document. A document that shows it next to the customer's CNPJ then has two valid CNPJs and answers `needs_choice` instead of `confirmed`. If the model reports only the own CNPJ and the company is stored as a customer, the code confirms the wrong customer. It needs its own follow-up change.
   - **Long PDFs may end in `504`.** No page-count rule exists.
   - **Provider error text may change.** The "unreadable PDF" case is recognized from a `400` whose message mentions the PDF, in one adapter with its own test. An unrecognized failure becomes `502`.
   - **`x-request-id` (pending observation, not changed).** The application copies the `x-request-id` request header into the response and into the logs. This predates this change and applies to all routes. The squad decides whether and how to limit it.
   - **`steps` text.** `reason`, `notes`, and `steps` contain text written by the model, which a person reads and must confirm before anything is saved in a later change.
 - **Known limits (recorded in `design.md`, not changed).** The uploaded file and the provider response are checked with Zod (`uploadedFileSchema` in the router, and the response schemas in the adapter); the `as unknown as` cast in `create-app.ts`; `413` beating `400` when two files are sent and the first is too big; a provider `400` about pages recorded as `unreadable_pdf`; and the PDF sent again in every turn, up to 6 times (cost).
-- **Pending: model choice and the 18 test PDFs.** No real model was called in this change, so there is no accuracy, cost, or latency result. To finish it, the team needs the 18 test PDFs, a non-production key and model name set in `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`, the requirement owner's decision that the test documents may be sent to the provider, and agreed pass criteria. The run must then record what was measured. After that, a separate ADR chooses the production model. It is out of this change and is not written here.
+- **Model choice: not decided, and outside this change.** The automated tests of this change never call a real model, so the results below say nothing about accuracy, cost, or latency. A run of two models against 18 test PDFs is recorded, with its limits, in a proposed model ADR on the branch `S2-03-model-adr`, which is not merged here. That branch predates the merge of `develop`, the access rule, and the portfolio rule.
 
 ## Validations executed
 
@@ -127,9 +128,23 @@ The `format:check` failure comes from line endings: the working copy on this Win
 
 At that time `pnpm test:integration` had not been run in full. It has been now, see above.
 
+Task 10.2 (2026-12-03, documentation only, so the code gates above were not run again): `pnpm exec prettier --check --end-of-line auto` on the changed files and `pnpm exec openspec validate add-document-triage-agent --strict --no-interactive` passed.
+
+## Still open
+
+None of these is done by this change document.
+
+- **Owner review (task 1.3).** The artifacts and the assumptions below are not reviewed, although the code is already written.
+- **Seller portfolio default.** The squad lead has not yet confirmed it (see the open question below).
+- **Own-CNPJ filter.** Not implemented. The proposed model ADR asks for it, in a separate change, before real documents are processed.
+- **Production model (ADR 0013).** Proposed only, on the branch `S2-03-model-adr`. There it is still numbered `0009` and cites this architecture as `0008`; both must be renumbered to `0013` and `0012`.
+- **Privacy assessment.** The requirement owner has not decided whether real customer documents may be sent to the provider. This branch also records no decision about sending the test documents used in the model run.
+- **ADR 0012.** Proposed; accepting it belongs to the requirement owner and the squad lead.
+- **Review, pull request, and archive (tasks 10.3 and 10.4).** Not done. The change is archived only after the pull request is merged and with explicit confirmation.
+
 ## Points for the specification owner (task 1.3 stays open)
 
-Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. These assumptions are in `design.md` under "Assumptions awaiting owner review" and were needed to write testable scenarios. They are numbered here only for reference; `design.md` has seven of them, not eight, and does not number them.
+Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. These assumptions are in `design.md` under "Assumptions awaiting owner review" and were needed to write testable scenarios. They are numbered here only for reference; `design.md` has ten of them and does not number them.
 
 - **A1.** The outcome value for "a person must choose" is `needs_choice`; the others are `confirmed` and `not_found`. The customer object is `{ outcome, match, options }`.
 - **A2.** `reason`, `notes`, and the step descriptions are written in Brazilian Portuguese, like the error messages.
@@ -138,6 +153,9 @@ Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. The
 - **A5.** A missing `ANTHROPIC_API_KEY` is treated like a missing model: `503` after the file check.
 - **A6.** The 60-second deadline starts after the file check passes, not when the request arrives.
 - **A7.** Customers are not filtered by status, so inactive customers can be options.
+- **A8.** A customer without a seller is hidden from sellers and visible to managers.
+- **A9.** A seller's outcome is decided only from the customers the seller can see, so a CNPJ shared with a hidden customer can be `confirmed` for the seller's own one.
+- **A10.** For a seller, the receivables and contracts of a hidden customer read as an empty list, like those of a customer that has none.
 
 ## Open question for the squad lead
 
@@ -149,7 +167,7 @@ Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. The
 - Design: `openspec/changes/add-document-triage-agent/design.md`
 - Tasks: `openspec/changes/add-document-triage-agent/tasks.md`
 - Specification: `openspec/changes/add-document-triage-agent/specs/document-triage/`
-- Related ADRs: [ADR-0012](../adr/0012-document-triage-agent-architecture.md), proposed, for the agent architecture, and [ADR-0008](../adr/0008-customer-portfolio-authorization.md), from `develop`, for the portfolio link. The ADR for the production model (0013) is pending: it depends on the run with the 18 test PDFs and does not exist yet.
+- Related ADRs: [ADR-0012](../adr/0012-document-triage-agent-architecture.md), proposed, for the agent architecture, and [ADR-0008](../adr/0008-customer-portfolio-authorization.md), from `develop`, for the portfolio link. The ADR for the production model (0013) is not on this branch (see "Still open").
 
 ## Usage
 
@@ -174,6 +192,6 @@ Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. The
     - Logging only status, duration, turns, and tool names applies the existing rule.
     - The Zod and OpenAPI contract follows `AGENTS.md`.
     - `safeToolName` is a local rule.
-  - **Not decided here: the production model.** The ADR that chooses it depends on the 18-PDF run and is separate. It must not be written as accepted before that run exists.
+  - **Not decided here: the production model.** The ADR that chooses it is separate and stays proposed until the requirement owner decides.
 - The `x-request-id` observation is also recorded in the risks of `design.md`.
-- The change is not archived. Archiving needs its own explicit confirmation.
+- The change is not archived. Archiving happens after the pull request is merged and needs its own explicit confirmation.

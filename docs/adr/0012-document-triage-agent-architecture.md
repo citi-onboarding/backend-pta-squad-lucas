@@ -62,6 +62,7 @@ Whether sending real customer documents to the provider is acceptable has **not*
 - A real model may wrap its JSON answer in a markdown code block. The answer is then invalid, and the corrective retry costs a turn out of the 6.
 - "Read-only" is guaranteed by tests and not by the compiler, because the read repository receives the whole database client.
 - **Residual risk: the reported CNPJ is not verified.** A manipulated model can return a CNPJ that is not written in the PDF. The code only checks the check digits and looks the CNPJ up, so it can confirm a real customer that the document never names: nothing compares the CNPJ with the text of the PDF. The mitigation is that triage only suggests: nothing is saved or acted on, and a seller or sales manager sees the result, with its reason and steps, before any later change persists it.
+- **The company's own CNPJ is not filtered.** No rule in code ignores the CNPJ of DistriLux. A document that shows it next to the customer's CNPJ answers `needs_choice` instead of `confirmed`, and if only the own CNPJ is reported and the company is stored as a customer, the wrong customer is confirmed. A filter in code is a follow-up change that keeps the customer outcome decided by code.
 - **The portfolio limit depends on `Customer.sellerId`.** `sellerId` is filled by the ERP synchronization (and when a seller account is registered), following the portfolio ADR `docs/adr/0008-customer-portfolio-authorization.md`, on which this rule is based. A missing link hides a customer from its seller, and a wrong link would show it to another one.
 - A new write capability, or sending more data to the provider, needs a new ADR and cannot be added as a routine change.
 
@@ -88,4 +89,4 @@ It would remove the privacy risk, but it was not evaluated in this change. It st
 - Change summary: `docs/changes/add-document-triage-agent.md`
 - Portfolio rule: [ADR-0008](0008-customer-portfolio-authorization.md), customer portfolio authorization
 - OpenSpec change: `openspec/changes/add-document-triage-agent/` (decisions D3, D4, D5, D7, D10)
-- Pending: the production model is not chosen here. It will be recorded in a later ADR (0013) after the run with the 18 test PDFs, which has not been done.
+- Pending: the production model is not chosen here. A later ADR (0013) records it, with the run against the 18 test PDFs. It is still proposed, on the branch `S2-03-model-adr`, where it is numbered `0009`.
