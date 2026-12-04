@@ -22,9 +22,8 @@ export type { UnreadDocumentEntry };
 const PDF_SIGNATURE = "%PDF-";
 const MAX_MIME_TYPE_LENGTH = 100;
 
-const UNREADABLE_DETAIL = "Não foi possível ler este arquivo";
-const NOT_COMPLETED_DETAIL =
-  "Não foi possível concluir a triagem. Tente novamente.";
+const UNREADABLE_DETAIL = "The file could not be read.";
+const NOT_COMPLETED_DETAIL = "The triage could not be completed. Try again.";
 
 export interface UploadedDocument {
   content: Buffer;
@@ -115,7 +114,7 @@ export function createTriageService(
         throw refuse(
           503,
           "Service Unavailable",
-          "A triagem não está disponível neste ambiente.",
+          "Triage is not available in this environment.",
         );
       }
 
@@ -163,7 +162,7 @@ export function createTriageService(
           throw refuse(
             504,
             "Gateway Timeout",
-            "A triagem excedeu o limite de 60 segundos. Tente novamente.",
+            "Triage exceeded the 60-second limit. Try again.",
           );
         }
         // Provider, database, and exhausted-turn failures all look the same to

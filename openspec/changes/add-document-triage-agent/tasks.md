@@ -2,7 +2,7 @@
 
 - [x] 1.1 Create the planning artifacts (`proposal.md`, `specs/document-triage/spec.md`, `design.md`, and `tasks.md`) from the task S2-03 brief and the owner decisions.
 - [x] 1.2 Run `pnpm exec openspec validate add-document-triage-agent --strict --no-interactive` and fix every finding.
-- [ ] 1.3 Owner reviews the artifacts, including the "Assumptions awaiting owner review" section of `design.md`; update the artifacts first if anything changes (`openspec-update-change`). No code or test is written before this review.
+- [x] 1.3 Owner reviews the artifacts, including the "Assumptions awaiting owner review" section of `design.md`; update the artifacts first if anything changes (`openspec-update-change`). No code or test is written before this review. Recorded: the owner confirmed assumptions A1 to A10 on 2026-12-04, after the implementation (not before it, so the rule above was not followed). The review adjusted A4 (English `detail` texts for the error responses) and approved choosing the customer on screen only, with saving the choice left for F19.
 
 Every cycle below follows the strict Red-Green-Refactor flow of `AGENTS.md`: the developer writes the tests first, a person confirms each phase change after a Portuguese explanation, the narrowest test runs first, and no production code exists without a test that requires it. Tests use a simulated model; the real provider is never called.
 
