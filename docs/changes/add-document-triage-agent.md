@@ -86,7 +86,13 @@ Run on 2026-12-03, after the fixes of the independent review (one part only, ses
 | `pnpm exec openspec validate add-document-triage-agent --strict --no-interactive` | `Change 'add-document-triage-agent' is valid`                               |
 | `pnpm exec prettier --check --end-of-line auto` on the changed files              | `All matched files use Prettier code style!`                                |
 
-`pnpm test:coverage`, `pnpm build`, and `pnpm test:container` were not run again: no migration, runtime delivery, or Docker behavior changed in this round. The table below is the earlier full run.
+Run afterwards on the same final code (commit `08c3898`):
+
+- `pnpm verify`: exit 0. `Test Files 47 passed (47)`, `Tests 588 passed (588)`; architecture `Tests 3 passed (3)`; `Totals: 23 passed, 0 failed (23 items)`; `openapi:check` and the skills check passed.
+- `pnpm test:coverage`: exit 0. `Tests 588 passed (588)`; `All files` (`src/shared` only) 97.56% statements, 95.58% branches, 98.03% functions, 97.48% lines.
+- Coverage of `src/modules/triage` (triage unit and integration tests, 11 files, 278 tests): 98.59% statements, 93.91% branches, 100% functions, 98.56% lines.
+
+`pnpm build` and `pnpm test:container` were not run again: no migration, runtime delivery, or Docker behavior changed in this round. The table below is the earlier full run.
 
 Run on 2026-12-03, after the merge of `develop`, the access rule, and the seller portfolio:
 
