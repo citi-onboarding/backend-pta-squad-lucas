@@ -59,6 +59,7 @@ export const ModelName = {
   Receivable: 'Receivable',
   SyncRun: 'SyncRun',
   Order: 'Order',
+  OrderStatusHistory: 'OrderStatusHistory',
   OrderItem: 'OrderItem',
   Contract: 'Contract',
   HistoricalOrderItem: 'HistoricalOrderItem',
@@ -203,10 +204,33 @@ export const OrderScalarFieldEnum = {
   justification: 'justification',
   rejectionReason: 'rejectionReason',
   createdAt: 'createdAt',
-  updatedAt: 'updatedAt'
+  updatedAt: 'updatedAt',
+  sendAttempt: 'sendAttempt',
+  sendClaimedAt: 'sendClaimedAt',
+  dispatchedAt: 'dispatchedAt',
+  erpTotalCents: 'erpTotalCents',
+  erpPriceDiffers: 'erpPriceDiffers',
+  priceReview: 'priceReview',
+  sendOutcome: 'sendOutcome'
 } as const
 
 export type OrderScalarFieldEnum = (typeof OrderScalarFieldEnum)[keyof typeof OrderScalarFieldEnum]
+
+
+export const OrderStatusHistoryScalarFieldEnum = {
+  id: 'id',
+  sequence: 'sequence',
+  orderId: 'orderId',
+  previousStatus: 'previousStatus',
+  nextStatus: 'nextStatus',
+  actorId: 'actorId',
+  occurredAt: 'occurredAt',
+  reason: 'reason',
+  reviewedTotalCents: 'reviewedTotalCents',
+  erpTotalCents: 'erpTotalCents'
+} as const
+
+export type OrderStatusHistoryScalarFieldEnum = (typeof OrderStatusHistoryScalarFieldEnum)[keyof typeof OrderStatusHistoryScalarFieldEnum]
 
 
 export const OrderItemScalarFieldEnum = {

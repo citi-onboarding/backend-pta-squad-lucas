@@ -15,6 +15,8 @@ import { createContractsRouter } from "../modules/contracts/contracts.router.js"
 import { createContractsService } from "../modules/contracts/contracts.service.js";
 import { createErpSyncRouter } from "../modules/erp-sync/erp-sync.router.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
+import { PrismaOrderSendRepository } from "../modules/orders/order-send.repository.js";
+import { OrderSendService } from "../modules/orders/order-send.service.js";
 import { PrismaOrdersRepository } from "../modules/orders/orders.repository.js";
 import {
   createOrdersRouter,
@@ -40,6 +42,7 @@ import { createUnreadDocumentRepository } from "../modules/triage/triage.unread-
 import type { Environment } from "../shared/config/env.js";
 import type { Database } from "../shared/database/create-database.js";
 import { createErpClient } from "../shared/erp/erp-client.js";
+import { createErpSendSessions } from "../shared/erp/erp-orders.js";
 import { createOpenApiDocument } from "../shared/http/openapi.js";
 import { notFoundHandler, problemHandler } from "../shared/http/problem.js";
 import { createRoleGuard } from "../modules/authentication/role-guard.js";
@@ -73,6 +76,8 @@ interface CreateAppOptions {
   erpSyncService: ErpSyncService;
   // Reference clock for contract dates; tests pass a fixed one.
   now?: () => Date;
+  // Monotonic clock of the ERP send budget in milliseconds; tests spend it.
+  erpClock?: () => number;
   // Replaces the provider client built from the environment; tests pass a simulated one.
   triageModel?: AgentModelClient;
 }
@@ -228,6 +233,15 @@ export function createApp(options: CreateAppOptions): Express {
 
   const orders = {
     accessGuard: requireRole("SELLER", "MANAGER"),
+    sendService: new OrderSendService(
+      new PrismaOrderSendRepository(database),
+      createErpSendSessions({
+        baseUrl: environment.ERP_API_URL,
+        apiKey: environment.ERP_API_KEY,
+        logger,
+        ...(options.erpClock ? { now: options.erpClock } : {}),
+      }),
+    ),
     service: new OrdersService(
       new PrismaOrdersRepository(database),
       // Creating the client never calls the ERP.

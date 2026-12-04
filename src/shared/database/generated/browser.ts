@@ -58,6 +58,11 @@ export type SyncRun = Prisma.SyncRunModel
  */
 export type Order = Prisma.OrderModel
 /**
+ * Model OrderStatusHistory
+ * 
+ */
+export type OrderStatusHistory = Prisma.OrderStatusHistoryModel
+/**
  * Model OrderItem
  * 
  */

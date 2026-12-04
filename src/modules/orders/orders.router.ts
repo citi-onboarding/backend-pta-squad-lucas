@@ -18,11 +18,17 @@ import {
   replaceItemsBodySchema,
 } from "./orders.schemas.js";
 import type { OrdersService } from "./orders.service.js";
+import { sendBodySchema, sendResultSchema } from "./order-send.schemas.js";
+import type { OrderSendService } from "./order-send.service.js";
 import "./orders.openapi.js";
 
-export interface OrdersRouterOptions {
+export interface ProductsRouterOptions {
   service: OrdersService;
   accessGuard: RequestHandler;
+}
+
+export interface OrdersRouterOptions extends ProductsRouterOptions {
+  sendService: OrderSendService;
 }
 
 // A response that breaks its own contract is a server bug: answer 500 and leak
@@ -42,10 +48,30 @@ function serialize<T>(schema: ZodType<T>, value: unknown): T {
 export function createOrdersRouter(
   options: OrdersRouterOptions,
 ): ExpressRouter {
-  const { service, accessGuard } = options;
+  const { service, sendService, accessGuard } = options;
   const router = Router();
 
   router.use(accessGuard);
+
+  router.post("/:id/send", async (request, response) => {
+    const { id } = draftParamsSchema.parse(request.params);
+    const body = sendBodySchema.parse(request.body);
+    const result = await sendService.send(
+      getRequestIdentity(response),
+      id,
+      body,
+    );
+    response.json(serialize(sendResultSchema, result));
+  });
+
+  router.get("/:id/send", async (request, response) => {
+    const { id } = draftParamsSchema.parse(request.params);
+    const result = await sendService.readStatus(
+      getRequestIdentity(response),
+      id,
+    );
+    response.json(serialize(sendResultSchema, result));
+  });
 
   router.post("/", async (request, response) => {
     const { draftId, customerId } = createDraftBodySchema.parse(request.body);
@@ -100,7 +126,7 @@ export function createOrdersRouter(
 }
 
 export function createProductsRouter(
-  options: OrdersRouterOptions,
+  options: ProductsRouterOptions,
 ): ExpressRouter {
   const { service, accessGuard } = options;
   const router = Router();

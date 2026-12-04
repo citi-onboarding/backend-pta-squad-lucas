@@ -88,11 +88,12 @@ model User {
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
   customers       Customer[]
-  orders          Order[]          @relation("OrderSeller")
-  createdOrders   Order[]          @relation("OrderCreator")
+  orders          Order[]              @relation("OrderSeller")
+  createdOrders   Order[]              @relation("OrderCreator")
   sessions        Session[]
   invitations     UserInvitation[]
   unreadDocuments UnreadDocument[]
+  orderChanges    OrderStatusHistory[]
 
   @@map("users")
 }
@@ -213,21 +214,54 @@ model Order {
   status          OrderStatus @default(DRAFT)
   totalCents      Int         @map("total_cents")
   erpOrderNumber  Int?        @map("erp_order_number")
-  // Idempotency key: the same order cannot be registered twice for sending.
+  // Kept for schema compatibility; the ERP identity of an order is its id.
   sendKey         String      @unique @map("send_key")
   justification   String?
   rejectionReason String?     @map("rejection_reason")
   createdAt       DateTime    @default(now()) @map("created_at")
   updatedAt       DateTime    @updatedAt @map("updated_at")
+  // Submission state (change: s2-06-order-send). The attempt number fences a
+  // stale owner; "dispatchedAt" means a POST may have reached the ERP.
+  sendAttempt     Int         @default(0) @map("send_attempt")
+  sendClaimedAt   DateTime?   @map("send_claimed_at")
+  dispatchedAt    DateTime?   @map("dispatched_at")
+  erpTotalCents   Int?        @map("erp_total_cents")
+  erpPriceDiffers Boolean     @default(false) @map("erp_price_differs")
+  priceReview     Json?       @map("price_review")
+  sendOutcome     Json?       @map("send_outcome")
 
-  customer Customer    @relation(fields: [customerId], references: [id])
-  seller   User?       @relation("OrderSeller", fields: [sellerId], references: [id], onDelete: Restrict)
-  creator  User?       @relation("OrderCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  items    OrderItem[]
+  customer      Customer             @relation(fields: [customerId], references: [id])
+  seller        User?                @relation("OrderSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  creator       User?                @relation("OrderCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  items         OrderItem[]
+  statusHistory OrderStatusHistory[]
 
   @@index([customerId])
   @@index([sellerId])
   @@map("orders")
+}
+
+// Committed status changes of an order, written with the change itself.
+model OrderStatusHistory {
+  id                 String       @id @default(uuid())
+  // Breaks ties between entries of the same instant.
+  sequence           Int          @default(autoincrement())
+  orderId            String       @map("order_id")
+  previousStatus     OrderStatus? @map("previous_status")
+  nextStatus         OrderStatus  @map("next_status")
+  actorId            String       @map("actor_id")
+  occurredAt         DateTime     @map("occurred_at")
+  reason             String?
+  // Set together, only on an acceptance that differs from the review.
+  reviewedTotalCents Int?         @map("reviewed_total_cents")
+  erpTotalCents      Int?         @map("erp_total_cents")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, occurredAt, sequence])
+  @@index([actorId])
+  @@map("order_status_history")
 }
 
 model OrderItem {

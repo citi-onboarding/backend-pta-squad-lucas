@@ -4,6 +4,7 @@ import type { ErpClient } from "../../shared/erp/erp-client.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import type { RequestIdentity } from "../../shared/http/request-identity.js";
 import { createCreditCheck, evaluateCredit } from "./credit-check.js";
+import { draftRevisionOf } from "./draft-revision.js";
 import type { CustomerStatus } from "./credit-check.js";
 import { MAX_STORED_INTEGER } from "./orders.schemas.js";
 import type {
@@ -143,6 +144,7 @@ function toDraftOrder(order: StoredDraft): DraftOrder {
     customerId: order.customerId,
     sellerId: order.sellerId,
     status: "DRAFT",
+    draftRevision: draftRevisionOf(order),
     totalCents: order.totalCents,
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
