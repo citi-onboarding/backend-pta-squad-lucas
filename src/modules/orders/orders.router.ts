@@ -6,6 +6,8 @@ import { HttpProblem } from "../../shared/http/problem.js";
 import { getRequestIdentity } from "../../shared/http/request-identity.js";
 import {
   createDraftBodySchema,
+  creditCheckSchema,
+  creditSourceQuerySchema,
   draftIdSchema,
   draftListSchema,
   draftOrderSchema,
@@ -70,6 +72,17 @@ export function createOrdersRouter(
     const { id } = draftParamsSchema.parse(request.params);
     const order = await service.readDraft(getRequestIdentity(response), id);
     response.json(serialize(draftOrderSchema, order));
+  });
+
+  router.get("/:id/credit-check", async (request, response) => {
+    const { id } = draftParamsSchema.parse(request.params);
+    const { source } = creditSourceQuerySchema.parse(request.query);
+    const check = await service.checkDraftCredit(
+      getRequestIdentity(response),
+      id,
+      source,
+    );
+    response.json(serialize(creditCheckSchema, check));
   });
 
   router.put("/:id/items", async (request, response) => {

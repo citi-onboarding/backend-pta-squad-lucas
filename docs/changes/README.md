@@ -30,6 +30,8 @@ to date as the change evolves.
 
 | Change ID                                 | Title                                         | Status      | Related ADRs                           |
 | ----------------------------------------- | --------------------------------------------- | ----------- | -------------------------------------- |
+| s2-04-credit-check-on-send                | Check the credit of a draft on request        | in-progress | ADR-0011                               |
+| s2-04-order-credit-block                  | Block order drafts by customer credit         | in-progress | ADR-0009, ADR-0010, ADR-0011           |
 | assign-manager-drafts-to-portfolio-seller | Assign manager drafts to the portfolio seller | in-progress | ADR-0010                               |
 | allow-manager-order-drafts                | Allow managers to build order drafts          | in-progress | ADR-0009, ADR-0010                     |
 | bound-seller-registration-wait            | Bound the seller registration lock wait       | in-progress | ADR-0008                               |

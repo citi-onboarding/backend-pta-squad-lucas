@@ -32,6 +32,7 @@ function readOrder(
           erpId: true,
           name: true,
           sellerId: true,
+          status: true,
           creditLimitCents: true,
           receivables: { select: { amountCents: true, status: true } },
         },

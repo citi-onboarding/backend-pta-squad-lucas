@@ -39,6 +39,7 @@ import { createTriageTools } from "../modules/triage/triage.tools.js";
 import { createUnreadDocumentRepository } from "../modules/triage/triage.unread-documents.repository.js";
 import type { Environment } from "../shared/config/env.js";
 import type { Database } from "../shared/database/create-database.js";
+import { createErpClient } from "../shared/erp/erp-client.js";
 import { createOpenApiDocument } from "../shared/http/openapi.js";
 import { notFoundHandler, problemHandler } from "../shared/http/problem.js";
 import { createRoleGuard } from "../modules/authentication/role-guard.js";
@@ -227,7 +228,16 @@ export function createApp(options: CreateAppOptions): Express {
 
   const orders = {
     accessGuard: requireRole("SELLER", "MANAGER"),
-    service: new OrdersService(new PrismaOrdersRepository(database)),
+    service: new OrdersService(
+      new PrismaOrdersRepository(database),
+      // Creating the client never calls the ERP.
+      createErpClient({
+        baseUrl: environment.ERP_API_URL,
+        apiKey: environment.ERP_API_KEY,
+        timeoutMs: environment.ERP_REQUEST_TIMEOUT_MS,
+        logger,
+      }),
+    ),
   };
   app.use("/api/v1/orders", createOrdersRouter(orders));
   app.use("/api/v1/products", createProductsRouter(orders));
