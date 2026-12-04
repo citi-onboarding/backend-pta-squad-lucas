@@ -3,6 +3,8 @@ import { problemContent } from "../../shared/http/problem-openapi.js";
 import {
   catalogProductSchema,
   createDraftBodySchema,
+  creditCheckSchema,
+  creditSourceQuerySchema,
   draftIdSchema,
   draftItemSchema,
   draftListSchema,
@@ -23,6 +25,7 @@ openApiRegistry.register("CatalogProduct", catalogProductSchema);
 const security = [{ bearerAuth: [] }, { cookieAuth: [] }];
 
 type ResponseSchema =
+  | typeof creditCheckSchema
   | typeof draftIdSchema
   | typeof draftListSchema
   | typeof draftOrderSchema
@@ -88,6 +91,25 @@ openApiRegistry.registerPath({
   request: { params: draftParamsSchema },
   responses: {
     200: json("The order draft", draftOrderSchema),
+    400: problem("Invalid request"),
+    ...common,
+    404: problem("Order not found"),
+    409: problem("order-not-editable"),
+  },
+});
+
+openApiRegistry.registerPath({
+  method: "get",
+  path: "/api/v1/orders/{id}/credit-check",
+  tags: ["Orders"],
+  summary: "Check whether the credit of a draft allows sending it",
+  security,
+  request: { params: draftParamsSchema, query: creditSourceQuerySchema },
+  responses: {
+    200: json(
+      "The decision from the synchronized data or the current ERP data",
+      creditCheckSchema,
+    ),
     400: problem("Invalid request"),
     ...common,
     404: problem("Order not found"),

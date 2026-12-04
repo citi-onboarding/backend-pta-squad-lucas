@@ -634,6 +634,69 @@
           "availableCreditCents": {
             "type": "integer"
           },
+          "creditDecision": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "allowed"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "customer-not-active"
+                    ]
+                  },
+                  "customerStatus": {
+                    "type": "string",
+                    "enum": [
+                      "BLOCKED",
+                      "INACTIVE",
+                      "PROSPECT"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "customerStatus"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "insufficient-credit"
+                    ]
+                  },
+                  "excessCents": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "kind",
+                  "excessCents"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
           "items": {
             "type": "array",
             "items": {
@@ -704,6 +767,7 @@
           "createdAt",
           "customer",
           "availableCreditCents",
+          "creditDecision",
           "items"
         ],
         "additionalProperties": false
@@ -2320,6 +2384,69 @@
                     "availableCreditCents": {
                       "type": "integer"
                     },
+                    "creditDecision": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "allowed"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "customer-not-active"
+                              ]
+                            },
+                            "customerStatus": {
+                              "type": "string",
+                              "enum": [
+                                "BLOCKED",
+                                "INACTIVE",
+                                "PROSPECT"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "customerStatus"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "insufficient-credit"
+                              ]
+                            },
+                            "excessCents": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "excessCents"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
                     "items": {
                       "type": "array",
                       "items": {
@@ -2390,9 +2517,205 @@
                     "createdAt",
                     "customer",
                     "availableCreditCents",
+                    "creditDecision",
                     "items"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Seller or manager credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Seller or manager role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "order-not-editable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{id}/credit-check": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Check whether the credit of a draft allows sending it",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cache",
+                "erp"
+              ],
+              "default": "cache"
+            },
+            "required": false,
+            "name": "source",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The decision from the synchronized data or the current ERP data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "allowed"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "customer-not-active"
+                          ]
+                        },
+                        "customerStatus": {
+                          "type": "string",
+                          "enum": [
+                            "BLOCKED",
+                            "INACTIVE",
+                            "PROSPECT"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "customerStatus"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "insufficient-credit"
+                          ]
+                        },
+                        "excessCents": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0
+                        },
+                        "totalCents": {
+                          "type": "integer"
+                        },
+                        "availableCreditCents": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "excessCents",
+                        "totalCents",
+                        "availableCreditCents"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "unavailable"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
                 }
               }
             }
@@ -2588,6 +2911,69 @@
                     "availableCreditCents": {
                       "type": "integer"
                     },
+                    "creditDecision": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "allowed"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "customer-not-active"
+                              ]
+                            },
+                            "customerStatus": {
+                              "type": "string",
+                              "enum": [
+                                "BLOCKED",
+                                "INACTIVE",
+                                "PROSPECT"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "customerStatus"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "insufficient-credit"
+                              ]
+                            },
+                            "excessCents": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "excessCents"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
                     "items": {
                       "type": "array",
                       "items": {
@@ -2658,6 +3044,7 @@
                     "createdAt",
                     "customer",
                     "availableCreditCents",
+                    "creditDecision",
                     "items"
                   ],
                   "additionalProperties": false

@@ -64,6 +64,36 @@ export const draftItemSchema = z.strictObject({
   subtotalCents: z.int(),
 });
 
+export const creditDecisionSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("allowed") }),
+  z.strictObject({
+    kind: z.literal("customer-not-active"),
+    customerStatus: z.enum(["BLOCKED", "INACTIVE", "PROSPECT"]),
+  }),
+  z.strictObject({
+    kind: z.literal("insufficient-credit"),
+    excessCents: z.int().positive(),
+  }),
+]);
+
+export const creditSourceQuerySchema = z.object({
+  source: z.enum(["cache", "erp"]).default("cache"),
+});
+
+// The answer of an on-request check. A block by amount carries the amounts that
+// decided it. "unavailable" is not a business block: the check could not
+// complete, so nothing is authorized.
+export const creditCheckSchema = z.discriminatedUnion("kind", [
+  creditDecisionSchema.options[0],
+  creditDecisionSchema.options[1],
+  z.strictObject({
+    ...creditDecisionSchema.options[2].shape,
+    totalCents: z.int(),
+    availableCreditCents: z.int(),
+  }),
+  z.strictObject({ kind: z.literal("unavailable") }),
+]);
+
 export const draftOrderSchema = z.strictObject({
   ...draftSummarySchema.shape,
   sellerId: z.uuid().nullable(),
@@ -74,6 +104,7 @@ export const draftOrderSchema = z.strictObject({
     name: z.string(),
   }),
   availableCreditCents: z.int(),
+  creditDecision: creditDecisionSchema,
   items: z.array(draftItemSchema),
 });
 
@@ -89,6 +120,9 @@ export const productListSchema = z.strictObject({
   products: z.array(catalogProductSchema),
 });
 
+export type CreditDecision = z.infer<typeof creditDecisionSchema>;
+export type CreditCheck = z.infer<typeof creditCheckSchema>;
+export type CreditSource = z.infer<typeof creditSourceQuerySchema>["source"];
 export type DraftItemInput = z.infer<typeof draftItemInputSchema>;
 export type DraftSummary = z.infer<typeof draftSummarySchema>;
 export type DraftOrder = z.infer<typeof draftOrderSchema>;
