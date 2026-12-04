@@ -2,7 +2,7 @@ import { z } from "../../shared/http/openapi-zod.js";
 
 // Strict: no query parameter can choose a portfolio (RN-08).
 export const customerSearchQuerySchema = z.strictObject({
-  q: z.string().trim().max(100).optional(),
+  q: z.string().trim().max(100).default(""),
 });
 
 export const customerParamsSchema = z.strictObject({ id: z.uuid() });

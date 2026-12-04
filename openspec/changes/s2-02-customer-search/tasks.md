@@ -4,7 +4,7 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 
 - [x] 1.1 Write `proposal.md`, `design.md`, `specs/customer-search/spec.md`, `specs/customer-card/spec.md` and this task list, and run `pnpm exec openspec validate s2-02-customer-search --strict --no-interactive`
 - [ ] 1.2 Get the squad lead's answer to assumptions A1–A9 in `design.md` (A10 is decided: option 1, known limit L3); update the specs first for any answer that differs, and validate again
-- [ ] 1.3 STOP: explain cycle 1 Red in Portuguese and wait for confirmation
+- [x] 1.3 STOP: explain cycle 1 Red in Portuguese and wait for confirmation
 
 ## 2. Cycle 1 — Portfolio scope (RN-08)
 
@@ -14,11 +14,11 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
   - access on both routes: `ADMIN` gets `403` and a request without a session gets `401`
   - no service unit test in this cycle: before the module exists it could only fail on a missing file, and the integration tests already prove the scope through the database query
 - [x] 2.2 Run `pnpm exec vitest run --config vitest.integration.config.ts src/app/create-app-customers.integration.test.ts` and record that every test fails on its assertion (status or problem detail), not on an import or a typo
-- [ ] 2.3 STOP: explain the Green phase in Portuguese and wait for confirmation
+- [x] 2.3 STOP: explain the Green phase in Portuguese and wait for confirmation
 - [x] 2.4 Green: start with `pnpm gen:module customers` (asked by the squad lead, to keep the standard module structure), report exactly which files it creates, and adapt them (it created `customers.schemas.ts`, `customers.service.ts` and a placeholder `customers.test.ts` holding one `it.todo`, which was deleted); then add the minimal `customers.schemas.ts`, `customers.repository.ts` (scope in every `where`, before `take`), `customers.service.ts` (scope from the role, same `404` for missing and out of scope) and `customers.router.ts`; wire `/api/v1/customers` in `src/app/create-app.ts` with `requireRole("SELLER", "MANAGER", "FINANCE")`; run the cycle 1 tests and record that they pass
-- [ ] 2.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
-- [ ] 2.6 Refactor: tidy names and types without changing behavior; run the cycle 1 tests and `pnpm typecheck` and record that they stay green
-- [ ] 2.7 STOP: explain cycle 2 Red in Portuguese and wait for confirmation
+- [x] 2.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
+- [x] 2.6 Refactor: tidy names and types without changing behavior (done: one `notFound()` in the service for a missing or out-of-scope customer, and the `q` default moved from the router to the schema with `.default("")`; `serialize` untouched); run the cycle 1 tests, `pnpm typecheck`, `pnpm lint`, `pnpm test:architecture` and `pnpm test` and record that they stay green
+- [x] 2.7 STOP: explain cycle 2 Red in Portuguese and wait for confirmation
 
 ## 3. Cycle 2 — Search criteria, access, order, limit and response time
 

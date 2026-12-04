@@ -41,10 +41,7 @@ export function createCustomersRouter(
 
   router.get("/", async (request, response) => {
     const { q } = customerSearchQuerySchema.parse(request.query);
-    const customers = await service.search(
-      getRequestIdentity(response),
-      q ?? "",
-    );
+    const customers = await service.search(getRequestIdentity(response), q);
     response.json(serialize(customerSearchResultSchema, { customers }));
   });
 

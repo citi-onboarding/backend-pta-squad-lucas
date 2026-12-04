@@ -23,6 +23,16 @@ export interface CustomersRepository {
 
 const SEARCH_LIMIT = 20;
 
+// The one answer for a customer that is missing or outside the scope, so the
+// two can never be told apart.
+function notFound(): HttpProblem {
+  return new HttpProblem(
+    404,
+    "Not Found",
+    "The requested resource was not found.",
+  );
+}
+
 // RN-08: only a seller is limited to a portfolio. The route guard keeps every
 // role other than SELLER, MANAGER and FINANCE out.
 function scopeFor(reader: CustomerReader): CustomerScope {
@@ -50,11 +60,7 @@ export class CustomersService {
       customerId,
     );
     if (!customer) {
-      throw new HttpProblem(
-        404,
-        "Not Found",
-        "The requested resource was not found.",
-      );
+      throw notFound();
     }
     return customer;
   }
