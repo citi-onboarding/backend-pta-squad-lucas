@@ -88,6 +88,15 @@ export const HistoricalReceivableStatus = {
 export type HistoricalReceivableStatus = (typeof HistoricalReceivableStatus)[keyof typeof HistoricalReceivableStatus]
 
 
+export const ChurnRiskBand = {
+  HIGH: 'HIGH',
+  MEDIUM: 'MEDIUM',
+  LOW: 'LOW'
+} as const
+
+export type ChurnRiskBand = (typeof ChurnRiskBand)[keyof typeof ChurnRiskBand]
+
+
 export const UnreadDocumentReason = {
   not_a_pdf: 'not_a_pdf',
   unreadable_pdf: 'unreadable_pdf'

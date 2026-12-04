@@ -68,6 +68,12 @@ enum HistoricalReceivableStatus {
   REVERSED
 }
 
+enum ChurnRiskBand {
+  HIGH
+  MEDIUM
+  LOW
+}
+
 model User {
   id            String    @id @default(uuid())
   name          String
@@ -343,6 +349,22 @@ model ChurnFeature {
   @@unique([customerCode, month])
   @@index([month])
   @@map("churn_features")
+}
+
+// Weekly active-customer churn risk assessment, band, and Portuguese driver (S2-05, RN-18, RN-20).
+model ChurnRisk {
+  id            String        @id @default(uuid())
+  customerCode  String        @unique @map("customer_code")
+  band          ChurnRiskBand
+  probability   Float
+  mainReason    String        @map("main_reason")
+  snapshotMonth String        @map("snapshot_month")
+  calculatedAt  DateTime      @map("calculated_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@index([band])
+  @@map("churn_risks")
 }
 
 // ---------------------------------------------------------------------------
