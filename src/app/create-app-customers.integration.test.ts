@@ -495,6 +495,83 @@ describe("customer search criteria", () => {
     await expectFound("a\\s", [match]);
   });
 
+  // Characterization of behavior that already existed when they were written.
+  it("returns the matches of a query with exactly 2 characters", async () => {
+    const match = await createSearchable({ name: "Maracatu" });
+    await createSearchable({ name: "Surubim" });
+
+    await expectFound("ar", [match]);
+  });
+
+  it.each([
+    ["customer code", "c0091"],
+    ["CNPJ digits", "6375"],
+  ])(
+    "keeps a seller inside their portfolio when searching by %s",
+    async (_label, q) => {
+      const seller = await createUser("SELLER");
+      const otherSeller = await createUser("SELLER");
+      const ofOther = await createSearchable({
+        erpId: "C0091",
+        name: "Alfa",
+        cnpj: "61636375000137",
+        sellerId: otherSeller.id,
+      });
+
+      const response = await search(seller.authorization, { q });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ customers: [] });
+      await expectFound(q, [ofOther]);
+    },
+  );
+
+  it("accepts a query of exactly 100 characters", async () => {
+    const match = await createSearchable({ name: "a".repeat(100) });
+
+    await expectFound("a".repeat(100), [match]);
+  });
+
+  it("applies the 100-character limit after trimming the ends", async () => {
+    const match = await createSearchable({ name: "a".repeat(100) });
+
+    await expectFound(`  ${"a".repeat(100)}  `, [match]);
+    const tooLong = await searchAsManager({ q: `  ${"a".repeat(101)}  ` });
+    expect(tooLong.status).toBe(400);
+  });
+
+  it.each(["BLOCKED", "INACTIVE", "PROSPECT"] as const)(
+    "includes a %s customer in the results",
+    async (status) => {
+      const match = await testDatabase.database.customer.create({
+        data: customerData({ name: "Maracatu", status }),
+      });
+
+      await expectFound("maracatu", [match]);
+    },
+  );
+
+  it("ignores spaces at the ends of the query", async () => {
+    const match = await createSearchable({ name: "Maracatu" });
+
+    await expectFound("  maracatu  ", [match]);
+  });
+
+  it("matches an underscore in a customer code only by that character", async () => {
+    const match = await createSearchable({ erpId: "C_1", name: "Alfa" });
+    await createSearchable({ erpId: "CX1", name: "Beta" });
+
+    await expectFound("c_1", [match]);
+  });
+
+  it("matches a backslash in a customer code only by that character", async () => {
+    const match = await createSearchable({ erpId: "D\\1", name: "Alfa" });
+    // What an unescaped pattern would match instead.
+    await createSearchable({ erpId: "D1", name: "Beta" });
+
+    await expectFound("d\\1", [match]);
+  });
+
   it("answers each search mode in under 2 seconds with 5,000 customers", async () => {
     const customers = Array.from({ length: 5_000 }, (_, index) =>
       customerData({
