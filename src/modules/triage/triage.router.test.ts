@@ -216,9 +216,9 @@ function expectProblem(
   });
 }
 
-const EXACTLY_ONE_FILE = "Envie exatamente um arquivo PDF no campo file.";
-const UNREADABLE = "Não foi possível ler este arquivo";
-const NOT_COMPLETED = "Não foi possível concluir a triagem. Tente novamente.";
+const EXACTLY_ONE_FILE = "Send exactly one PDF file in the field file.";
+const UNREADABLE = "The file could not be read.";
+const NOT_COMPLETED = "The triage could not be completed. Try again.";
 
 // ---- tests ----
 
@@ -417,7 +417,7 @@ describe("the upload contract", () => {
 
     const response = await upload(app, { content: pdfOfSize(10 * MIB + 1) });
 
-    expectProblem(response, 413, "O arquivo excede o limite de 10 MiB.");
+    expectProblem(response, 413, "The file exceeds the 10 MiB limit.");
     expect(model?.createMessage).not.toHaveBeenCalled();
     expect(entries).toHaveLength(0);
   });
@@ -694,7 +694,7 @@ describe("the model is checked only after the file", () => {
     expectProblem(
       response,
       503,
-      "A triagem não está disponível neste ambiente.",
+      "Triage is not available in this environment.",
     );
     expect(entries).toHaveLength(0);
   });
@@ -787,7 +787,7 @@ describe("failures answer a safe problem and save nothing", () => {
     expectProblem(
       response,
       504,
-      "A triagem excedeu o limite de 60 segundos. Tente novamente.",
+      "Triage exceeded the 60-second limit. Try again.",
     );
     expect(entries).toHaveLength(0);
   });

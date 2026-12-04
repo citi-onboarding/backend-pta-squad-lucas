@@ -6,7 +6,7 @@ Defines how a seller or sales manager (below, an allowed user: role `SELLER` or 
 
 This capability SHALL NOT, in this change:
 
-- save any data read from a document, or provide the confirmation flow that would persist it (`RN-10`);
+- save any data read from a document, or provide the confirmation flow that would persist it (`RN-10`). In particular, the customer a person chooses among the options is chosen on screen only, and saving that choice is left for F19 (owner answer of 2026-12-04);
 - create orders or any other business record from a document;
 - give the agent any tool that writes, or compute credit, overdue, or contract status in the triage result (`RN-19`);
 - provide the web screen, OCR, or page-count enforcement;
@@ -110,17 +110,17 @@ For a requester with role `SELLER`, the system SHALL see only the customers whos
 
 ### Requirement: Upload contract and order of checks
 
-The triage request SHALL be a `multipart/form-data` request with exactly one file in the field `file` and no other part: a text field, with any name or value, or a second part SHALL be refused. The system SHALL evaluate the request in this order and stop at the first failure: access (`401` or `403`), presence of exactly one `file` part (`400`), file size of at most 10 MiB (`413`), file readability as a PDF (`422`), then model availability (`503`). Every failure SHALL be an RFC 9457 Problem Details response with a Portuguese `detail`. A failure other than `422` SHALL NOT be recorded as a file not read.
+The triage request SHALL be a `multipart/form-data` request with exactly one file in the field `file` and no other part: a text field, with any name or value, or a second part SHALL be refused. The system SHALL evaluate the request in this order and stop at the first failure: access (`401` or `403`), presence of exactly one `file` part (`400`), file size of at most 10 MiB (`413`), file readability as a PDF (`422`), then model availability (`503`). Every failure SHALL be an RFC 9457 Problem Details response with an English `detail`, like the `403` of the shared role guard ("Your role does not allow this operation."). The Brazilian Portuguese rule applies only to the texts the person reads in the `200` result. A failure other than `422` SHALL NOT be recorded as a file not read.
 
 #### Scenario: Missing file
 
 - **WHEN** an allowed user sends a request without a `file` part or with more than one file
-- **THEN** the response is `400` Problem Details with `detail` equal to "Envie exatamente um arquivo PDF no campo file." and nothing is recorded
+- **THEN** the response is `400` Problem Details with `detail` equal to "Send exactly one PDF file in the field file." and nothing is recorded
 
 #### Scenario: Extra text field
 
 - **WHEN** an allowed user sends a readable PDF in the field `file` together with one or more text fields
-- **THEN** the response is `400` Problem Details with `detail` equal to "Envie exatamente um arquivo PDF no campo file.", the model is not called, nothing is recorded, and the text fields are discarded without being buffered
+- **THEN** the response is `400` Problem Details with `detail` equal to "Send exactly one PDF file in the field file.", the model is not called, nothing is recorded, and the text fields are discarded without being buffered
 
 #### Scenario: Only the file part is accepted
 
@@ -130,7 +130,7 @@ The triage request SHALL be a `multipart/form-data` request with exactly one fil
 #### Scenario: File over the size limit
 
 - **WHEN** an allowed user uploads a file larger than 10 MiB
-- **THEN** the response is `413` Problem Details with `detail` equal to "O arquivo excede o limite de 10 MiB.", the model is not called, and the file is not recorded as not read
+- **THEN** the response is `413` Problem Details with `detail` equal to "The file exceeds the 10 MiB limit.", the model is not called, and the file is not recorded as not read
 
 #### Scenario: File of exactly the size limit is accepted
 
@@ -144,27 +144,27 @@ The triage request SHALL be a `multipart/form-data` request with exactly one fil
 
 ### Requirement: Unreadable files are refused and recorded as not read
 
-A file whose content is not a PDF SHALL be refused with `422` Problem Details whose `detail` is exactly "Não foi possível ler este arquivo", regardless of the filename or the declared type. A PDF that the model provider rejects as unreadable (for example corrupted or protected) SHALL be refused in the same way. Each such refusal SHALL be recorded as a file not read, storing only a unique identifier, the date and time, a reason (`not_a_pdf` or `unreadable_pdf`), the declared mime type, the size in bytes, and the requesting user. The PDF itself and any content read from it SHALL NOT be stored.
+A file whose content is not a PDF SHALL be refused with `422` Problem Details whose `detail` is exactly "The file could not be read.", regardless of the filename or the declared type. A PDF that the model provider rejects as unreadable (for example corrupted or protected) SHALL be refused in the same way. Each such refusal SHALL be recorded as a file not read, storing only a unique identifier, the date and time, a reason (`not_a_pdf` or `unreadable_pdf`), the declared mime type, the size in bytes, and the requesting user. The PDF itself and any content read from it SHALL NOT be stored.
 
 #### Scenario: Image sent instead of a PDF
 
 - **WHEN** an allowed user uploads a PNG image, even if named `order.pdf` or declared as `application/pdf`
-- **THEN** the response is `422` with `detail` equal to "Não foi possível ler este arquivo", the model is not called, and one record with reason `not_a_pdf` exists
+- **THEN** the response is `422` with `detail` equal to "The file could not be read.", the model is not called, and one record with reason `not_a_pdf` exists
 
 #### Scenario: Text file sent instead of a PDF
 
 - **WHEN** an allowed user uploads a plain text file
-- **THEN** the response is `422` with `detail` equal to "Não foi possível ler este arquivo" and one record with reason `not_a_pdf` exists
+- **THEN** the response is `422` with `detail` equal to "The file could not be read." and one record with reason `not_a_pdf` exists
 
 #### Scenario: Empty file
 
 - **WHEN** an allowed user uploads a file with zero bytes
-- **THEN** the response is `422` with `detail` equal to "Não foi possível ler este arquivo" and one record with reason `not_a_pdf` and size `0` exists
+- **THEN** the response is `422` with `detail` equal to "The file could not be read." and one record with reason `not_a_pdf` and size `0` exists
 
 #### Scenario: PDF rejected by the model provider
 
 - **WHEN** an allowed user uploads a file that starts as a PDF but the model provider rejects it as unreadable
-- **THEN** the response is `422` with `detail` equal to "Não foi possível ler este arquivo" and one record with reason `unreadable_pdf` exists
+- **THEN** the response is `422` with `detail` equal to "The file could not be read." and one record with reason `unreadable_pdf` exists
 
 #### Scenario: The record holds no document data
 
@@ -322,7 +322,7 @@ The agent SHALL use at most 6 model turns per triage, each model response counti
 #### Scenario: Turns exhausted
 
 - **WHEN** the model never produces a valid final answer within 6 turns, whether by invalid answers or by calling tools
-- **THEN** the response is `502` Problem Details with `detail` equal to "Não foi possível concluir a triagem. Tente novamente." and nothing is recorded
+- **THEN** the response is `502` Problem Details with `detail` equal to "The triage could not be completed. Try again." and nothing is recorded
 
 #### Scenario: Seventh turn is never requested
 
@@ -331,7 +331,7 @@ The agent SHALL use at most 6 model turns per triage, each model response counti
 
 ### Requirement: Hard time limit
 
-Every triage SHALL end within 60 seconds, counted from the moment the request passes the file check, whatever the number of pages of the document. When the limit is reached, the system SHALL stop calling the model and answer `504` Problem Details with `detail` equal to "A triagem excedeu o limite de 60 segundos. Tente novamente." A document with more than 3 pages SHALL NOT be rejected for its page count.
+Every triage SHALL end within 60 seconds, counted from the moment the request passes the file check, whatever the number of pages of the document. When the limit is reached, the system SHALL stop calling the model and answer `504` Problem Details with `detail` equal to "Triage exceeded the 60-second limit. Try again." A document with more than 3 pages SHALL NOT be rejected for its page count.
 
 #### Scenario: Model too slow
 
@@ -350,7 +350,7 @@ Every triage SHALL end within 60 seconds, counted from the moment the request pa
 
 ### Requirement: Provider failures
 
-When the model provider fails for any reason other than rejecting the PDF as unreadable, such as an authentication error, a rate limit, a server error, or an unreachable network, the system SHALL answer `502` Problem Details with `detail` equal to "Não foi possível concluir a triagem. Tente novamente.". The `detail` SHALL NOT contain the provider's message, any key, or any part of the document. Nothing SHALL be recorded.
+When the model provider fails for any reason other than rejecting the PDF as unreadable, such as an authentication error, a rate limit, a server error, or an unreachable network, the system SHALL answer `502` Problem Details with `detail` equal to "The triage could not be completed. Try again.". The `detail` SHALL NOT contain the provider's message, any key, or any part of the document. Nothing SHALL be recorded.
 
 #### Scenario: Provider unavailable
 
@@ -364,7 +364,7 @@ When the model provider fails for any reason other than rejecting the PDF as unr
 
 ### Requirement: Model availability checked after the file
 
-When the model name or the model key is not configured, the system SHALL answer `503` Problem Details with `detail` equal to "A triagem não está disponível neste ambiente.". The check SHALL happen only after the file check, so that an unreadable file is still refused with `422` and recorded, and an oversized file still receives `413`. Nothing else SHALL be recorded and the model SHALL NOT be called.
+When the model name or the model key is not configured, the system SHALL answer `503` Problem Details with `detail` equal to "Triage is not available in this environment.". The check SHALL happen only after the file check, so that an unreadable file is still refused with `422` and recorded, and an oversized file still receives `413`. Nothing else SHALL be recorded and the model SHALL NOT be called.
 
 #### Scenario: Readable PDF without a configured model
 
