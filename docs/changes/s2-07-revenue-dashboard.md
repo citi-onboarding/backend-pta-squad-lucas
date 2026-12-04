@@ -29,17 +29,19 @@ Eliminate manual Monday spreadsheet assembly by serving unified weekly commercia
 ## Impact
 
 - Additive HTTP endpoint `GET /api/v1/dashboard/weekly-revenue` and `WeeklyRevenueResponse` schema in `openapi.json`.
-- Zero database schema or migration changes; read-only queries against indexed columns on `receivables`, `historical_receivables`, `customers`, and `users`.
+- Zero database schema or migration changes; read-only queries against existing tables. Unique title and customer keys support deduplication and joins, but neither receivable table has an `issued_at` index declared in the repository schema or migrations. The service was measured against the complete local historical load. The PRD page-loading target still requires a browser measurement with the integrated dashboard.
 - No impact on existing authentication, synchronization, contracts, overdue-customers, orders, or triage modules.
 
 ## Validations executed
 
-- `vitest run src/modules/dashboard/*.test.ts src/app/create-app-dashboard.test.ts` — `5 passed (5)`, `19 passed (19)`.
-- `vitest run --config vitest.integration.config.ts src/modules/dashboard/dashboard.integration.test.ts` — `1 passed (1)` against PostgreSQL 17 (`Testcontainers`).
-- `pnpm typecheck` (`tsc --noEmit`) and `pnpm build` (`tsc -p tsconfig.build.json`) — exited `0`.
-- `eslint .` and `vitest run tests/architecture` — `0` errors, `3 passed (3)`.
-- `vitest run --coverage --exclude '**/*.integration.test.ts'` — `53 passed (53)`, `644 passed (644)` (`97.56%` statement coverage).
-- `openspec validate --all --strict --no-interactive`, `node --import tsx scripts/check-openapi.ts`, and `node scripts/check-agent-skills.mjs` — `24 passed, 0 failed`.
+- `pnpm format:check` reported line-ending differences in the Windows checkout; `pnpm format:check --end-of-line auto` accepted all matched files.
+- `pnpm verify` passed type checking and stopped when ESLint scanned JavaScript files under the local Python virtual environment (`data/.venv`). With that directory excluded, `pnpm exec eslint . --ignore-pattern "data/.venv/**"` passed. The remaining checks ran individually: `pnpm test` (644 tests passed), `pnpm test:architecture` (3 tests passed), `pnpm spec:validate` (24 items passed), `pnpm openapi:check`, and `pnpm skills:check`.
+- `pnpm build` exited successfully. `pnpm test:coverage` reported 97.56% statement coverage and 97.48% line coverage.
+- Fresh PostgreSQL integration: blocked during Testcontainers setup (`Could not find a working container runtime strategy`). The local PostgreSQL reconciliation below ran separately.
+- TDD focused tests: Red reported `19 failed (19)`; Green reported `19 passed (19)` across five files. The focused Red excerpt contains counts only.
+- TDD PostgreSQL integration: the cutoff scenario failed on the expected week in Red and passed in Green (`1 passed (1)`).
+- Local PostgreSQL reconciliation: 40 dashboard service calls matched independent SQL totals for the selected and previous weeks. The sample covered a historical week, the cutoff week, and two ERP weeks. Seller and state subtotals matched the selected-week total on every call.
+- Local service timing: 8,216 historical titles (matching the completed [S1-07 load](s1-07-history-load.md)) and 485 synchronized ERP titles. First call: `469.7 ms`; subsequent calls: `20.5 ms` at p95. This measures the service and database, with authentication, HTTP, and browser rendering outside the timing.
 
 ## Related artifacts
 

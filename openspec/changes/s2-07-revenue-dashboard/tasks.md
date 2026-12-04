@@ -21,5 +21,9 @@
 
 ## 5. Consolidation
 
-- [x] 5.1 Execute `pnpm format:check`, `pnpm verify`, `pnpm test:integration`, `pnpm test:coverage`, `pnpm build`, and `openspec validate --strict`
-- [x] 5.2 Create `docs/changes/s2-07-revenue-dashboard.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and complete code review and PR preparation
+- [ ] 5.1 Collect passing results for all applicable backend gates; see the [change summary](../../../docs/changes/s2-07-revenue-dashboard.md) for the latest results
+- [x] 5.2 Update the change summary and its documentation index
+- [ ] 5.3 Confirm the focused Red failure details, Refactor results, and original phase approvals for the PR
+- [x] 5.4 Reconcile weekly totals with the local database and measure backend service latency with the complete historical load
+- [ ] 5.5 Measure dashboard page-loading time and verify automatic refresh after web integration
+- [ ] 5.6 Complete the final review and PR evidence checklist before requesting archive approval

@@ -36,7 +36,7 @@ Commercial leadership (`Fernanda`) currently spends Monday mornings manually com
 
 - **Business:** Eliminates manual Monday spreadsheet consolidation by serving accurate, deduplicated weekly revenue totals, week-over-week variation, seller rankings, and state shares (`RN-17`, `RN-13`).
 - **API:** Adds `GET /api/v1/dashboard/weekly-revenue` (optional `weekStart` query parameter) and updates `openapi.json` additively; existing endpoints remain unchanged.
-- **Database / Migrations:** None — read-only queries against indexed columns on `receivables`, `historical_receivables`, `customers`, and `users`, completing well under the 3-second budget.
+- **Database / Migrations:** None — read-only queries against existing tables. Unique title and customer keys support deduplication and joins; neither receivable table has an `issued_at` index declared in the repository schema or migrations. The under-3-second dashboard target with the complete history remains to be measured.
 - **Security:** Enforces revocable session authentication (`401` Problem Details with `WWW-Authenticate: Bearer`) and role authorization allowing only `MANAGER` and `FINANCE` (`403` Problem Details for `SELLER` and `ADMIN`); validates query inputs and serializes responses through Zod schemas.
 - **Observability:** Uses existing structured HTTP request logging (`pino-http`) without logging financial payloads, tokens, or personal data.
 - **Documentation:** Adds OpenSpec artifacts under `openspec/changes/s2-07-revenue-dashboard/` and (at closure) `docs/changes/s2-07-revenue-dashboard.md`.
