@@ -89,4 +89,4 @@ It would remove the privacy risk, but it was not evaluated in this change. It st
 - Change summary: `docs/changes/add-document-triage-agent.md`
 - Portfolio rule: [ADR-0008](0008-customer-portfolio-authorization.md), customer portfolio authorization
 - OpenSpec change: `openspec/changes/add-document-triage-agent/` (decisions D3, D4, D5, D7, D10)
-- Pending: the production model is not chosen here. A later ADR (0013) records it, with the run against the 18 test PDFs. It is still proposed, on the branch `S2-03-model-adr`, where it is numbered `0009`.
+- The production model is not chosen here. The 18 test PDFs were run afterwards, and [ADR-0013](0013-document-triage-production-model.md), proposed, records the results and the proposed model.
