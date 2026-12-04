@@ -42,8 +42,8 @@ Purchase orders, contracts, and scanned photos arrive as PDF files that a person
 - Exactly one valid CNPJ that matches exactly one customer answers `confirmed`. Several valid CNPJs, several matches, or a name-only match answer `needs_choice`. Nothing found answers `not_found`.
 - A request written inside the document, such as a discount, appears only as a note and changes nothing. Computed credit, overdue, or contract status never appear in the result.
 - Without credentials the answer is `401`. For `ADMIN` and `FINANCE` it is `403`; `SELLER` and `MANAGER` are accepted. The static administrator token grants nothing here. Both happen before any upload parsing or model call.
-- A missing file, a file in another field, more than one file, any text field (before or after the file, with any size), a second part, or a request that is not multipart answers `400` with "Envie exatamente um arquivo PDF no campo file." The access guard still runs first, so a missing or invalid credential answers `401` and another role answers `403`, even when the request carries extra fields. A file above 10 MiB answers `413`, and `413` wins over `422` and `503`. A file of exactly 10 MiB is accepted.
-- A file that is not a PDF (checked by its `%PDF-` signature, whatever its name or declared type) or that is empty answers `422` "Não foi possível ler este arquivo", and one not-read record is saved. A PDF that the provider rejects as unreadable answers the same `422` and is saved as `unreadable_pdf`. A failure to save the record does not change the `422`.
+- A missing file, a file in another field, more than one file, any text field (before or after the file, with any size), a second part, or a request that is not multipart answers `400` with "Send exactly one PDF file in the field file." The access guard still runs first, so a missing or invalid credential answers `401` and another role answers `403`, even when the request carries extra fields. A file above 10 MiB answers `413`, and `413` wins over `422` and `503`. A file of exactly 10 MiB is accepted.
+- A file that is not a PDF (checked by its `%PDF-` signature, whatever its name or declared type) or that is empty answers `422` "The file could not be read.", and one not-read record is saved. A PDF that the provider rejects as unreadable answers the same `422` and is saved as `unreadable_pdf`. A failure to save the record does not change the `422`.
 - When no model is configured, a readable PDF answers `503`. The file check happens first, so an unreadable file still answers `422` and is recorded.
 - Exceeding 60 seconds answers `504`. A provider failure, six turns without a valid answer, a database failure inside a tool, or a result that breaks the published schema answers `502`. No provider or database message reaches the client. Nothing is recorded on these failures.
 - Logs carry only status, duration, number of turns, and tool names. The PDF content, filename, CNPJ, customer name, key, and provider messages never appear in logs, response bodies, response headers, or `openapi.json`.
@@ -156,7 +156,7 @@ Task 11.2 (2026-12-03, documentation only, so the code gates above were not run 
 
 None of these is done by this change document.
 
-- **Open question for the owner: language of errors.** `AGENTS.md` says errors are in English and the other modules answer in English, while the specification (assumptions A2 and A4) asks for Portuguese `detail` texts in the triage. No ADR records an exception. The same conflict explains the English `403` of the shared role guard ("Your role does not allow this operation."), which the spec's "every failure has a Portuguese `detail`" does not match. The code follows the spec until the owner decides.
+- **Resolved on 2026-12-04: language of errors.** `AGENTS.md` says errors are in English. The owner decided that the `detail` of every triage Problem Details response is in English, like the `403` of the shared role guard ("Your role does not allow this operation."), which adjusts A4. Only the texts the person reads in the `200` result stay in Brazilian Portuguese (A2). No ADR exception is needed.
 - **Sending real documents to the provider is not approved, and nothing in code enforces test-only use.** Setting `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` in any environment turns the endpoint on for real customer documents. Keeping it test-only depends on the people who configure the environment.
 
 - **Owner review (task 1.3).** The artifacts and the assumptions below are not reviewed, although the code is already written.
@@ -167,14 +167,14 @@ None of these is done by this change document.
 - **ADR 0012.** Proposed; accepting it belongs to the requirement owner and the squad lead.
 - **Review, pull request, and archive (tasks 11.3 and 11.4).** Not done. The change is archived only after the pull request is merged and with explicit confirmation.
 
-## Points for the specification owner (task 1.3 stays open)
+## Points for the specification owner (task 1.3 checked)
 
-Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. These assumptions are in `design.md` under "Assumptions awaiting owner review" and were needed to write testable scenarios. They are numbered here only for reference; `design.md` has ten of them and does not number them.
+Task 1.3 of `tasks.md`, the owner's review of the artifacts, is checked: the owner confirmed A1 to A10 on 2026-12-04, after the implementation (not before it). The review adjusted A4 (English `detail` texts) and approved choosing the customer on screen only, with saving the choice left for F19. These assumptions are in `design.md` under "Assumptions awaiting owner review" and were needed to write testable scenarios. `design.md` lists the same ten in the same order, as A1 to A10.
 
 - **A1.** The outcome value for "a person must choose" is `needs_choice`; the others are `confirmed` and `not_found`. The customer object is `{ outcome, match, options }`.
-- **A2.** `reason`, `notes`, and the step descriptions are written in Brazilian Portuguese, like the error messages.
+- **A2.** `reason`, `notes`, and the step descriptions are written in Brazilian Portuguese, because they are the text the person reads. The `detail` of the error responses is in English (see A4).
 - **A3.** A PDF that the provider rejects as unreadable is recorded as not read with reason `unreadable_pdf`; every other failure is not recorded.
-- **A4.** The texts proposed for the statuses the brief did not word: `400` "Envie exatamente um arquivo PDF no campo file.", `413` "O arquivo excede o limite de 10 MiB.", `503` "A triagem não está disponível neste ambiente.", `504` "A triagem excedeu o limite de 60 segundos. Tente novamente."
+- **A4.** The `detail` texts of the error responses are in English, following `AGENTS.md` and like the existing `403` (changed on 2026-12-04 from the first proposal in Portuguese). Texts for the statuses the brief did not word: `400` "Send exactly one PDF file in the field file.", `413` "The file exceeds the 10 MiB limit.", `422` "The file could not be read.", `502` "The triage could not be completed. Try again.", `503` "Triage is not available in this environment.", `504` "Triage exceeded the 60-second limit. Try again."
 - **A5.** A missing `ANTHROPIC_API_KEY` is treated like a missing model: `503` after the file check.
 - **A6.** The 60-second deadline starts after the file check passes, not when the request arrives.
 - **A7.** Customers are not filtered by status, so inactive customers can be options.
@@ -184,7 +184,7 @@ Task 1.3 of `tasks.md`, the owner's review of the artifacts, is not checked. The
 
 ## Open question for the squad lead
 
-**For the squad lead, confirm this default or change it:** a seller's triage sees only the customers whose `sellerId` is the seller's id, and a customer without a seller is hidden from sellers and visible to managers.
+**Covered by A8 and A9 (customer portfolio, RN-08), approved by the owner on 2026-12-04:** a seller's triage sees only the customers whose `sellerId` is the seller's id, and a customer without a seller is hidden from sellers and visible to managers.
 
 ## Known limits
 
@@ -192,8 +192,8 @@ Found in the independent reviews and recorded, not changed here. The full text i
 
 | Limit                                                         | Effect                                                                                                                                                                                                                                    |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A provider `400` that mentions a PDF is read as unreadable    | A valid PDF over the provider's page limit is reported as "Não foi possível ler este arquivo" and saved as `unreadable_pdf`, against the spec rule that a document is not rejected for its page count.                                    |
-| A PDF over the model's context window                         | The provider's error does not mention a PDF, so it answers `502` "Tente novamente". Retrying the same file fails the same way every time, and nothing says that the file is the cause.                                                    |
+| A provider `400` that mentions a PDF is read as unreadable    | A valid PDF over the provider's page limit is reported as "The file could not be read." and saved as `unreadable_pdf`, against the spec rule that a document is not rejected for its page count.                                          |
+| A PDF over the model's context window                         | The provider's error does not mention a PDF, so it answers `502` "The triage could not be completed. Try again.". Retrying the same file fails the same way every time, and nothing says that the file is the cause.                      |
 | The PDF is sent again at every turn, with no prompt caching   | The input cost of a long PDF is up to about 6 times its size.                                                                                                                                                                             |
 | Closing the tab does not stop the work                        | A triage runs up to the 60-second deadline and 6 model calls after the person has gone, and nobody receives the answer.                                                                                                                   |
 | Concurrent triages are unbounded                              | Only the global limit of 100 requests per minute per IP applies. Each running triage holds the file, its base64 text, and the request body that the SDK builds at every turn, so many at once can use a lot of memory and provider quota. |
