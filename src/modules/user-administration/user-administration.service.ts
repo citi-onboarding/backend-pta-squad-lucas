@@ -30,7 +30,8 @@ export interface NewUser {
 
 export type RegisterOutcome =
   | { kind: "created"; account: StoredAccount }
-  | { kind: "conflict"; field: "email" | "erpSellerName" };
+  | { kind: "conflict"; field: "email" | "erpSellerName" }
+  | { kind: "contention" };
 
 export type IssueOutcome = "issued" | "not-found" | "has-password";
 
@@ -113,6 +114,13 @@ export class UserAdministrationService {
       invitation,
       invitation.createdAt,
     );
+    if (outcome.kind === "contention") {
+      throw new HttpProblem(
+        503,
+        "Service Unavailable",
+        "The customer portfolio is being updated, so the user was not registered. Please try again shortly.",
+      );
+    }
     if (outcome.kind === "conflict") {
       throw new HttpProblem(
         409,

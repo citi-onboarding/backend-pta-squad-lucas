@@ -15,6 +15,15 @@ import { createContractsRouter } from "../modules/contracts/contracts.router.js"
 import { createContractsService } from "../modules/contracts/contracts.service.js";
 import { createErpSyncRouter } from "../modules/erp-sync/erp-sync.router.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
+import { PrismaOrdersRepository } from "../modules/orders/orders.repository.js";
+import {
+  createOrdersRouter,
+  createProductsRouter,
+} from "../modules/orders/orders.router.js";
+import { OrdersService } from "../modules/orders/orders.service.js";
+import { PrismaOverdueCustomersRepository } from "../modules/overdue-customers/overdue-customers.repository.js";
+import { createOverdueCustomersRouter } from "../modules/overdue-customers/overdue-customers.router.js";
+import { createOverdueCustomersService } from "../modules/overdue-customers/overdue-customers.service.js";
 import type { AgentModelClient } from "../modules/triage/triage.agent.js";
 import {
   createAnthropicModelClient,
@@ -204,6 +213,24 @@ export function createApp(options: CreateAppOptions): Express {
       }),
     }),
   );
+
+  app.use(
+    "/api/v1/overdue-customers",
+    createOverdueCustomersRouter({
+      accessGuard: requireRole("MANAGER", "FINANCE"),
+      service: createOverdueCustomersService({
+        repository: new PrismaOverdueCustomersRepository(database),
+        now: options.now ?? (() => new Date()),
+      }),
+    }),
+  );
+
+  const orders = {
+    accessGuard: requireRole("SELLER", "MANAGER"),
+    service: new OrdersService(new PrismaOrdersRepository(database)),
+  };
+  app.use("/api/v1/orders", createOrdersRouter(orders));
+  app.use("/api/v1/products", createProductsRouter(orders));
 
   app.use(
     "/api/v1/triage",

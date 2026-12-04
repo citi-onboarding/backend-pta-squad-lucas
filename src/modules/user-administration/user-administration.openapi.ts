@@ -89,6 +89,11 @@ openApiRegistry.registerPath({
         "application/problem+json": { schema: registrationConflictSchema },
       },
     },
+    503: {
+      description:
+        "The customer portfolio is temporarily busy; nothing was saved and the registration can be retried",
+      content: problemContent,
+    },
   },
 });
 
