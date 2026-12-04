@@ -22,12 +22,12 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 
 ## 3. Cycle 2 — Search criteria, access, order, limit and response time
 
-- [ ] 3.1 Red: the developer writes the tests for the remaining `customer-search` scenarios:
-  - integration: name contains in any case, exact code in any case (`C0091` but not `C00912`), CNPJ with punctuation, part of a CNPJ, fewer than 4 digits do not search CNPJs, a customer matching two criteria appears once, ordering by name then code, limit of 20, result fields with `seller: null`
-  - integration: 5,000 customers seeded, each search mode answers in under 2 seconds
-  - router tests (`customers.router.test.ts`): `200` for `SELLER`, `MANAGER` and `FINANCE` (`401` and `403` are covered in cycle 1), empty list for a missing, empty or 1-character `q`, `400` for `q` over 100 characters and for an unknown parameter such as `sellerId`
-  - OpenAPI test (`customers.openapi.test.ts`): `GET /api/v1/customers` documents `q`, `200`, `400`, `401` and `403`
-- [ ] 3.2 Run the new tests and record that they fail for the expected reasons
+- [x] 3.1 Red: the developer writes the tests for the remaining `customer-search` scenarios:
+  - integration, in `src/app/create-app-customers.integration.test.ts`, expected to fail: exact code in any case (`C0091` but not `C00912`), CNPJ with punctuation, part of a CNPJ, empty list for a missing, empty, blank or 1-character `q`, complete result fields with `seller` or `null`
+  - OpenAPI test (`src/modules/customers/customers.openapi.test.ts`), expected to fail: `GET /api/v1/customers` documents `q`, the result fields, `200`, `400`, `401` and `403`
+  - regression guards that already pass after cycle 1 (not Red evidence): name contains in any case, fewer than 4 digits do not search CNPJs, a customer matching two criteria appears once, `400` for `q` over 100 characters, ordering by name then code with the limit of 20, and 5,000 customers searched by name, code and part of a CNPJ in under 2 seconds each (seeded before timing; only the HTTP request is timed)
+  - no router test file: `200` by role, `401`, `403` and the `sellerId` parameter are covered in cycle 1, and the short-query rule is tested through the API
+- [x] 3.2 Run the new tests and record that they fail for the expected reasons
 - [ ] 3.3 STOP: explain the Green phase in Portuguese and wait for confirmation
 - [ ] 3.4 Green: implement the search criteria, trimming, short-query rule, ordering and limit; add `customers.openapi.ts`, register it in `scripts/generate-openapi.ts`, run `pnpm openapi:generate`; run the tests and record that they pass
 - [ ] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
@@ -55,5 +55,5 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [ ] 5.1 Run `pnpm format:check`, `pnpm verify` (typecheck, lint, tests, architecture, `spec:validate`, `openapi:check`, skills check), `pnpm test:coverage`, `pnpm test:integration` and `pnpm build`, and `pnpm exec openspec validate s2-02-customer-search --strict --no-interactive`
 - [ ] 5.2 Confirm that no log line written by the module contains the search text or customer data
 - [ ] 5.3 Write `docs/changes/s2-02-customer-search.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and decide on an ADR (D8)
-- [ ] 5.4 Prepare the pull request; repeat there the known limits L1 (the request log contains the search text), L2 (receivables before 2026-10-01 are missing) and L3 (the name search does not fold accents; option 2 of A10 changes it if the lead asks), that the card reads the last synchronization, and the `paid_at` versus `status` difference with `overdue-customers`
+- [ ] 5.4 Prepare the pull request; repeat there the known limits L1 (the request log contains the search text), L2 (receivables before 2026-10-01 are missing), L3 (the name search does not fold accents; option 2 of A10 changes it if the lead asks) and L4 (the digits of a customer code are also compared with CNPJs), that the card reads the last synchronization, and the `paid_at` versus `status` difference with `overdue-customers`
 - [ ] 5.5 Ask the user for explicit confirmation before archiving the change

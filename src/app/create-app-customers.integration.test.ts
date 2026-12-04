@@ -11,7 +11,11 @@ import {
   vi,
 } from "vitest";
 
-import { customerData, userData } from "../../tests/support/data-factories.js";
+import {
+  customerData,
+  receivableData,
+  userData,
+} from "../../tests/support/data-factories.js";
 import {
   startTestDatabase,
   type TestDatabase,
@@ -298,6 +302,192 @@ describe("customer routes access", () => {
         "application/problem+json",
       );
       expect(JSON.stringify(response.body)).not.toContain(customer.name);
+    }
+  });
+});
+
+// Cycle 2. Every customer gets an explicit CNPJ: the factory ones are padded with
+// zeros and would match digit queries by accident.
+describe("customer search criteria", () => {
+  function createSearchable(
+    overrides: Partial<{
+      erpId: string;
+      name: string;
+      cnpj: string;
+      sellerId: string | null;
+    }>,
+  ) {
+    return testDatabase.database.customer.create({
+      data: customerData({ cnpj: "99999999999999", ...overrides }),
+    });
+  }
+
+  async function searchAsManager(query: Record<string, string>) {
+    const manager = await createUser("MANAGER");
+    return search(manager.authorization, query);
+  }
+
+  async function expectFound(q: string, expected: { id: string }[]) {
+    const response = await searchAsManager({ q });
+
+    expect(response.status).toBe(200);
+    expect(customerIds(response.body)).toEqual(expected.map(({ id }) => id));
+  }
+
+  it("matches part of the name in any case", async () => {
+    const match = await createSearchable({ name: "Construtora Maracatu Ltda" });
+    await createSearchable({ name: "Comercial Surubim Ltda" });
+
+    await expectFound("MARACATU", [match]);
+  });
+
+  it("matches the customer code exactly in any case", async () => {
+    const match = await createSearchable({ erpId: "C0091", name: "Alfa" });
+    await createSearchable({ erpId: "C00912", name: "Beta" });
+
+    await expectFound("c0091", [match]);
+  });
+
+  it("matches a CNPJ typed with punctuation", async () => {
+    const match = await createSearchable({ cnpj: "61636375000137" });
+    await createSearchable({});
+
+    await expectFound("61.636.375/0001-37", [match]);
+  });
+
+  it("matches part of a CNPJ", async () => {
+    const match = await createSearchable({ cnpj: "61636375000137" });
+    await createSearchable({});
+
+    await expectFound("6375", [match]);
+  });
+
+  it("does not search CNPJs with fewer than 4 digits", async () => {
+    await createSearchable({ name: "Alfa", cnpj: "61637000000000" });
+
+    await expectFound("637", []);
+  });
+
+  it("returns a customer that matches two criteria once", async () => {
+    const match = await createSearchable({
+      name: "Loja 6375",
+      cnpj: "61636375000137",
+    });
+
+    await expectFound("6375", [match]);
+  });
+
+  it.each([
+    ["missing", {}],
+    ["empty", { q: "" }],
+    ["blank", { q: "   " }],
+    ["one-character", { q: "a" }],
+  ] as [string, Record<string, string>][])(
+    "returns an empty list for a %s query",
+    async (_label, query) => {
+      await createSearchable({ name: "Alfa" });
+
+      const response = await searchAsManager(query);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ customers: [] });
+    },
+  );
+
+  it("rejects a query longer than 100 characters", async () => {
+    const response = await searchAsManager({ q: "a".repeat(101) });
+
+    expect(response.status).toBe(400);
+    expect(response.headers["content-type"]).toContain(
+      "application/problem+json",
+    );
+  });
+
+  it("returns the complete result fields", async () => {
+    const seller = await createUser("SELLER");
+    const { name: sellerName } =
+      await testDatabase.database.user.findUniqueOrThrow({
+        where: { id: seller.id },
+      });
+    const linked = await createSearchable({
+      name: "Maracatu A",
+      sellerId: seller.id,
+    });
+    const unlinked = await createSearchable({ name: "Maracatu B" });
+
+    const response = await searchAsManager({ q: "maracatu" });
+
+    expect(response.status).toBe(200);
+    const fields = (customer: typeof linked) => ({
+      id: customer.id,
+      erpId: customer.erpId,
+      name: customer.name,
+      cnpj: customer.cnpj,
+      city: customer.city,
+      state: customer.state,
+      segment: customer.segment,
+      status: customer.status,
+    });
+    expect(response.body).toEqual({
+      customers: [
+        { ...fields(linked), seller: { id: seller.id, name: sellerName } },
+        { ...fields(unlinked), seller: null },
+      ],
+    });
+  });
+
+  it("orders by name then customer code and returns at most 20", async () => {
+    // Inserted in reverse, so insertion order cannot pass for the wanted order.
+    for (let index = 23; index >= 1; index -= 1) {
+      await createSearchable({
+        name: `Maracatu ${String(index).padStart(2, "0")}`,
+        erpId: `N${String(index).padStart(3, "0")}`,
+      });
+    }
+    await createSearchable({ name: "Maracatu 00", erpId: "T002" });
+    await createSearchable({ name: "Maracatu 00", erpId: "T001" });
+
+    const response = await searchAsManager({ q: "maracatu" });
+
+    expect(response.status).toBe(200);
+    const codes = (
+      response.body as { customers: { erpId: string }[] }
+    ).customers.map((customer) => customer.erpId);
+    expect(codes).toEqual([
+      "T001",
+      "T002",
+      ...Array.from(
+        { length: 18 },
+        (_, index) => `N${String(index + 1).padStart(3, "0")}`,
+      ),
+    ]);
+  });
+
+  it("answers each search mode in under 2 seconds with 5,000 customers", async () => {
+    const customers = Array.from({ length: 5_000 }, (_, index) =>
+      customerData({
+        erpId: `L${String(index).padStart(5, "0")}`,
+        name: `Cliente ${String(index).padStart(5, "0")}`,
+        cnpj: `77${String(index).padStart(12, "0")}`,
+      }),
+    );
+    await testDatabase.database.customer.createMany({ data: customers });
+    await testDatabase.database.receivable.createMany({
+      data: (
+        await testDatabase.database.customer.findMany({ select: { id: true } })
+      ).map(({ id }) => receivableData({ customerId: id })),
+    });
+    const manager = await createUser("MANAGER");
+
+    // Name, customer code and part of a CNPJ.
+    for (const q of ["Cliente 04999", "L04999", "000000004999"]) {
+      // Only the HTTP search is timed; seeding is already done.
+      const startedAt = performance.now();
+      const response = await search(manager.authorization, { q });
+      const elapsedMs = performance.now() - startedAt;
+
+      expect(response.status).toBe(200);
+      expect(elapsedMs).toBeLessThan(2_000);
     }
   });
 });
