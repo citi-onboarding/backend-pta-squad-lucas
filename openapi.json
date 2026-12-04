@@ -369,6 +369,114 @@
         ],
         "additionalProperties": false
       },
+      "WeeklyRevenueResponse": {
+        "type": "object",
+        "properties": {
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "weekEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "previousWeekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "previousWeekEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "isCurrentWeek": {
+            "type": "boolean"
+          },
+          "totalCents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "previousWeekCents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changePct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "bySeller": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sellerId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sellerName": {
+                  "type": "string"
+                },
+                "revenueCents": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sharePct": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "sellerId",
+                "sellerName",
+                "revenueCents",
+                "sharePct"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "byState": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string"
+                },
+                "revenueCents": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sharePct": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "state",
+                "revenueCents",
+                "sharePct"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "weekStart",
+          "weekEnd",
+          "previousWeekStart",
+          "previousWeekEnd",
+          "isCurrentWeek",
+          "totalCents",
+          "previousWeekCents",
+          "changePct",
+          "bySeller",
+          "byState"
+        ],
+        "additionalProperties": false
+      },
       "SyncStatus": {
         "type": "object",
         "properties": {
@@ -1755,6 +1863,180 @@
           },
           "403": {
             "description": "Manager role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/weekly-revenue": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Compute weekly commercial revenue uniting historical and ERP receivables without duplication",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false,
+            "name": "weekStart",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Weekly commercial revenue compared to the previous week, grouped by seller and by state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "weekStart": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "weekEnd": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "previousWeekStart": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "previousWeekEnd": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "isCurrentWeek": {
+                      "type": "boolean"
+                    },
+                    "totalCents": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "previousWeekCents": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "changePct": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "bySeller": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sellerId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "sellerName": {
+                            "type": "string"
+                          },
+                          "revenueCents": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "sharePct": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "sellerId",
+                          "sellerName",
+                          "revenueCents",
+                          "sharePct"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "byState": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string"
+                          },
+                          "revenueCents": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "sharePct": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "state",
+                          "revenueCents",
+                          "sharePct"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "weekStart",
+                    "weekEnd",
+                    "previousWeekStart",
+                    "previousWeekEnd",
+                    "isCurrentWeek",
+                    "totalCents",
+                    "previousWeekCents",
+                    "changePct",
+                    "bySeller",
+                    "byState"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manager or finance role is required",
             "content": {
               "application/problem+json": {
                 "schema": {

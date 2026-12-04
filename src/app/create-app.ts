@@ -13,6 +13,9 @@ import swaggerUi from "swagger-ui-express";
 import { PrismaContractsRepository } from "../modules/contracts/contracts.repository.js";
 import { createContractsRouter } from "../modules/contracts/contracts.router.js";
 import { createContractsService } from "../modules/contracts/contracts.service.js";
+import { PrismaDashboardRepository } from "../modules/dashboard/dashboard.repository.js";
+import { createDashboardRouter } from "../modules/dashboard/dashboard.router.js";
+import { createDashboardService } from "../modules/dashboard/dashboard.service.js";
 import { createErpSyncRouter } from "../modules/erp-sync/erp-sync.router.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
 import { PrismaOrdersRepository } from "../modules/orders/orders.repository.js";
@@ -221,6 +224,17 @@ export function createApp(options: CreateAppOptions): Express {
       accessGuard: requireRole("MANAGER", "FINANCE"),
       service: createOverdueCustomersService({
         repository: new PrismaOverdueCustomersRepository(database),
+        now: options.now ?? (() => new Date()),
+      }),
+    }),
+  );
+
+  app.use(
+    "/api/v1/dashboard",
+    createDashboardRouter({
+      accessGuard: requireRole("MANAGER", "FINANCE"),
+      service: createDashboardService({
+        repository: new PrismaDashboardRepository(database),
         now: options.now ?? (() => new Date()),
       }),
     }),
