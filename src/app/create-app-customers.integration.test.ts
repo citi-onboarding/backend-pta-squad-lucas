@@ -463,6 +463,34 @@ describe("customer search criteria", () => {
     ]);
   });
 
+  // %, _ and \ are plain text, not pattern characters. One character is below
+  // the minimum query length, so each query carries its neighbours.
+  it("does not list every customer for a percent query", async () => {
+    await createSearchable({ name: "Alfa" });
+    await createSearchable({ name: "100% Ferro" });
+
+    await expectFound("%%", []);
+  });
+
+  it("does not let a percent sign widen the code match", async () => {
+    await createSearchable({ erpId: "C0091", name: "Alfa" });
+
+    await expectFound("C%", []);
+  });
+
+  it("finds a name with an underscore only by that character", async () => {
+    const match = await createSearchable({ name: "Beta_Cia" });
+    await createSearchable({ name: "BetaXCia" });
+
+    await expectFound("a_c", [match]);
+  });
+
+  it("finds a name with a backslash by that character", async () => {
+    const match = await createSearchable({ name: "Delta\\Sul" });
+
+    await expectFound("a\\s", [match]);
+  });
+
   it("answers each search mode in under 2 seconds with 5,000 customers", async () => {
     const customers = Array.from({ length: 5_000 }, (_, index) =>
       customerData({

@@ -3,7 +3,7 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 ## 1. SDD — Specification
 
 - [x] 1.1 Write `proposal.md`, `design.md`, `specs/customer-search/spec.md`, `specs/customer-card/spec.md` and this task list, and run `pnpm exec openspec validate s2-02-customer-search --strict --no-interactive`
-- [ ] 1.2 Get the squad lead's answer to assumptions A1–A9 in `design.md` (A10 is decided: option 1, known limit L3); update the specs first for any answer that differs, and validate again
+- [ ] 1.2 Not done: assumptions A1 to A10 in `design.md` were not confirmed by the squad lead before the Red phase, by decision of the developer, to avoid messaging the lead for every decision. They go to the pull request description, to be confirmed in the review; any change then updates the specs and the tests (A10 is currently option 1, known limit L3)
 - [x] 1.3 STOP: explain cycle 1 Red in Portuguese and wait for confirmation
 
 ## 2. Cycle 1 — Portfolio scope (RN-08)
@@ -28,8 +28,9 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
   - regression guards that already pass after cycle 1 (not Red evidence): name contains in any case, fewer than 4 digits do not search CNPJs, a customer matching two criteria appears once, `400` for `q` over 100 characters, ordering by name then code with the limit of 20, and 5,000 customers searched by name, code and part of a CNPJ in under 2 seconds each (seeded before timing; only the HTTP request is timed)
   - no router test file: `200` by role, `401`, `403` and the `sellerId` parameter are covered in cycle 1, and the short-query rule is tested through the API
 - [x] 3.2 Run the new tests and record that they fail for the expected reasons
+- [x] 3.2a Red (added after checking Prisma): tests for `%`, `_` and `\` as plain text. `%%` lists nothing, `a_c` finds only `Beta_Cia` and `a\s` finds `Delta\Sul` fail on their assertions. `C%` does not match the code `C0091` already passes, only because there is no code criterion yet: it is a guard for the Green phase, not Red evidence. STOP so the developer can commit the Red phase
 - [ ] 3.3 STOP: explain the Green phase in Portuguese and wait for confirmation
-- [ ] 3.4 Green: implement the search criteria, trimming, short-query rule, ordering and limit; add `customers.openapi.ts`, register it in `scripts/generate-openapi.ts`, run `pnpm openapi:generate`; run the tests and record that they pass
+- [ ] 3.4 Green: escape `%`, `_` and `\` in the name and code filters; implement the search criteria, trimming, short-query rule, ordering and limit; add `customers.openapi.ts`, register it in `scripts/generate-openapi.ts`, run `pnpm openapi:generate`; run the tests and record that they pass
 - [ ] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
 - [ ] 3.6 Refactor: keep the query building readable (one `OR`, one place for the 2-character, 4-digit, 100-character and 20-result constants); run the cycle 1 and 2 tests and `pnpm typecheck` and record that they stay green
 - [ ] 3.7 STOP: explain cycle 3 Red in Portuguese and wait for confirmation

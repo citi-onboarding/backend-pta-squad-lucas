@@ -60,7 +60,7 @@ The search text `q` SHALL be trimmed before use. A customer SHALL match when any
 - its customer code equals the text, ignoring case;
 - the text has at least 4 digits, and the customer's CNPJ digits contain the digits of the text, every character that is not a digit being ignored on both sides.
 
-A text with fewer than 4 digits SHALL NOT be compared with CNPJs. A trimmed text shorter than 2 characters SHALL return `200` with an empty list. A text longer than 100 characters SHALL be rejected with `400` Problem Details.
+The characters `%`, `_` and `\` SHALL be plain text in the name and code criteria: each matches only itself. A text with fewer than 4 digits SHALL NOT be compared with CNPJs. A trimmed text shorter than 2 characters SHALL return `200` with an empty list. A text longer than 100 characters SHALL be rejected with `400` Problem Details.
 
 #### Scenario: Match a part of the name in any case
 
@@ -86,6 +86,26 @@ A text with fewer than 4 digits SHALL NOT be compared with CNPJs. A trimmed text
 
 - **WHEN** a manager searches for "637" and the only customer whose data contains "637" has it in its CNPJ
 - **THEN** the list is empty
+
+#### Scenario: A percent query does not list every customer
+
+- **WHEN** a manager searches for "%%" and no customer name contains "%%" and no customer code equals it
+- **THEN** the list is empty
+
+#### Scenario: A percent sign does not widen the code match
+
+- **WHEN** a manager searches for "C%" and a customer has code "C0091" and a name that does not contain "c%"
+- **THEN** that customer is not returned
+
+#### Scenario: An underscore is found only by itself
+
+- **WHEN** a manager searches for "a_c" and customers are named "Beta_Cia" and "BetaXCia"
+- **THEN** only "Beta_Cia" is returned
+
+#### Scenario: A backslash is found by itself
+
+- **WHEN** a manager searches for "a\s" and a customer is named "Delta\Sul"
+- **THEN** that customer is returned
 
 #### Scenario: A query shorter than 2 characters returns nothing
 

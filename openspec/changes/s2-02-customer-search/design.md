@@ -94,7 +94,7 @@ The module reuses ADR-0008 (portfolio link), ADR-0007 (Recife day) and ADR-0001 
 
 ## Assumptions for the squad lead to confirm
 
-These are written into the specs as proposed defaults. Each must be confirmed or changed before the Red phase starts; a change updates the specs first.
+These are written into the specs as proposed defaults. They were not confirmed before the Red phase, by decision of the developer: they go to the pull request description to be confirmed in the review, and a change then updates the specs and the tests.
 
 - **A1. Who calls each route.** Both routes: `SELLER`, `MANAGER`, `FINANCE` (`200`); `ADMIN` gets `403`, as on `orders` and `overdue-customers`; no session gets `401`. Confirm that `ADMIN` should not search customers.
 - **A2. Customers without a seller.** A customer whose `seller_id` is empty (no account matches its ERP seller name) is invisible to every `SELLER` (absent from search, `404` on the card) and visible to `MANAGER` and `FINANCE`, with `seller: null` and its stored `erpSellerName`. This matches `triage` and ADR-0008 ("a customer whose seller has no account is visible to no seller").
@@ -129,6 +129,10 @@ These limits stay in this change. Repeat them in the pull request.
 - **L2. Receivables issued before 2026-10-01 are missing.** As recorded in `available-credit`, the ERP copy has no receivable issued before 2026-10-01, and the card does not read `historical_receivables`. An older unpaid receivable is therefore missing from the open amount, the overdue amount and the overdue list, and the available credit is overstated by its amount.
 - **L3. The name search does not fold accents (A10, option 1).** Typing without the accent does not match an accented name: "eletrica" does not find "Elétrica Suape ME". A fragment without accents still does ("suape", "tric"), and typing the accent in any case does ("elétrica", "ELÉTRICA"). If the squad lead asks for it in the review, option 2 of A10 (the `unaccent` extension, one additive migration) changes it.
 - **L4. A customer code is also compared with CNPJs.** A code such as "C0091" has 4 digits, so its digits ("0091") are also compared with the CNPJs (A5), and customers whose CNPJ contains them appear too. This is how the squad lead's example behaves. The result is capped at 20 and ordered by name, so the exact code match is not necessarily first and, when more than 20 customers match, may be left out. This change does not alter it.
+
+## Observations outside this change
+
+- **`%`, `_` and `\` in other searches.** Prisma passes these characters to `ILIKE` unescaped: in the name and code filters of this module `%` and `_` act as wildcards and `\` is not matched literally (checked against PostgreSQL, 2026-12-04), which the `customer-search` spec forbids. The product search of `orders` and the name lookup of `triage` use the same `contains` filter, so they probably behave the same way. They were not tested, and this change does not touch them.
 
 ## Risks / Trade-offs
 
