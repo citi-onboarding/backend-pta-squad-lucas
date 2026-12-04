@@ -53,4 +53,4 @@ jobs:
       - run: python3 -m venv data/.venv
       - run: data/.venv/bin/pip install -r data/requirements.txt
       # Unit and pipeline tests; the PostgreSQL test needs Docker and runs locally.
-      - run: data/.venv/bin/python -m pytest data/tests/test_cleaners.py data/tests/test_load_history.py data/tests/test_churn_features.py
+      - run: data/.venv/bin/python -m pytest data/tests/test_cleaners.py data/tests/test_load_history.py data/tests/test_churn_features.py data/tests/test_churn_model.py
