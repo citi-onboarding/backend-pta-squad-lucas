@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                                 | Title                                         | Status      | Related ADRs                           |
 | ----------------------------------------- | --------------------------------------------- | ----------- | -------------------------------------- |
+| s2-02-customer-search                     | Customer search and customer card             | in-progress | ADR-0001, ADR-0007, ADR-0008           |
 | s2-05-churn-model                         | Churn risk prediction model and weekly run    | in-progress | ADR-0001, ADR-0006, ADR-0014           |
 | s2-04-credit-check-on-send                | Check the credit of a draft on request        | in-progress | ADR-0011                               |
 | s2-04-order-credit-block                  | Block order drafts by customer credit         | in-progress | ADR-0009, ADR-0010, ADR-0011           |

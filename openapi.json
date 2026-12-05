@@ -369,6 +369,237 @@
         ],
         "additionalProperties": false
       },
+      "CustomerSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "erpId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cnpj": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "segment": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "BLOCKED",
+              "INACTIVE",
+              "PROSPECT"
+            ]
+          },
+          "seller": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "erpId",
+          "name",
+          "cnpj",
+          "city",
+          "state",
+          "segment",
+          "status",
+          "seller"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerCard": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "erpId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cnpj": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "segment": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "BLOCKED",
+              "INACTIVE",
+              "PROSPECT"
+            ]
+          },
+          "seller": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "erpSellerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "credit": {
+            "type": "object",
+            "properties": {
+              "limitCents": {
+                "type": "integer"
+              },
+              "openCents": {
+                "type": "integer"
+              },
+              "overdueCents": {
+                "type": "integer"
+              },
+              "availableCents": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "limitCents",
+              "openCents",
+              "overdueCents",
+              "availableCents"
+            ],
+            "additionalProperties": false
+          },
+          "overdueReceivables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "erpId": {
+                  "type": "integer"
+                },
+                "installment": {
+                  "type": "string"
+                },
+                "amountCents": {
+                  "type": "integer"
+                },
+                "dueDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "daysOverdue": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "erpId",
+                "installment",
+                "amountCents",
+                "dueDate",
+                "daysOverdue"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "newOrder": {
+            "type": "object",
+            "properties": {
+              "allowed": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "customer-not-active",
+                  "role-cannot-order",
+                  null
+                ]
+              }
+            },
+            "required": [
+              "allowed",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "risk": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "id",
+          "erpId",
+          "name",
+          "cnpj",
+          "city",
+          "state",
+          "segment",
+          "status",
+          "seller",
+          "erpSellerName",
+          "credit",
+          "overdueReceivables",
+          "newOrder",
+          "risk"
+        ],
+        "additionalProperties": false
+      },
       "SyncStatus": {
         "type": "object",
         "properties": {
@@ -1755,6 +1986,392 @@
           },
           "403": {
             "description": "Manager role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/customers/{id}": {
+      "get": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Read the card of one customer",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credit situation, overdue receivables and new order availability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "erpId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "cnpj": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "segment": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ACTIVE",
+                        "BLOCKED",
+                        "INACTIVE",
+                        "PROSPECT"
+                      ]
+                    },
+                    "seller": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "erpSellerName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "credit": {
+                      "type": "object",
+                      "properties": {
+                        "limitCents": {
+                          "type": "integer"
+                        },
+                        "openCents": {
+                          "type": "integer"
+                        },
+                        "overdueCents": {
+                          "type": "integer"
+                        },
+                        "availableCents": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "limitCents",
+                        "openCents",
+                        "overdueCents",
+                        "availableCents"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "overdueReceivables": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "erpId": {
+                            "type": "integer"
+                          },
+                          "installment": {
+                            "type": "string"
+                          },
+                          "amountCents": {
+                            "type": "integer"
+                          },
+                          "dueDate": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "daysOverdue": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": [
+                          "erpId",
+                          "installment",
+                          "amountCents",
+                          "dueDate",
+                          "daysOverdue"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "newOrder": {
+                      "type": "object",
+                      "properties": {
+                        "allowed": {
+                          "type": "boolean"
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "customer-not-active",
+                            "role-cannot-order",
+                            null
+                          ]
+                        }
+                      },
+                      "required": [
+                        "allowed",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "risk": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "erpId",
+                    "name",
+                    "cnpj",
+                    "city",
+                    "state",
+                    "segment",
+                    "status",
+                    "seller",
+                    "erpSellerName",
+                    "credit",
+                    "overdueReceivables",
+                    "newOrder",
+                    "risk"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid customer ID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Seller, manager or finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The customer is missing or outside the caller's portfolio",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/customers": {
+      "get": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Search customers by name, customer code or CNPJ",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": ""
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "At most 20 customers of the caller's portfolio, ordered by name and customer code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "customers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "erpId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "cnpj": {
+                            "type": "string"
+                          },
+                          "city": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "segment": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ACTIVE",
+                              "BLOCKED",
+                              "INACTIVE",
+                              "PROSPECT"
+                            ]
+                          },
+                          "seller": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "erpId",
+                          "name",
+                          "cnpj",
+                          "city",
+                          "state",
+                          "segment",
+                          "status",
+                          "seller"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "customers"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Seller, manager or finance role is required",
             "content": {
               "application/problem+json": {
                 "schema": {
