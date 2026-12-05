@@ -85,7 +85,7 @@ Current state that shapes the approach:
 
 ### D7: Strict query and params
 
-- **Choice:** `z.strictObject({ q: z.string().trim().max(100).default("") })` for the search query and `z.strictObject({ id: z.uuid() })` for the card path parameters. An unknown query parameter answers `400` on the search; the card does not read the query string.
+- **Choice:** `z.strictObject({ q: z.string().trim().max(100).default("") })` for the search query and `z.strictObject({ id: z.uuid() })` for the card path parameters. A `q` with a NUL character is rejected by the same schema, after the trim, because PostgreSQL does not accept it in a text parameter. An unknown query parameter answers `400` on the search; the card does not read the query string.
 - **Rationale:** makes it explicit that no parameter can choose a portfolio, and matches `overdue-customers`. A malformed `id` answers `400` to everyone; this depends only on the input and reveals nothing about any customer.
 
 ### D8: No ADR

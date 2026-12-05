@@ -10,7 +10,13 @@ export const SEARCH_RULES = {
 
 // Strict: no query parameter can choose a portfolio (RN-08).
 export const customerSearchQuerySchema = z.strictObject({
-  q: z.string().trim().max(SEARCH_RULES.maxQueryLength).default(""),
+  q: z
+    .string()
+    .trim()
+    .max(SEARCH_RULES.maxQueryLength)
+    // PostgreSQL rejects a NUL byte in a text parameter.
+    .refine((text) => !text.includes("\0"), "Must not contain a NUL character")
+    .default(""),
 });
 
 export const customerParamsSchema = z.strictObject({ id: z.uuid() });

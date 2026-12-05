@@ -31,7 +31,7 @@ Sellers, the commercial manager, and finance need to find a customer quickly and
 
 - Without a valid session both routes answer `401`; `ADMIN` gets `403`.
 - A seller finds and reads only the customers of their portfolio. A customer outside it, or without a seller, answers `404` like a customer that does not exist. `MANAGER` and `FINANCE` reach every customer.
-- The search trims `q`. Fewer than 2 characters answer an empty list and more than 100 answer `400`. An unknown query parameter answers `400`.
+- The search trims `q`. Fewer than 2 characters answer an empty list and more than 100, or a NUL character, answer `400`. An unknown query parameter answers `400`.
 - Results are ordered by name and then customer code, at most 20, each customer once. Customers of every status appear.
 - On the card, any receivable that is not `PAID` is unpaid. It is overdue when its due day is before today in Recife, and open when it is due today or later. The available credit may be negative.
 - The overdue list is ordered by days overdue, largest first, then by receivable number.
@@ -50,23 +50,35 @@ Sellers, the commercial manager, and finance need to find a customer quickly and
 
 ## Validations executed
 
-Run on 2026-12-04 after the merge of `develop` with S2-05 (no production code of this change was altered), on Windows with Node 24 (the repository asks for Node 22). `pnpm build` and the two format commands were run before the merge and not again:
+Run on 2026-12-04 on the finished branch, review fixes included, on Windows with Node v24.22.1 (the repository asks for Node 22):
 
 | Command                                                                       | Result                                                                                                                       |
 | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm verify`                                                                 | exit 0: `Tests 629 passed (629)` in 49 files, 3 architecture tests, `Totals: 25 passed, 0 failed`, OpenAPI and skills checks |
 | `pnpm test:coverage`                                                          | exit 0: `All files` (`src/shared` only) 97.56% statements, 95.58% branches, 98.03% functions, 97.48% lines                   |
-| `pnpm test:integration`                                                       | `Test Files 30 passed (30)`, `Tests 442 passed (442)`                                                                        |
-| `pnpm test:container`                                                         | 9 migrations applied, `Production container smoke test passed.`                                                              |
-| `pnpm build`                                                                  | exit 0 (before the merge)                                                                                                    |
-| `pnpm openapi:check`                                                          | exit 0, after `pnpm openapi:generate` rewrote the CRLF line endings; no content change                                       |
+| `pnpm test:integration`                                                       | `Test Files 30 passed (30)`, `Tests 448 passed (448)`                                                                        |
+| `pnpm test:container`                                                         | exit 0: migrations applied, `Production container smoke test passed.`                                                        |
+| `pnpm build`                                                                  | exit 0                                                                                                                       |
+| `pnpm openapi:check`                                                          | exit 0; the NUL rule does not change the contract, so `openapi.json` was not regenerated                                     |
 | `pnpm exec openspec validate s2-02-customer-search --strict --no-interactive` | `Change 's2-02-customer-search' is valid`                                                                                    |
-| `pnpm format:check`                                                           | exit 1 before the merge: `Code style issues found in 331 files`, from CRLF line endings (`core.autocrlf=true`)               |
-| `pnpm exec prettier --check . --end-of-line auto`                             | exit 0 before the merge: `All matched files use Prettier code style!`                                                        |
+| `pnpm format:check`                                                           | exit 1: `Code style issues found in 329 files`, from CRLF line endings (`core.autocrlf=true`)                                |
+| `pnpm exec prettier --check --end-of-line auto .`                             | exit 0: `All matched files use Prettier code style!`                                                                         |
+| Customers integration file, `TZ=UTC`                                          | `Tests 66 passed (66)`                                                                                                       |
+| Customers integration file, `TZ=Pacific/Kiritimati` (UTC+14)                  | `Tests 66 passed (66)`                                                                                                       |
 
-Coverage of `src/modules/customers` (before the merge, with the customers integration file at 49 tests): 75/76 statements, 19/20 branches, 29/29 functions, 98.64% lines. The uncovered line is the `500` answer for a response that breaks its own schema. `pnpm test:coverage` itself measures only `src/shared`.
+Coverage of `src/modules/customers` by the customers integration file: 76/77 statements, 19/20 branches, 30/30 functions, 74/75 lines (98.66%). The uncovered line is in the router, the `500` answer for a response that breaks its own schema. `pnpm test:coverage` measures only `src/shared`.
 
-The customers integration file has 60 tests; after the merge it passed with `TZ=America/Recife` (`Tests 60 passed (60)`).
+- **CI does not run the integration tests.** The results above for them come from this machine only.
+- **The Recife time-zone run is blind on this machine**, whose zone (`America/Sao_Paulo`) has the same offset as Recife: it would not expose code that uses the server time. The UTC+14 run replaces it. It was made from PowerShell, with the offset (-840 minutes) checked inside the test process, because Git Bash did not pass that `TZ` value to Node.
+
+## Review fixes
+
+The independent review found no blocker and one important problem: `GET /api/v1/customers?q=ab%00cd` answered `500`, because PostgreSQL rejects a NUL byte in a text parameter. The search query schema now rejects it after the trim, with the same `400` Problem Details as other invalid queries (`errors[0].path` is `q`). Four tests (`ab%00cd` and `%00%00`, as seller and manager) failed with `expected 500 to be 400` before the fix. The review also strengthened the OpenAPI field, response-time and malformed-ID tests, which passed at once, and corrected the documents.
+
+## Process deviations
+
+- The STOP checkpoints of tasks 3.5, 4.3, 4.5 and 4.7 were not done as the repository rules describe.
+- Assumptions A1 to A10 in `design.md` were not confirmed as the rules describe (task 1.2).
 
 ## Related artifacts
 
@@ -91,7 +103,7 @@ The customers integration file has 60 tests; after the merge it passed with `TZ=
   - **L2.** Receivables issued before 2026-10-01 are missing, so the available credit can be overstated.
   - **L3.** The name search does not fold accents: "eletrica" does not find "Elétrica Suape ME".
   - **L4.** The digits of a customer code are also compared with CNPJs, so with more than 20 matches the exact code match may be left out.
-- **Not covered by a test:** a query under 2 characters is not proven to skip the database; the use of `getAvailableCreditCents` is confirmed by reading the service; `400` for a malformed ID is tested only for a manager.
-- **Possible follow-ups outside this change:** the `orders` product search and the `triage` name lookup probably treat `%` and `_` as wildcards (not tested).
+- **Not covered by a test:** a query under 2 characters is not proven to skip the database; the use of `getAvailableCreditCents` is confirmed by reading the service; zero and negative receivable amounts are summed as received (open question in `design.md`).
+- **Possible follow-ups outside this change:** the `orders` product search and the `triage` name lookup probably treat `%` and `_` as wildcards and fail on a NUL byte (not tested); an explicit role allow-list in the service, since today only the route guard keeps `ADMIN` out (`design.md`, D1).
 - The card reads the last ERP synchronization, not the live ERP.
 - The change is not archived. Archiving needs its own explicit confirmation.
