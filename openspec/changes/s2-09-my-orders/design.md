@@ -47,7 +47,7 @@ Current state that shapes the approach:
 
 - **Choice:** an order belongs to user `U` when `created_by_id = U`, or `created_by_id IS NULL AND seller_id = U`. Expressed in Prisma as `OR: [{ createdById: U }, { createdById: null, sellerId: U }]`, combined with `AND` with the filters and the cursor, before `take`. The detail uses the same predicate with the order ID (`findFirst`), and an absent row answers the shared `404` of the module ("The requested resource was not found."). The role does not change the predicate.
 - **Rationale against ADR-0010:** ADR-0010 separates _who created_ an order (`createdById`, kept internal) from _who is commercially responsible_ (`sellerId`). "Orders the user created" is the first, so it is the scope. A manager draft is assigned to the customer's portfolio seller (or to nobody); with this predicate it stays in the manager's list and does not appear in the seller's list, while the seller keeps reaching it through the portfolio-based draft screen. The fallback reuses the rule replay already applies (`createdById ?? sellerId`): before managers could create drafts, only sellers created orders, and every seller draft started with the seller as its assignee, so for those rows the assigned seller is the creator. `createdById` is used only in the `where`, never returned, so ADR-0010's "keep the recorded creator internal" holds.
-- **Alternatives rejected:** `created_by_id = U OR seller_id = U` (puts manager drafts and orders of moved customers in another person's list, which is not "orders I created" and weakens RN-08); portfolio-based access as on the draft routes (lists orders other sellers created, contrary to the task); requiring both authorship and current portfolio for sellers (hides a seller's own sent orders after a portfolio move; kept as open question Q1).
+- **Alternatives rejected:** `created_by_id = U OR seller_id = U` (puts manager drafts and orders of moved customers in another person's list, which is not "orders I created" and weakens RN-08); portfolio-based access as on the draft routes (lists orders other sellers created, contrary to the task); requiring both authorship and current portfolio for sellers (hides a seller's own sent orders after a portfolio move; rejected by decision Q1).
 
 ### D4: Ordering and pages (A7)
 
@@ -129,13 +129,13 @@ export const trackedOrderSchema = z.strictObject({
 - **Follow-up if volume grows:** an additive index on `orders (created_by_id, created_at DESC, id DESC)` in its own change.
 - **Alternative rejected:** adding the index now (a migration and a deploy step for a table this size, outside a read-only change).
 
-### D9: ADR
+### D9: No ADR for now
 
-The authorship scope is a second access rule for orders, next to the portfolio rule of ADR-0010, and the web relies on both. If the squad lead confirms A2 and Q1 as written, record at consolidation a proposed ADR, "Order tracking follows authorship, not the portfolio", with its number assigned against the merged base, referencing ADR-0009 and ADR-0010 without superseding them. If the lead chooses a portfolio-based scope instead, the change reuses ADR-0010 and no ADR is needed.
+The authorship scope is a second access rule for orders, next to the portfolio rule of ADR-0010, and the web relies on both. No ADR is written in this change. If the squad lead asks for one, it can be recorded as "Order tracking follows authorship, not the portfolio", with its number assigned against the merged base, referencing ADR-0009 and ADR-0010 without superseding them.
 
-## Assumptions for the squad lead to confirm
+## Assumptions
 
-These are written into the specs as proposed defaults and go to the pull request description.
+A1 to A9 were accepted as written on 2026-12-05. They are in the specs and go to the pull request description, for the squad lead to confirm in the review.
 
 - **A1. Existing draft list unchanged.** `GET /api/v1/orders?customerId=&status=DRAFT` (both parameters required today) and `GET /api/v1/orders/:id` keep their contract and portfolio access. The new routes are `GET /api/v1/orders/mine` and `GET /api/v1/orders/mine/:id`; D1 explains why they cannot collide with `/:id`.
 - **A2. "Orders the user created".** `created_by_id` = session user; for orders without a recorded creator, `seller_id` = session user (D3). A manager draft assigned to a portfolio seller is the manager's order, not the seller's. Sellers and managers follow the same rule; a manager does not see the team's orders here.
@@ -150,22 +150,24 @@ These are written into the specs as proposed defaults and go to the pull request
 ## Conflicts between the task text and the code
 
 - **K1.** The task describes the existing route as `GET /api/v1/orders?customerId=`; the code also requires `status=DRAFT` (`listDraftsQuerySchema`). A1 keeps it exactly as it is.
-- **K2.** RN-08 is implemented today as a portfolio rule (ADR-0010): a seller reaches every draft of the customers in their portfolio, whoever created it, and loses drafts of a customer that moves away. "Meus pedidos" is authorship-based, so the two screens disagree in two cases: a manager draft assigned to seller A is in A's drafts screen but not in A's "Meus pedidos"; and seller A still sees, in "Meus pedidos", an order A created for a customer that moved to seller B, while the draft read and the submission status read answer `404` to A for it. The web must not offer the editor link from "Meus pedidos" when the draft read answers `404`. See Q1 and Q2.
+- **K2.** RN-08 is implemented today as a portfolio rule (ADR-0010): a seller reaches every draft of the customers in their portfolio, whoever created it, and loses drafts of a customer that moves away. "Meus pedidos" is authorship-based, so the two screens disagree in two cases: a manager draft assigned to seller A is in A's drafts screen but not in A's "Meus pedidos"; and seller A still sees, in "Meus pedidos", an order A created for a customer that moved to seller B, while the draft read and the submission status read answer `404` to A for it. The web must not offer the editor link from "Meus pedidos" when the draft read answers `404`. Decisions Q1 and Q2 keep both.
 - **K3.** The `created_by_id`-null fallback relies on `seller_id`, but S2-06 rewrites `seller_id` with the current portfolio seller on dispatch. An old order sent after a portfolio move is therefore attributed to the seller who sent it, not to the one who created it. This affects only orders created before S2-01 recorded the creator.
 - **K4.** The task asks what to show when the actor is missing; the schema makes that impossible (D6).
 - **K5.** The task points to the S2-02 customers module as the style reference; it is not in `develop` (branch `S2-02-customer-search`) and was read from that branch.
 
-## Open questions
+## Recorded decisions
 
-- **Q1.** Should a seller keep seeing, in "Meus pedidos", orders they created for a customer that moved to another seller (K2)? The default says yes (authorship). The alternative adds "and the customer is in the seller's current portfolio" for sellers only.
-- **Q2.** Should the portfolio seller see a manager's draft assigned to them in "Meus pedidos" (K2)? The default says no. The alternative is `created_by_id = U OR seller_id = U`, which no longer means "orders I created".
-- **Q3.** Is a customer UUID enough for the customer filter, or does the web need a text search by customer name or code (A9)?
-- **Q4.** Should the status filter accept several statuses at once, or a group such as "in progress" (`SENDING`, `SEND_ERROR`)?
-- **Q5.** Should the history entries also carry the acceptance price difference already exposed by `GET /api/v1/orders/:id/send`?
+Answers given on 2026-12-05 to the questions raised while writing this change. They go to the pull request with the assumptions.
+
+- **Q1. Orders of a customer that moved (decided: kept).** A seller keeps seeing, in "Meus pedidos", the orders they created after the customer moves to another seller: tracking follows authorship, not the portfolio. Covered by the scenario "Portfolio move does not change authorship". Rejected: also requiring the customer to be in the seller's current portfolio, which would hide a seller's own sent orders.
+- **Q2. Manager draft assigned to a seller (decided: not listed).** It does not appear in that seller's "Meus pedidos"; it stays the manager's order. Covered by the scenario "Manager draft assigned to a portfolio seller stays the manager's". Rejected: `created_by_id = U OR seller_id = U`, which no longer means "orders I created".
+- **Q3. Customer filter (decided: UUID).** A customer UUID is enough in the backend; no text search by customer name or code.
+- **Q4. Status filter (decided: one value).** One status per request; no list and no groups.
+- **Q5. Price difference (decided: left out).** History entries do not carry the acceptance price difference; `GET /api/v1/orders/:id/send` already exposes it.
 
 ## Risks / Trade-offs
 
-- **[Two access rules for the same orders]** Drafts and submission follow the portfolio; tracking follows authorship (K2). → Mitigation: both rules are written in the specs, the web uses the draft read's answer to decide whether to offer the editor, and D9 records the decision.
+- **[Two access rules for the same orders]** Drafts and submission follow the portfolio; tracking follows authorship (K2). → Mitigation: both rules are written in the specs, the web uses the draft read's answer to decide whether to offer the editor, and decisions Q1 and Q2 record it.
 - **[Sequential scan on `created_by_id`]** → Mitigation: D8; the follow-up index is additive.
 - **[Renamed users]** Old history entries show the current name. → The user ID is returned with it; a name snapshot would need a migration and is not requested.
 - **[Old orders]** Orders saved before S2-06 have an empty history and may be attributed through K3. → Accepted; no backfill.

@@ -45,4 +45,4 @@ None. `orders` (drafts and submission) and `order-state-storage` (status history
 - **Database / migrations:** none. Reads `orders`, `order_items`, `products`, `customers`, `order_status_history` and `users`.
 - **Security:** session required (`401`), role allow-list (`403`), scope taken from the session only and never from the request (unknown query parameters answer `400`), identical `404` for a missing order and an order that is not the user's, Zod validation of every input and response, Problem Details errors without internal detail. History entries expose the ID and display name of the acting user, and never an e-mail address or role (design D6, A5).
 - **Observability:** the existing request log only (method, URL, status, request ID). The URL holds customer and order UUIDs and an opaque cursor, not personal data. The new code writes no log line.
-- **Documentation:** this OpenSpec change; at closing, `docs/changes/s2-09-my-orders.md` and the ADR decision recorded in design D9.
+- **Documentation:** this OpenSpec change; at closing, `docs/changes/s2-09-my-orders.md` and no ADR for now (design D9).
