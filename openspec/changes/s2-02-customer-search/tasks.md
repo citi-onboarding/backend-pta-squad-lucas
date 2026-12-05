@@ -72,3 +72,11 @@ The independent review found no blocker and one important problem: `GET /api/v1/
 - [x] 6.7 Run the integration tests with `TZ=UTC` and again with `TZ=Pacific/Kiritimati` (UTC+14). The zone of the development machine has the same offset as Recife, so a run in it would not expose a bug that uses the server time instead of Recife time (66 of 66 in both; the UTC+14 run was made from PowerShell, because Git Bash did not pass that `TZ` value to Node)
 - [x] 6.8 Final checks on the finished branch, recorded in `docs/changes/s2-02-customer-search.md`
 - [ ] 6.9 STOP so the developer can commit the Green phase and the documents
+
+## 7. Correction review fixes
+
+- [x] 7.1 SDD: record D9 (the service accepts only the three reading roles) and correct the `/sync/status` access statement in `design.md`
+- [x] 7.2 Red: write `src/modules/customers/customers.service.test.ts` with a fake repository: an `ADMIN` reader gets `403` from the search and the card, and the repository is never called; `SELLER`, `MANAGER` and `FINANCE` keep their scope. Run it and record the failure
+- [x] 7.3 Green: replace the default scope with an explicit role mapping that refuses any other role, and rerun the module tests
+- [x] 7.4 Refactor: review the change and rerun the module unit and integration tests
+- [x] 7.5 Consolidation: run format, verify, coverage, build, the customers integration tests and strict OpenSpec validation, and update `docs/changes/s2-02-customer-search.md`

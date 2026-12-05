@@ -92,6 +92,10 @@ Current state that shapes the approach:
 
 The module reuses ADR-0008 (portfolio link), ADR-0007 (Recife day) and ADR-0001 (cents) without changing them, and adds no dependency, migration or cross-cutting rule. If the squad lead answers A1 or A2 differently in a way that changes the portfolio rule for other features, record an ADR then.
 
+### D9: The customer rules accept only the three reading roles
+
+The route guard admits `SELLER`, `MANAGER` and `FINANCE`. The service also checks the role: `SELLER` reads its portfolio, `MANAGER` and `FINANCE` read every customer, and any other role is refused with `403` before the repository is called. Without this, a role added later, or a looser guard, would read every customer by default. The HTTP behavior does not change, because the guard already answers `403` to `ADMIN`.
+
 ## Assumptions for the squad lead to confirm
 
 These are written into the specs as proposed defaults. They were not confirmed before the Red phase, by decision of the developer: they go to the pull request description to be confirmed in the review, and a change then updates the specs and the tests.
@@ -142,7 +146,7 @@ These limits stay in this change. Repeat them in the pull request.
 ## Risks / Trade-offs
 
 - **[Overdue amounts can differ from the overdue dashboard]** `overdue-customers` treats a receivable as unpaid when `paid_at` is empty; this card (and `getAvailableCreditCents`) when `status` is not `PAID`. If the ERP ever sends a receivable with a payment date and a non-`PAID` status, or the opposite, the two screens disagree. → Mitigation: the card follows the credit rule so its three amounts always add up; the inconsistency is reported to the squad lead.
-- **[Stale data]** The card reflects the last synchronization, not the live ERP. → The web can show the last sync time from `GET /api/v1/sync/status` (ADMIN only today); out of scope here.
+- **[Stale data]** The card reflects the last synchronization, not the live ERP. → The web can show the last sync time from `GET /api/v1/sync/status`, which every role can read; out of scope here.
 - **[Third copy of the Recife day rule]** → Follow-up change described in D6.
 
 ## Migration Plan

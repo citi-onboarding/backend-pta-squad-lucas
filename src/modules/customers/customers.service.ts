@@ -55,10 +55,22 @@ function notFound(): HttpProblem {
   );
 }
 
-// RN-08: only a seller is limited to a portfolio. The route guard keeps every
-// role other than SELLER, MANAGER and FINANCE out.
+// RN-08: only a seller is limited to a portfolio. Any other role is refused
+// here too, so a looser route guard never opens every customer (D9).
 function scopeFor(reader: CustomerReader): CustomerScope {
-  return reader.role === "SELLER" ? { sellerId: reader.id } : "all";
+  switch (reader.role) {
+    case "SELLER":
+      return { sellerId: reader.id };
+    case "MANAGER":
+    case "FINANCE":
+      return "all";
+    default:
+      throw new HttpProblem(
+        403,
+        "Forbidden",
+        "The authenticated user cannot read customers.",
+      );
+  }
 }
 
 // Stored CNPJs hold digits only, so the punctuation of the query is dropped.

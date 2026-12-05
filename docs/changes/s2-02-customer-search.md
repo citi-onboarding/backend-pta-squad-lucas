@@ -75,6 +75,15 @@ Coverage of `src/modules/customers` by the customers integration file: 76/77 sta
 
 The independent review found no blocker and one important problem: `GET /api/v1/customers?q=ab%00cd` answered `500`, because PostgreSQL rejects a NUL byte in a text parameter. The search query schema now rejects it after the trim, with the same `400` Problem Details as other invalid queries (`errors[0].path` is `q`). Four tests (`ab%00cd` and `%00%00`, as seller and manager) failed with `expected 500 to be 400` before the fix. The review also strengthened the OpenAPI field, response-time and malformed-ID tests, which passed at once, and corrected the documents.
 
+## Correction review fixes
+
+The `/correcao-pr` review found no blocker. Its fixes:
+
+- The branch was merged with `develop` after S2-06 (#26) and S2-07 (#28). `src/app/create-app.ts`, the OpenAPI scripts and `docs/changes/README.md` keep both sides, and `openapi.json` is regenerated from the merged code.
+- D9: the customer rules accept only `SELLER`, `MANAGER` and `FINANCE`, and refuse any other role with `403` before reading customers, so a looser route guard never opens every customer. Two tests in `src/modules/customers/customers.service.test.ts` failed before the change (`ADMIN` reached the repository). The HTTP behavior is unchanged.
+- `design.md` now states that `GET /api/v1/sync/status` is readable by every role, so the web can show the last synchronization time next to the search and the card.
+- Checks after the fixes: format, verify (705 unit tests, 3 architecture tests, 26 strict OpenSpec items, `openapi:check`, `skills:check`), coverage (97.79% statements), build and the 66 customers integration tests passed.
+
 ## Process deviations
 
 - The STOP checkpoints of tasks 3.5, 4.3, 4.5 and 4.7 were not done as the repository rules describe.
