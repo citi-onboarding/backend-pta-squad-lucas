@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+
+import { createOpenApiDocument } from "../../shared/http/openapi.js";
+import "./dashboard.openapi.js";
+
+describe("dashboard weekly revenue OpenAPI contract", () => {
+  it("documents GET /api/v1/dashboard/weekly-revenue with weekStart query and response fields", () => {
+    const document = createOpenApiDocument();
+    const operation = document.paths?.["/api/v1/dashboard/weekly-revenue"]?.get;
+
+    expect(operation).toBeDefined();
+    expect(operation?.responses?.["200"]).toBeDefined();
+
+    const serialized = JSON.stringify(document);
+    for (const field of [
+      "weekStart",
+      "weekEnd",
+      "previousWeekStart",
+      "previousWeekEnd",
+      "totalCents",
+      "previousWeekCents",
+      "changePct",
+      "bySeller",
+      "byState",
+    ]) {
+      expect(serialized).toContain(`"${field}"`);
+    }
+  });
+
+  it("documents Bearer and cookie security plus 400, 401, and 403 Problem Details responses", () => {
+    const operation =
+      createOpenApiDocument().paths?.["/api/v1/dashboard/weekly-revenue"]?.get;
+    const problem = {
+      "application/problem+json": {
+        schema: { $ref: "#/components/schemas/Problem" },
+      },
+    };
+
+    expect(operation?.security).toEqual([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+    expect(operation?.responses).toMatchObject({
+      400: { content: problem },
+      401: { content: problem },
+      403: { content: problem },
+    });
+  });
+});
