@@ -58,6 +58,7 @@ to date as the change evolves.
 | add-document-triage-agent                 | Document triage agent                         | in-progress | ADR-0012                                                   |
 | s2-08-overdue-customers                   | List customers with overdue receivables       | in-progress | ADR-0001, ADR-0004, ADR-0007, ADR-0008                     |
 | s2-06-erp-outcomes                        | Retry, refusal and resend for ERP order sends | in-progress | ADR-0013                                                   |
+| s2-09-my-orders                           | Follow the orders a user created              | in-progress | —                                                          |
 
 <!--
 Add one row per change doc.
