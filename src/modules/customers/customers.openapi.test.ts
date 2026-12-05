@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+
+import { createOpenApiDocument } from "../../shared/http/openapi.js";
+// The router brings the module's OpenAPI registration with it.
+import "./customers.router.js";
+
+const SUMMARY_FIELDS = [
+  "id",
+  "erpId",
+  "name",
+  "cnpj",
+  "city",
+  "state",
+  "segment",
+  "status",
+  "seller",
+];
+const CARD_FIELDS = [
+  ...SUMMARY_FIELDS,
+  "erpSellerName",
+  "credit",
+  "overdueReceivables",
+  "newOrder",
+  "risk",
+];
+
+interface SchemaNode {
+  properties?: Record<string, SchemaNode>;
+  items?: SchemaNode;
+  enum?: unknown[];
+  type?: unknown;
+}
+
+function componentSchema(name: string) {
+  return createOpenApiDocument().components?.schemas?.[name] as SchemaNode;
+}
+
+function responseSchema(path: string) {
+  const response = createOpenApiDocument().paths?.[path]?.get?.responses?.[
+    "200"
+  ] as { content: { "application/json": { schema: SchemaNode } } };
+  return response.content["application/json"].schema;
+}
+
+function fieldsOf(schema: SchemaNode | undefined) {
+  return Object.keys(schema?.properties ?? {});
+}
+
+function expectCardFields(card: SchemaNode) {
+  expect(fieldsOf(card)).toEqual(CARD_FIELDS);
+  expect(fieldsOf(card.properties?.seller)).toEqual(["id", "name"]);
+  expect(fieldsOf(card.properties?.credit)).toEqual([
+    "limitCents",
+    "openCents",
+    "overdueCents",
+    "availableCents",
+  ]);
+  expect(fieldsOf(card.properties?.overdueReceivables?.items)).toEqual([
+    "erpId",
+    "installment",
+    "amountCents",
+    "dueDate",
+    "daysOverdue",
+  ]);
+  expect(fieldsOf(card.properties?.newOrder)).toEqual(["allowed", "reason"]);
+  expect(card.properties?.newOrder?.properties?.reason?.enum).toEqual([
+    "customer-not-active",
+    "role-cannot-order",
+    null,
+  ]);
+  expect(card.properties?.risk?.type).toBe("null");
+}
+
+function searchOperation() {
+  return createOpenApiDocument().paths?.["/api/v1/customers"]?.get;
+}
+
+describe("customers OpenAPI contract", () => {
+  it("documents GET /api/v1/customers with q and the result fields", () => {
+    const operation = searchOperation();
+
+    expect(operation).toBeDefined();
+    expect(operation?.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "q", in: "query" }),
+      ]),
+    );
+    expect(operation?.responses?.["200"]).toBeDefined();
+    const summary = componentSchema("CustomerSummary");
+    expect(fieldsOf(summary)).toEqual(SUMMARY_FIELDS);
+    expect(fieldsOf(summary.properties?.seller)).toEqual(["id", "name"]);
+    const result = responseSchema("/api/v1/customers");
+    expect(fieldsOf(result)).toEqual(["customers"]);
+    expect(fieldsOf(result.properties?.customers?.items)).toEqual(
+      SUMMARY_FIELDS,
+    );
+  });
+
+  it("documents 400, 401 and 403 Problem Details responses", () => {
+    const operation = searchOperation();
+    const problem = {
+      "application/problem+json": {
+        schema: { $ref: "#/components/schemas/Problem" },
+      },
+    };
+
+    expect(operation?.security).toEqual([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+    expect(operation?.responses).toMatchObject({
+      400: { content: problem },
+      401: { content: problem },
+      403: { content: problem },
+    });
+  });
+});
+
+describe("customer card OpenAPI contract", () => {
+  function cardOperation() {
+    return createOpenApiDocument().paths?.["/api/v1/customers/{id}"]?.get;
+  }
+
+  it("documents GET /api/v1/customers/{id} with the card fields and an empty risk", () => {
+    const operation = cardOperation();
+
+    expect(operation).toBeDefined();
+    expect(operation?.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "id", in: "path" }),
+      ]),
+    );
+    expectCardFields(componentSchema("CustomerCard"));
+    expectCardFields(responseSchema("/api/v1/customers/{id}"));
+  });
+
+  it("documents the card responses, with Problem Details for each error", () => {
+    const operation = cardOperation();
+    const problem = {
+      "application/problem+json": {
+        schema: { $ref: "#/components/schemas/Problem" },
+      },
+    };
+
+    expect(operation?.security).toEqual([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+    expect(operation?.responses?.["200"]).toBeDefined();
+    expect(operation?.responses).toMatchObject({
+      400: { content: problem },
+      401: { content: problem },
+      403: { content: problem },
+      404: { content: problem },
+    });
+  });
+});

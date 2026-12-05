@@ -1,0 +1,85 @@
+import type { Database } from "../../shared/database/create-database.js";
+import type {
+  CustomerScope,
+  CustomersRepository,
+  SearchCriteria,
+} from "./customers.service.js";
+
+// Part of every query, so it applies before the record limit.
+function portfolioFilter(scope: CustomerScope) {
+  return scope === "all" ? {} : { sellerId: scope.sellerId };
+}
+
+// A case-insensitive Prisma filter is an ILIKE that receives \, % and _ as they
+// are, so they are escaped to stay plain text. The backslash goes first;
+// otherwise the ones added for % and _ would be escaped again.
+function escapeLike(text: string): string {
+  return text
+    .replaceAll("\\", "\\\\")
+    .replaceAll("%", "\\%")
+    .replaceAll("_", "\\_");
+}
+
+// A customer matches when any of the criteria does.
+function matchingAny({ text, cnpjDigits }: SearchCriteria) {
+  const pattern = escapeLike(text);
+  const mode = "insensitive" as const;
+  return [
+    { name: { contains: pattern, mode } },
+    { erpId: { equals: pattern, mode } },
+    ...(cnpjDigits === null ? [] : [{ cnpj: { contains: cnpjDigits } }]),
+  ];
+}
+
+const summarySelect = {
+  id: true,
+  erpId: true,
+  name: true,
+  cnpj: true,
+  city: true,
+  state: true,
+  segment: true,
+  status: true,
+  seller: { select: { id: true, name: true } },
+} as const;
+
+// Unpaid is any status but PAID, as in the available credit (RN-01).
+const unpaidReceivables = {
+  where: { status: { not: "PAID" } },
+  select: {
+    erpId: true,
+    installment: true,
+    amountCents: true,
+    dueDate: true,
+    status: true,
+  },
+} as const;
+
+export class PrismaCustomersRepository implements CustomersRepository {
+  constructor(private readonly database: Database) {}
+
+  searchCustomers(
+    scope: CustomerScope,
+    criteria: SearchCriteria,
+    limit: number,
+  ) {
+    return this.database.customer.findMany({
+      where: { ...portfolioFilter(scope), OR: matchingAny(criteria) },
+      orderBy: [{ name: "asc" }, { erpId: "asc" }],
+      take: limit,
+      select: summarySelect,
+    });
+  }
+
+  findCustomer(scope: CustomerScope, customerId: string) {
+    return this.database.customer.findFirst({
+      where: { ...portfolioFilter(scope), id: customerId },
+      select: {
+        ...summarySelect,
+        erpSellerName: true,
+        creditLimitCents: true,
+        receivables: unpaidReceivables,
+      },
+    });
+  }
+}

@@ -13,6 +13,9 @@ import swaggerUi from "swagger-ui-express";
 import { PrismaContractsRepository } from "../modules/contracts/contracts.repository.js";
 import { createContractsRouter } from "../modules/contracts/contracts.router.js";
 import { createContractsService } from "../modules/contracts/contracts.service.js";
+import { PrismaCustomersRepository } from "../modules/customers/customers.repository.js";
+import { createCustomersRouter } from "../modules/customers/customers.router.js";
+import { CustomersService } from "../modules/customers/customers.service.js";
 import { PrismaDashboardRepository } from "../modules/dashboard/dashboard.repository.js";
 import { createDashboardRouter } from "../modules/dashboard/dashboard.router.js";
 import { createDashboardService } from "../modules/dashboard/dashboard.service.js";
@@ -251,6 +254,19 @@ export function createApp(options: CreateAppOptions): Express {
         repository: new PrismaOverdueCustomersRepository(database),
         now: options.now ?? (() => new Date()),
       }),
+    }),
+  );
+
+  // A seller reaches only their portfolio; manager and finance reach every
+  // customer (RN-08).
+  app.use(
+    "/api/v1/customers",
+    createCustomersRouter({
+      accessGuard: requireRole("SELLER", "MANAGER", "FINANCE"),
+      service: new CustomersService(
+        new PrismaCustomersRepository(database),
+        options.now ?? (() => new Date()),
+      ),
     }),
   );
 

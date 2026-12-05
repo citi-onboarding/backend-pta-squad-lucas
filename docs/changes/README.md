@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                                 | Title                                         | Status      | Related ADRs                                               |
 | ----------------------------------------- | --------------------------------------------- | ----------- | ---------------------------------------------------------- |
+| s2-02-customer-search                     | Customer search and customer card             | in-progress | ADR-0001, ADR-0007, ADR-0008                               |
 | s2-07-revenue-dashboard                   | Weekly commercial revenue dashboard endpoint  | in-progress | ADR-0001, ADR-0002, ADR-0004, ADR-0006, ADR-0007, ADR-0008 |
 | s2-06-fix-order-send-outcomes             | Require HTTP 201 for ERP order acceptance     | in-progress | ADR-0013                                                   |
 | s2-06-fix-review-findings                 | Uncertain ambiguous sends and send rate limit | in-progress | ADR-0013                                                   |
