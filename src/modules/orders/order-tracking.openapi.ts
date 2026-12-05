@@ -1,6 +1,7 @@
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import { problemContent } from "../../shared/http/problem-openapi.js";
 import {
+  ORDER_PAGE_SIZE,
   orderTrackingQuerySchema,
   trackedOrderListSchema,
   trackedOrderSummarySchema,
@@ -18,8 +19,8 @@ openApiRegistry.registerPath({
   tags: ["Orders"],
   summary: "List the orders the user created, newest first",
   description:
-    "Pages hold up to 20 orders. Send nextCursor as cursor, with the same " +
-    "filters, to read the next page.",
+    `Pages hold up to ${String(ORDER_PAGE_SIZE)} orders. Send nextCursor as ` +
+    "cursor, with the same filters, to read the next page.",
   security: [{ bearerAuth: [] }, { cookieAuth: [] }],
   request: { query: orderTrackingQuerySchema },
   responses: {

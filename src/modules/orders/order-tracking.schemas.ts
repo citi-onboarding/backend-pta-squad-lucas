@@ -1,39 +1,8 @@
 import { z } from "../../shared/http/openapi-zod.js";
+import { cursorSchema } from "./order-cursor.js";
 import { orderStatusSchema } from "./order-send.schemas.js";
 
-// The last order of a page: where the next one continues.
-const cursorPositionSchema = z.strictObject({
-  createdAt: z.iso.datetime(),
-  id: z.uuid(),
-});
-
-export type CursorPosition = z.infer<typeof cursorPositionSchema>;
-
-export function encodeCursor(position: CursorPosition): string {
-  return Buffer.from(JSON.stringify(position)).toString("base64url");
-}
-
-function decodeCursor(cursor: string): unknown {
-  try {
-    return JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-  } catch {
-    return undefined;
-  }
-}
-
-// A cursor grants no access, so it is checked for shape only. Any fault is
-// reported on the parameter itself.
-const cursorSchema = z
-  .string()
-  .transform((cursor, context) => {
-    const position = cursorPositionSchema.safeParse(decodeCursor(cursor));
-    if (!position.success) {
-      context.addIssue({ code: "custom", message: "Invalid cursor" });
-      return z.NEVER;
-    }
-    return position.data;
-  })
-  .openapi({ type: "string" });
+export const ORDER_PAGE_SIZE = 20;
 
 // Strict: no query parameter can choose the scope (RN-08).
 export const orderTrackingQuerySchema = z.strictObject({
@@ -42,15 +11,17 @@ export const orderTrackingQuerySchema = z.strictObject({
   cursor: cursorSchema.optional(),
 });
 
+export const trackedCustomerSchema = z.strictObject({
+  id: z.uuid(),
+  erpId: z.string(),
+  name: z.string(),
+});
+
 export const trackedOrderSummarySchema = z.strictObject({
   id: z.uuid(),
   status: orderStatusSchema,
   createdAt: z.iso.datetime(),
-  customer: z.strictObject({
-    id: z.uuid(),
-    erpId: z.string(),
-    name: z.string(),
-  }),
+  customer: trackedCustomerSchema,
   totalCents: z.int(),
   erpOrderNumber: z.int().nullable(),
 });

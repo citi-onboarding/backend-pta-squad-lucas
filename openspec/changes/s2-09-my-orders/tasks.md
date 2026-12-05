@@ -26,8 +26,8 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [x] 3.2 Run the new tests and record that they fail for the expected reasons (integration file: 37 tests, the 21 new ones fail on assertions and the 16 of cycle 1 pass; `pnpm exec vitest run src/modules/orders/order-tracking.openapi.test.ts`: 3 of 3 fail on assertions; no new test passed before Green)
 - [x] 3.3 STOP: explain the Green phase in Portuguese and wait for confirmation
 - [x] 3.4 Green: list fields and total (design D5), ordering, filters, the keyset cursor and page size (design D4), `order-tracking.openapi.ts` imported from `orders.openapi.ts`, and `pnpm openapi:generate`; run the tests and record that they pass (integration file 37 of 37, OpenAPI test 3 of 3, drafts and send 207 of 207, `pnpm test` 699 of 699, lint, typecheck, architecture and `openapi:check` exit 0)
-- [ ] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
-- [ ] 3.6 Refactor without changing behavior (cursor encoding in one place, page size as a named constant); run cycles 1 and 2 and `pnpm typecheck`, and record that they stay green
+- [x] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
+- [x] 3.6 Refactor without changing behavior (cursor encoding in one place, page size as a named constant); run cycles 1 and 2 and `pnpm typecheck`, and record that they stay green (cursor in `order-cursor.ts` with a characterization test, `ORDER_PAGE_SIZE` and `trackedCustomerSchema`; integration file 37 of 37, drafts and send 207 of 207, `pnpm test` 707 of 707, lint, typecheck, architecture and `openapi:check` exit 0)
 - [ ] 3.7 STOP: explain cycle 3 Red in Portuguese and wait for confirmation
 
 ## 4. Cycle 3 — Detail, items and status history

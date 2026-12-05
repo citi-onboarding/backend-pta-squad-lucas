@@ -1,6 +1,8 @@
 import { notFound } from "./not-found.js";
+import { encodeCursor } from "./order-cursor.js";
+import type { CursorPosition } from "./order-cursor.js";
 import type { OrderStatus } from "./order-send.schemas.js";
-import { encodeCursor } from "./order-tracking.schemas.js";
+import { ORDER_PAGE_SIZE } from "./order-tracking.schemas.js";
 import type {
   OrderTrackingQuery,
   TrackedOrder,
@@ -8,8 +10,6 @@ import type {
   TrackedOrderSummary,
 } from "./order-tracking.schemas.js";
 import type { OrderActor } from "./orders.service.js";
-
-const PAGE_SIZE = 20;
 
 export type TrackedOrderRow = Omit<TrackedOrderSummary, "createdAt"> & {
   createdAt: Date;
@@ -19,7 +19,7 @@ export type TrackedOrderRow = Omit<TrackedOrderSummary, "createdAt"> & {
 export interface OrderListCriteria {
   customerId?: string | undefined;
   status?: OrderStatus | undefined;
-  after?: OrderTrackingQuery["cursor"];
+  after?: CursorPosition | undefined;
   take: number;
 }
 
@@ -59,14 +59,14 @@ export class OrderTrackingService {
       customerId,
       status,
       after: cursor,
-      take: PAGE_SIZE + 1,
+      take: ORDER_PAGE_SIZE + 1,
     });
-    const orders = rows.slice(0, PAGE_SIZE).map(toSummary);
+    const orders = rows.slice(0, ORDER_PAGE_SIZE).map(toSummary);
     const last = orders.at(-1);
     return {
       orders,
       nextCursor:
-        rows.length > PAGE_SIZE && last
+        rows.length > ORDER_PAGE_SIZE && last
           ? encodeCursor({ createdAt: last.createdAt, id: last.id })
           : null,
     };

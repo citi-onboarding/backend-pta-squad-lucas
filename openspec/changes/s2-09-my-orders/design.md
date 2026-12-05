@@ -39,7 +39,7 @@ Current state that shapes the approach:
 
 ### D2: Code placement and wiring
 
-- **Choice:** new files in `src/modules/orders/`: `order-tracking.schemas.ts`, `order-tracking.openapi.ts` (imported by `orders.openapi.ts`, so `scripts/generate-openapi.ts` needs no change), `order-tracking.service.ts` and `order-tracking.repository.ts`. `createOrdersRouter` receives an `OrderTrackingService` in its options, injected from `src/app/create-app.ts` with a `PrismaOrderTrackingRepository`. The routes inherit the router's `requireRole("SELLER", "MANAGER")`.
+- **Choice:** new files in `src/modules/orders/`: `order-tracking.schemas.ts`, `order-tracking.openapi.ts` (imported by `orders.openapi.ts`, so `scripts/generate-openapi.ts` needs no change), `order-tracking.service.ts` and `order-tracking.repository.ts`, plus `order-cursor.ts` for the cursor encoding and validation. `createOrdersRouter` receives an `OrderTrackingService` in its options, injected from `src/app/create-app.ts` with a `PrismaOrderTrackingRepository`. The routes inherit the router's `requireRole("SELLER", "MANAGER")`.
 - **Rationale:** the feature reads only order tables, so it belongs to the `orders` module; modules must not import each other. A separate service keeps `OrdersService` (drafts) and `OrderSendService` (submission) unchanged and respects one responsibility per service. The repository is an injected interface, as in the rest of the module.
 - **Alternatives rejected:** a new module (would duplicate the order status enum and item schema, or import them from `orders`, which is forbidden); methods on `OrdersService` (mixes portfolio and authorship rules in one class).
 
