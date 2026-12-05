@@ -9,12 +9,14 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 
 import {
   customerData,
   orderData,
+  productData,
   userData,
 } from "../../tests/support/data-factories.js";
 import {
@@ -889,5 +891,328 @@ describe("order list pages", () => {
     const response = await listMine(seller, { cursor });
 
     expectInvalid(response, "cursor");
+  });
+});
+
+function createProduct(erpId: string, active = true) {
+  return testDatabase.database.product.create({
+    data: productData({ erpId, active }),
+  });
+}
+
+type TestProduct = Awaited<ReturnType<typeof createProduct>>;
+
+function addItem(
+  orderId: string,
+  product: TestProduct,
+  quantity: number,
+  unitPriceCents: number,
+  id: string = randomUUID(),
+) {
+  return testDatabase.database.orderItem.create({
+    data: {
+      id,
+      orderId,
+      productId: product.id,
+      quantity,
+      unitPriceCents,
+      subtotalCents: quantity * unitPriceCents,
+    },
+  });
+}
+
+type SavedItem = Awaited<ReturnType<typeof addItem>>;
+
+const itemEntry = (item: SavedItem, product: TestProduct) => ({
+  id: item.id,
+  productId: product.id,
+  product: {
+    erpId: product.erpId,
+    description: product.description,
+    unit: product.unit,
+    active: product.active,
+  },
+  quantity: item.quantity,
+  unitPriceCents: item.unitPriceCents,
+  subtotalCents: item.subtotalCents,
+});
+
+// Entries are saved one by one, so each call records after the previous one.
+function recordChange(entry: {
+  orderId: string;
+  actorId: string;
+  previousStatus: OrderStatus | null;
+  nextStatus: OrderStatus;
+  occurredAt: Date;
+  reason?: string;
+  reviewedTotalCents?: number;
+  erpTotalCents?: number;
+}) {
+  return testDatabase.database.orderStatusHistory.create({ data: entry });
+}
+
+async function saveOrder(row: ReturnType<typeof trackedRow>) {
+  await saveOrders([row]);
+  return row;
+}
+
+async function readHistory(user: TestUser, orderId: string) {
+  const response = await readMine(user, orderId);
+
+  expect(response.status).toBe(200);
+  return (response.body as { history?: unknown }).history;
+}
+
+async function userName(userId: string) {
+  const { name } = await testDatabase.database.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { name: true },
+  });
+  return name;
+}
+
+describe("order detail content", () => {
+  it("shows a sent order with its totals and its items by product code", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const order = await saveOrder(
+      trackedRow(seller.id, customer.id, {
+        status: "SENT_TO_ERP",
+        createdAt: at(1),
+        totalCents: 10_000,
+        erpTotalCents: 10_500,
+        erpOrderNumber: 4321,
+      }),
+    );
+    await testDatabase.database.order.update({
+      where: { id: order.id },
+      data: { updatedAt: at(2) },
+    });
+    // Added out of code order, so that the storage order cannot pass by chance.
+    const later = await createProduct("P90002", false);
+    const earlier = await createProduct("P90001");
+    const second = await addItem(order.id, later, 3, 2000);
+    const first = await addItem(order.id, earlier, 2, 2000);
+
+    const response = await readMine(seller, order.id);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      id: order.id,
+      status: "SENT_TO_ERP",
+      createdAt: at(1).toISOString(),
+      updatedAt: at(2).toISOString(),
+      customer: {
+        id: customer.id,
+        erpId: customer.erpId,
+        name: customer.name,
+      },
+      totalCents: 10_500,
+      reviewedTotalCents: 10_000,
+      erpTotalCents: 10_500,
+      erpOrderNumber: 4321,
+      items: [itemEntry(first, earlier), itemEntry(second, later)],
+      history: [],
+    });
+  });
+
+  it("orders lines of the same product by item ID", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const order = await saveOrder(trackedRow(seller.id, customer.id));
+    const product = await createProduct("P90001");
+    await addItem(order.id, product, 1, 100, fixedId(2));
+    await addItem(order.id, product, 1, 100, fixedId(1));
+
+    const response = await readMine(seller, order.id);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      items: [{ id: fixedId(1) }, { id: fixedId(2) }],
+    });
+  });
+
+  it("shows a draft without changing it or contacting the ERP", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const order = await saveOrder(
+      trackedRow(seller.id, customer.id, { totalCents: 1000 }),
+    );
+    const product = await createProduct("P90001");
+    const item = await addItem(order.id, product, 2, 500);
+    const saved = () =>
+      testDatabase.database.order.findUniqueOrThrow({
+        where: { id: order.id },
+        include: { items: true, statusHistory: true },
+      });
+    const before = await saved();
+    const erp = vi.spyOn(globalThis, "fetch");
+    onTestFinished(() => {
+      erp.mockRestore();
+    });
+
+    const response = await readMine(seller, order.id);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      status: "DRAFT",
+      totalCents: 1000,
+      reviewedTotalCents: 1000,
+      erpTotalCents: null,
+      erpOrderNumber: null,
+      items: [itemEntry(item, product)],
+    });
+    expect(erp).not.toHaveBeenCalled();
+    expect(await saved()).toEqual(before);
+  });
+
+  // Guard: the route already validates the ID.
+  it("refuses a malformed order ID", async () => {
+    const seller = await createUser("SELLER");
+
+    const response = await readMine(seller, "not-a-uuid");
+
+    expectInvalid(response, "id");
+  });
+});
+
+describe("order status history with its actor", () => {
+  it("lists every change from creation to acceptance, oldest first, with who made it", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const manager = await createUser("MANAGER");
+    const order = await saveOrder(
+      trackedRow(seller.id, customer.id, {
+        status: "SENT_TO_ERP",
+        totalCents: 10_000,
+        erpTotalCents: 10_500,
+        erpOrderNumber: 4321,
+      }),
+    );
+    const changes = [
+      {
+        actorId: seller.id,
+        previousStatus: null,
+        nextStatus: "DRAFT",
+        reason: null,
+      },
+      {
+        actorId: seller.id,
+        previousStatus: "DRAFT",
+        nextStatus: "SENDING",
+        reason: "send-started",
+      },
+      {
+        actorId: seller.id,
+        previousStatus: "SENDING",
+        nextStatus: "SEND_ERROR",
+        reason: "order-send-uncertain",
+      },
+      {
+        actorId: manager.id,
+        previousStatus: "SEND_ERROR",
+        nextStatus: "SENT_TO_ERP",
+        reason: "erp-accepted",
+      },
+    ] as const;
+    for (const [index, { reason, ...change }] of changes.entries()) {
+      await recordChange({
+        ...change,
+        ...(reason ? { reason } : {}),
+        orderId: order.id,
+        occurredAt: at(index + 1),
+        // Stored on the acceptance, and not part of this history.
+        ...(change.nextStatus === "SENT_TO_ERP"
+          ? { reviewedTotalCents: 10_000, erpTotalCents: 10_500 }
+          : {}),
+      });
+    }
+    const names = new Map([
+      [seller.id, await userName(seller.id)],
+      [manager.id, await userName(manager.id)],
+    ]);
+
+    const history = await readHistory(seller, order.id);
+
+    expect(history).toEqual(
+      changes.map(({ actorId, ...change }, index) => ({
+        ...change,
+        occurredAt: at(index + 1).toISOString(),
+        actor: { id: actorId, name: names.get(actorId) },
+      })),
+    );
+  });
+
+  it("keeps entries of the same instant in the order they were recorded", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const order = await saveOrder(trackedRow(seller.id, customer.id));
+    const entry = { orderId: order.id, actorId: seller.id };
+    // Recorded first, but it happened last.
+    await recordChange({
+      ...entry,
+      previousStatus: "SEND_ERROR",
+      nextStatus: "SENT_TO_ERP",
+      occurredAt: at(2),
+    });
+    await recordChange({
+      ...entry,
+      previousStatus: "DRAFT",
+      nextStatus: "SENDING",
+      occurredAt: at(1),
+    });
+    await recordChange({
+      ...entry,
+      previousStatus: "SENDING",
+      nextStatus: "SEND_ERROR",
+      occurredAt: at(1),
+    });
+
+    const history = await readHistory(seller, order.id);
+
+    expect(history).toMatchObject([
+      { nextStatus: "SENDING" },
+      { nextStatus: "SEND_ERROR" },
+      { nextStatus: "SENT_TO_ERP" },
+    ]);
+  });
+
+  it("answers an empty history for an order saved without one", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const order = await saveOrder(
+      trackedRow(seller.id, customer.id, { totalCents: 1000 }),
+    );
+    const product = await createProduct("P90001");
+    const item = await addItem(order.id, product, 2, 500);
+
+    const response = await readMine(seller, order.id);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      history: [],
+      totalCents: 1000,
+      items: [itemEntry(item, product)],
+    });
+  });
+
+  it("shows the current name of a renamed actor", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const order = await saveOrder(trackedRow(seller.id, customer.id));
+    await recordChange({
+      orderId: order.id,
+      actorId: seller.id,
+      previousStatus: null,
+      nextStatus: "DRAFT",
+      occurredAt: at(1),
+    });
+    const before = await userName(seller.id);
+
+    expect(await readHistory(seller, order.id)).toMatchObject([
+      { actor: { id: seller.id, name: before } },
+    ]);
+
+    await testDatabase.database.user.update({
+      where: { id: seller.id },
+      data: { name: "Renamed Seller" },
+    });
+
+    expect(await readHistory(seller, order.id)).toMatchObject([
+      { actor: { id: seller.id, name: "Renamed Seller" } },
+    ]);
   });
 });

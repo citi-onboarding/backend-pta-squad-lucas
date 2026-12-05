@@ -118,3 +118,102 @@ describe("order tracking list OpenAPI contract", () => {
     ]);
   });
 });
+
+describe("order tracking detail OpenAPI contract", () => {
+  const document = createOpenApiDocument();
+  const operation = () =>
+    document.paths?.["/api/v1/orders/mine/{id}"]?.get as unknown as
+      Operation | undefined;
+
+  // Accepts an inline schema or a reference to a registered component.
+  function component(schema: Schema | undefined): Schema | undefined {
+    const name = schema?.$ref?.replace("#/components/schemas/", "");
+    return name ? document.components?.schemas?.[name] : schema;
+  }
+
+  const detail = () =>
+    component(
+      operation()?.responses["200"]?.content?.["application/json"]?.schema,
+    );
+  const required = (schema: Schema | undefined) =>
+    [...(schema?.required ?? [])].sort();
+
+  it("documents the detail with its ID, session security and responses", () => {
+    expect(operation()).toBeDefined();
+    expect(operation()?.security).toEqual([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+    expect(operation()?.parameters).toMatchObject([
+      { name: "id", in: "path", required: true },
+    ]);
+    expect(Object.keys(operation()?.responses ?? {}).sort()).toEqual([
+      "200",
+      "400",
+      "401",
+      "403",
+      "404",
+      "500",
+    ]);
+    for (const status of ["400", "401", "403", "404"]) {
+      expect(
+        Object.keys(operation()?.responses[status]?.content ?? {}),
+      ).toEqual(["application/problem+json"]);
+    }
+  });
+
+  it("documents the order and item fields of the detail", () => {
+    const order = detail();
+    const item = component(order?.properties?.items?.items);
+
+    expect(required(order)).toEqual([
+      "createdAt",
+      "customer",
+      "erpOrderNumber",
+      "erpTotalCents",
+      "history",
+      "id",
+      "items",
+      "reviewedTotalCents",
+      "status",
+      "totalCents",
+      "updatedAt",
+    ]);
+    expect(order?.properties?.erpTotalCents?.type).toEqual(["integer", "null"]);
+    expect(order?.properties?.erpOrderNumber?.type).toEqual([
+      "integer",
+      "null",
+    ]);
+    expect(required(item)).toEqual([
+      "id",
+      "product",
+      "productId",
+      "quantity",
+      "subtotalCents",
+      "unitPriceCents",
+    ]);
+  });
+
+  it("documents the history entries with a required actor", () => {
+    const entry = component(detail()?.properties?.history?.items);
+    const actor = component(entry?.properties?.actor);
+
+    expect(required(entry)).toEqual([
+      "actor",
+      "nextStatus",
+      "occurredAt",
+      "previousStatus",
+      "reason",
+    ]);
+    expect(entry?.properties?.previousStatus?.type).toEqual(["string", "null"]);
+    expect(entry?.properties?.reason?.type).toEqual(["string", "null"]);
+    expect(actor?.type).toBe("object");
+    expect(required(actor)).toEqual(["id", "name"]);
+  });
+
+  it("names the detail and history components", () => {
+    expect(Object.keys(document.components?.schemas ?? {})).toEqual(
+      expect.arrayContaining(["TrackedOrder", "OrderHistoryEntry"]),
+    );
+  });
+});

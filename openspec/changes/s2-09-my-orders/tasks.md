@@ -28,12 +28,12 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [x] 3.4 Green: list fields and total (design D5), ordering, filters, the keyset cursor and page size (design D4), `order-tracking.openapi.ts` imported from `orders.openapi.ts`, and `pnpm openapi:generate`; run the tests and record that they pass (integration file 37 of 37, OpenAPI test 3 of 3, drafts and send 207 of 207, `pnpm test` 699 of 699, lint, typecheck, architecture and `openapi:check` exit 0)
 - [x] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
 - [x] 3.6 Refactor without changing behavior (cursor encoding in one place, page size as a named constant); run cycles 1 and 2 and `pnpm typecheck`, and record that they stay green (cursor in `order-cursor.ts` with a characterization test, `ORDER_PAGE_SIZE` and `trackedCustomerSchema`; integration file 37 of 37, drafts and send 207 of 207, `pnpm test` 707 of 707, lint, typecheck, architecture and `openapi:check` exit 0)
-- [ ] 3.7 STOP: explain cycle 3 Red in Portuguese and wait for confirmation
+- [x] 3.7 STOP: explain cycle 3 Red in Portuguese and wait for confirmation
 
 ## 4. Cycle 3 — Detail, items and status history
 
-- [ ] 4.1 Red: the developer writes the tests for "Order detail content" and "Order status history with its actor" in the same integration file, and the detail part of the OpenAPI test (`GET /api/v1/orders/mine/{id}`, `200`, `400`, `401`, `403`, `404`, `actor` with `id` and `name`, nullable `previousStatus` and `reason`)
-- [ ] 4.2 Run the new tests and record that they fail for the expected reasons
+- [x] 4.1 Red: the developer writes the tests for "Order detail content" and "Order status history with its actor" in the same integration file, and the detail part of the OpenAPI test (`GET /api/v1/orders/mine/{id}`, `200`, `400`, `401`, `403`, `404`, `actor` with `id` and `name`, nullable `previousStatus` and `reason`)
+- [x] 4.2 Run the new tests and record that they fail for the expected reasons (integration file: 45 tests, 7 new ones fail on assertions, the new malformed-ID test is a guard and the 37 of cycles 1 and 2 pass; OpenAPI test: 4 new fail on assertions, 3 of cycle 2 pass)
 - [ ] 4.3 STOP: explain the Green phase in Portuguese and wait for confirmation
 - [ ] 4.4 Green: detail fields, items in product-code order, history ordered by time and recording order with the actor's name (design D6), OpenAPI detail path, and `pnpm openapi:generate`; run the tests and record that they pass
 - [ ] 4.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
