@@ -1,21 +1,75 @@
 import { notFound } from "./not-found.js";
+import type { OrderStatus } from "./order-send.schemas.js";
+import { encodeCursor } from "./order-tracking.schemas.js";
 import type {
+  OrderTrackingQuery,
   TrackedOrder,
+  TrackedOrderList,
   TrackedOrderSummary,
 } from "./order-tracking.schemas.js";
 import type { OrderActor } from "./orders.service.js";
 
+const PAGE_SIZE = 20;
+
+export type TrackedOrderRow = Omit<TrackedOrderSummary, "createdAt"> & {
+  createdAt: Date;
+  erpTotalCents: number | null;
+};
+
+export interface OrderListCriteria {
+  customerId?: string | undefined;
+  status?: OrderStatus | undefined;
+  after?: OrderTrackingQuery["cursor"];
+  take: number;
+}
+
 // Every read is limited to the orders of one user.
 export interface OrderTrackingRepository {
-  list: (userId: string) => Promise<TrackedOrderSummary[]>;
+  // Newest creation first, ties by descending ID.
+  list: (
+    userId: string,
+    criteria: OrderListCriteria,
+  ) => Promise<TrackedOrderRow[]>;
   find: (userId: string, orderId: string) => Promise<TrackedOrder | null>;
+}
+
+// The ERP total is the final amount of an order it accepted.
+function toSummary({
+  createdAt,
+  totalCents,
+  erpTotalCents,
+  ...order
+}: TrackedOrderRow): TrackedOrderSummary {
+  return {
+    ...order,
+    createdAt: createdAt.toISOString(),
+    totalCents: erpTotalCents ?? totalCents,
+  };
 }
 
 export class OrderTrackingService {
   constructor(private readonly repository: OrderTrackingRepository) {}
 
-  list(actor: OrderActor): Promise<TrackedOrderSummary[]> {
-    return this.repository.list(actor.id);
+  async list(
+    actor: OrderActor,
+    { customerId, status, cursor }: OrderTrackingQuery,
+  ): Promise<TrackedOrderList> {
+    // One row beyond the page tells whether more orders follow.
+    const rows = await this.repository.list(actor.id, {
+      customerId,
+      status,
+      after: cursor,
+      take: PAGE_SIZE + 1,
+    });
+    const orders = rows.slice(0, PAGE_SIZE).map(toSummary);
+    const last = orders.at(-1);
+    return {
+      orders,
+      nextCursor:
+        rows.length > PAGE_SIZE && last
+          ? encodeCursor({ createdAt: last.createdAt, id: last.id })
+          : null,
+    };
   }
 
   // Another user's order answers like a missing one.

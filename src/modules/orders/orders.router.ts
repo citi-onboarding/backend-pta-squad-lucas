@@ -79,9 +79,12 @@ export function createOrdersRouter(
 
   // Before the "/:id" routes, which would read "mine" as an order ID.
   router.get("/mine", async (request, response) => {
-    orderTrackingQuerySchema.parse(request.query);
-    const orders = await trackingService.list(getRequestIdentity(response));
-    response.json(serialize(trackedOrderListSchema, { orders }));
+    const query = orderTrackingQuerySchema.parse(request.query);
+    const page = await trackingService.list(
+      getRequestIdentity(response),
+      query,
+    );
+    response.json(serialize(trackedOrderListSchema, page));
   });
 
   router.get("/mine/:id", async (request, response) => {
