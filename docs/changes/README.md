@@ -31,7 +31,10 @@ to date as the change evolves.
 | Change ID                                 | Title                                         | Status      | Related ADRs                                               |
 | ----------------------------------------- | --------------------------------------------- | ----------- | ---------------------------------------------------------- |
 | s2-07-revenue-dashboard                   | Weekly commercial revenue dashboard endpoint  | in-progress | ADR-0001, ADR-0002, ADR-0004, ADR-0006, ADR-0007, ADR-0008 |
+| s2-06-fix-order-send-outcomes             | Require HTTP 201 for ERP order acceptance     | in-progress | ADR-0013                                                   |
+| s2-06-fix-review-findings                 | Uncertain ambiguous sends and send rate limit | in-progress | ADR-0013                                                   |
 | s2-05-churn-model                         | Churn risk prediction model and weekly run    | in-progress | ADR-0001, ADR-0006, ADR-0014                               |
+| s2-06-order-send                          | Send order drafts to the ERP                  | in-progress | ADR-0013                                                   |
 | s2-04-credit-check-on-send                | Check the credit of a draft on request        | in-progress | ADR-0011                                                   |
 | s2-04-order-credit-block                  | Block order drafts by customer credit         | in-progress | ADR-0009, ADR-0010, ADR-0011                               |
 | assign-manager-drafts-to-portfolio-seller | Assign manager drafts to the portfolio seller | in-progress | ADR-0010                                                   |
@@ -54,6 +57,7 @@ to date as the change evolves.
 | fix-contract-seed-customer-link           | Link seeded contracts to customers by CNPJ    | in-progress | —                                                          |
 | add-document-triage-agent                 | Document triage agent                         | in-progress | ADR-0012                                                   |
 | s2-08-overdue-customers                   | List customers with overdue receivables       | in-progress | ADR-0001, ADR-0004, ADR-0007, ADR-0008                     |
+| s2-06-erp-outcomes                        | Retry, refusal and resend for ERP order sends | in-progress | ADR-0013                                                   |
 
 <!--
 Add one row per change doc.

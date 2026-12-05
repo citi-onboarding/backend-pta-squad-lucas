@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import type { Database } from "../../shared/database/create-database.js";
+import { Prisma } from "../../shared/database/generated/client.js";
+import { draftRevisionOf } from "./draft-revision.js";
+import { lockOrderRow } from "./lock-order-row.js";
+import { priceReviewSchema } from "./order-send.schemas.js";
 import type { CatalogProduct } from "./orders.schemas.js";
 import type {
   EditableState,
@@ -59,6 +63,34 @@ function readOrder(
   });
 }
 
+// A changed draft drops the previous outcome and invalidates the confirmation.
+// Lines still present keep their pending price review.
+async function renewSendReview(
+  transaction: Transaction,
+  orderId: string,
+  productIds: string[],
+): Promise<void> {
+  const { priceReview } = await transaction.order.findUniqueOrThrow({
+    where: { id: orderId },
+    select: { priceReview: true },
+  });
+  const items =
+    priceReviewSchema
+      .nullable()
+      .parse(priceReview)
+      ?.items.filter((item) => productIds.includes(item.productId)) ?? [];
+  await transaction.order.update({
+    where: { id: orderId },
+    data: {
+      sendOutcome: Prisma.DbNull,
+      priceReview:
+        items.length > 0
+          ? { confirmationId: randomUUID(), items }
+          : Prisma.DbNull,
+    },
+  });
+}
+
 export class PrismaOrdersRepository implements OrdersRepository {
   constructor(private readonly database: Database) {}
 
@@ -80,7 +112,23 @@ export class PrismaOrdersRepository implements OrdersRepository {
     try {
       await this.database.order.create({
         // The send key is internal and never leaves the server.
-        data: { ...order, totalCents: 0, sendKey: randomUUID() },
+        data: {
+          ...order,
+          totalCents: 0,
+          sendKey: randomUUID(),
+          // One write: the order never exists without its initial entry.
+          ...(order.createdById
+            ? {
+                statusHistory: {
+                  create: {
+                    nextStatus: "DRAFT" as const,
+                    actorId: order.createdById,
+                    occurredAt: new Date(),
+                  },
+                },
+              }
+            : {}),
+        },
       });
       return true;
     } catch (error) {
@@ -114,8 +162,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
   ): Promise<StoredDraft | null> {
     return this.database.$transaction(async (transaction) => {
       // Writers of one order, including a change of status, wait for each other.
-      await transaction.$queryRaw`
-        SELECT "id" FROM "orders" WHERE "id" = ${orderId} FOR UPDATE`;
+      await lockOrderRow(transaction, orderId);
       const order = await readOrder(transaction, orderId);
       if (!order) {
         return null;
@@ -150,7 +197,11 @@ export class PrismaOrdersRepository implements OrdersRepository {
         where: { id: orderId },
         data: { totalCents },
       });
-      return readOrder(transaction, orderId);
+      const saved = await readOrder(transaction, orderId);
+      if (saved && draftRevisionOf(saved) !== draftRevisionOf(order)) {
+        await renewSendReview(transaction, orderId, productIds);
+      }
+      return saved;
     });
   }
 

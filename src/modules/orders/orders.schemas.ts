@@ -97,6 +97,7 @@ export const creditCheckSchema = z.discriminatedUnion("kind", [
 export const draftOrderSchema = z.strictObject({
   ...draftSummarySchema.shape,
   sellerId: z.uuid().nullable(),
+  draftRevision: z.string().min(1),
   createdAt: z.iso.datetime(),
   customer: z.strictObject({
     id: z.uuid(),
