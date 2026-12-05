@@ -13,7 +13,7 @@ export interface TriageRouterOptions {
   accessGuard: RequestHandler;
 }
 
-const BAD_UPLOAD = "Envie exatamente um arquivo PDF no campo file.";
+const BAD_UPLOAD = "Send exactly one PDF file in the field file.";
 
 // The file stays in memory and is never written to disk. The request carries
 // exactly one part, the file: any text field or second part is refused, and
@@ -35,7 +35,7 @@ const readUpload: RequestHandler = (request, response, next) => {
           ? new HttpProblem(
               413,
               "Content Too Large",
-              "O arquivo excede o limite de 10 MiB.",
+              "The file exceeds the 10 MiB limit.",
             )
           : new HttpProblem(400, "Bad Request", BAD_UPLOAD),
       );

@@ -10,7 +10,7 @@ Purchase orders, contracts, and scanned photos reach DistriLux as PDF files that
 - Identify the customer by the CNPJ found in the document, with the decision made by code and never by the model: exactly one customer for exactly one valid CNPJ confirms; no CNPJ or several CNPJs return options (at most 10) for a person to choose; nothing found returns `not_found`.
 - Treat the document as untrusted data: instructions written inside a PDF are never followed. A request such as a discount is shown only as a note and has no effect.
 - Run the agent with read-only tools over the existing customer, receivable, product, and contract data, at most 6 model turns, a final JSON answer validated with Zod, and a hard 60-second limit per triage.
-- Return RFC 9457 Problem Details with Portuguese messages for every failure. A file that is not a readable PDF answers `422` "Não foi possível ler este arquivo" and is recorded as not read.
+- Return RFC 9457 Problem Details with an English `detail` for every failure, following `AGENTS.md` (the owner decided this on 2026-12-04; the texts the person reads in the `200` result stay in Brazilian Portuguese). A file that is not a readable PDF answers `422` "The file could not be read." and is recorded as not read.
 - Add one additive table that records each unreadable file (identifier, date, reason, mime type, size, requesting user). The PDF and its content are never stored.
 - Add the optional environment variables `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`. The key lives only in the backend. Without a configured model the endpoint answers `503`, but only after the file check.
 - Add the approved dependencies `@anthropic-ai/sdk` and `multer` (and `@types/multer`).
