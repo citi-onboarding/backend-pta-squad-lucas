@@ -16,6 +16,7 @@ import {
   productSearchQuerySchema,
   replaceItemsBodySchema,
 } from "./orders.schemas.js";
+import "./order-send.openapi.js";
 
 openApiRegistry.register("DraftSummary", draftSummarySchema);
 openApiRegistry.register("DraftItem", draftItemSchema);

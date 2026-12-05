@@ -220,6 +220,7 @@ export type UserWhereInput = {
   sessions?: Prisma.SessionListRelationFilter
   invitations?: Prisma.UserInvitationListRelationFilter
   unreadDocuments?: Prisma.UnreadDocumentListRelationFilter
+  orderChanges?: Prisma.OrderStatusHistoryListRelationFilter
 }
 
 export type UserOrderByWithRelationInput = {
@@ -238,6 +239,7 @@ export type UserOrderByWithRelationInput = {
   sessions?: Prisma.SessionOrderByRelationAggregateInput
   invitations?: Prisma.UserInvitationOrderByRelationAggregateInput
   unreadDocuments?: Prisma.UnreadDocumentOrderByRelationAggregateInput
+  orderChanges?: Prisma.OrderStatusHistoryOrderByRelationAggregateInput
 }
 
 export type UserWhereUniqueInput = Prisma.AtLeast<{
@@ -259,6 +261,7 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   sessions?: Prisma.SessionListRelationFilter
   invitations?: Prisma.UserInvitationListRelationFilter
   unreadDocuments?: Prisma.UnreadDocumentListRelationFilter
+  orderChanges?: Prisma.OrderStatusHistoryListRelationFilter
 }, "id" | "email" | "erpSellerName">
 
 export type UserOrderByWithAggregationInput = {
@@ -307,6 +310,7 @@ export type UserCreateInput = {
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   invitations?: Prisma.UserInvitationCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryCreateNestedManyWithoutActorInput
 }
 
 export type UserUncheckedCreateInput = {
@@ -325,6 +329,7 @@ export type UserUncheckedCreateInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   invitations?: Prisma.UserInvitationUncheckedCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedCreateNestedManyWithoutActorInput
 }
 
 export type UserUpdateInput = {
@@ -343,6 +348,7 @@ export type UserUpdateInput = {
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   invitations?: Prisma.UserInvitationUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUpdateManyWithoutActorNestedInput
 }
 
 export type UserUncheckedUpdateInput = {
@@ -361,6 +367,7 @@ export type UserUncheckedUpdateInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   invitations?: Prisma.UserInvitationUncheckedUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedUpdateManyWithoutActorNestedInput
 }
 
 export type UserCreateManyInput = {
@@ -541,6 +548,20 @@ export type UserUpdateOneWithoutCreatedOrdersNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutCreatedOrdersInput, Prisma.UserUpdateWithoutCreatedOrdersInput>, Prisma.UserUncheckedUpdateWithoutCreatedOrdersInput>
 }
 
+export type UserCreateNestedOneWithoutOrderChangesInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutOrderChangesInput, Prisma.UserUncheckedCreateWithoutOrderChangesInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutOrderChangesInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutOrderChangesNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutOrderChangesInput, Prisma.UserUncheckedCreateWithoutOrderChangesInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutOrderChangesInput
+  upsert?: Prisma.UserUpsertWithoutOrderChangesInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutOrderChangesInput, Prisma.UserUpdateWithoutOrderChangesInput>, Prisma.UserUncheckedUpdateWithoutOrderChangesInput>
+}
+
 export type UserCreateNestedOneWithoutUnreadDocumentsInput = {
   create?: Prisma.XOR<Prisma.UserCreateWithoutUnreadDocumentsInput, Prisma.UserUncheckedCreateWithoutUnreadDocumentsInput>
   connectOrCreate?: Prisma.UserCreateOrConnectWithoutUnreadDocumentsInput
@@ -570,6 +591,7 @@ export type UserCreateWithoutInvitationsInput = {
   createdOrders?: Prisma.OrderCreateNestedManyWithoutCreatorInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryCreateNestedManyWithoutActorInput
 }
 
 export type UserUncheckedCreateWithoutInvitationsInput = {
@@ -587,6 +609,7 @@ export type UserUncheckedCreateWithoutInvitationsInput = {
   createdOrders?: Prisma.OrderUncheckedCreateNestedManyWithoutCreatorInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedCreateNestedManyWithoutActorInput
 }
 
 export type UserCreateOrConnectWithoutInvitationsInput = {
@@ -620,6 +643,7 @@ export type UserUpdateWithoutInvitationsInput = {
   createdOrders?: Prisma.OrderUpdateManyWithoutCreatorNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUpdateManyWithoutActorNestedInput
 }
 
 export type UserUncheckedUpdateWithoutInvitationsInput = {
@@ -637,6 +661,7 @@ export type UserUncheckedUpdateWithoutInvitationsInput = {
   createdOrders?: Prisma.OrderUncheckedUpdateManyWithoutCreatorNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedUpdateManyWithoutActorNestedInput
 }
 
 export type UserCreateWithoutSessionsInput = {
@@ -654,6 +679,7 @@ export type UserCreateWithoutSessionsInput = {
   createdOrders?: Prisma.OrderCreateNestedManyWithoutCreatorInput
   invitations?: Prisma.UserInvitationCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryCreateNestedManyWithoutActorInput
 }
 
 export type UserUncheckedCreateWithoutSessionsInput = {
@@ -671,6 +697,7 @@ export type UserUncheckedCreateWithoutSessionsInput = {
   createdOrders?: Prisma.OrderUncheckedCreateNestedManyWithoutCreatorInput
   invitations?: Prisma.UserInvitationUncheckedCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedCreateNestedManyWithoutActorInput
 }
 
 export type UserCreateOrConnectWithoutSessionsInput = {
@@ -704,6 +731,7 @@ export type UserUpdateWithoutSessionsInput = {
   createdOrders?: Prisma.OrderUpdateManyWithoutCreatorNestedInput
   invitations?: Prisma.UserInvitationUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUpdateManyWithoutActorNestedInput
 }
 
 export type UserUncheckedUpdateWithoutSessionsInput = {
@@ -721,6 +749,7 @@ export type UserUncheckedUpdateWithoutSessionsInput = {
   createdOrders?: Prisma.OrderUncheckedUpdateManyWithoutCreatorNestedInput
   invitations?: Prisma.UserInvitationUncheckedUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedUpdateManyWithoutActorNestedInput
 }
 
 export type UserCreateWithoutCustomersInput = {
@@ -738,6 +767,7 @@ export type UserCreateWithoutCustomersInput = {
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   invitations?: Prisma.UserInvitationCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryCreateNestedManyWithoutActorInput
 }
 
 export type UserUncheckedCreateWithoutCustomersInput = {
@@ -755,6 +785,7 @@ export type UserUncheckedCreateWithoutCustomersInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   invitations?: Prisma.UserInvitationUncheckedCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedCreateNestedManyWithoutActorInput
 }
 
 export type UserCreateOrConnectWithoutCustomersInput = {
@@ -788,6 +819,7 @@ export type UserUpdateWithoutCustomersInput = {
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   invitations?: Prisma.UserInvitationUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUpdateManyWithoutActorNestedInput
 }
 
 export type UserUncheckedUpdateWithoutCustomersInput = {
@@ -805,6 +837,7 @@ export type UserUncheckedUpdateWithoutCustomersInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   invitations?: Prisma.UserInvitationUncheckedUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedUpdateManyWithoutActorNestedInput
 }
 
 export type UserCreateWithoutOrdersInput = {
@@ -822,6 +855,7 @@ export type UserCreateWithoutOrdersInput = {
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   invitations?: Prisma.UserInvitationCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryCreateNestedManyWithoutActorInput
 }
 
 export type UserUncheckedCreateWithoutOrdersInput = {
@@ -839,6 +873,7 @@ export type UserUncheckedCreateWithoutOrdersInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   invitations?: Prisma.UserInvitationUncheckedCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedCreateNestedManyWithoutActorInput
 }
 
 export type UserCreateOrConnectWithoutOrdersInput = {
@@ -861,6 +896,7 @@ export type UserCreateWithoutCreatedOrdersInput = {
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   invitations?: Prisma.UserInvitationCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryCreateNestedManyWithoutActorInput
 }
 
 export type UserUncheckedCreateWithoutCreatedOrdersInput = {
@@ -878,6 +914,7 @@ export type UserUncheckedCreateWithoutCreatedOrdersInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   invitations?: Prisma.UserInvitationUncheckedCreateNestedManyWithoutUserInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedCreateNestedManyWithoutRequestedByInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedCreateNestedManyWithoutActorInput
 }
 
 export type UserCreateOrConnectWithoutCreatedOrdersInput = {
@@ -911,6 +948,7 @@ export type UserUpdateWithoutOrdersInput = {
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   invitations?: Prisma.UserInvitationUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUpdateManyWithoutActorNestedInput
 }
 
 export type UserUncheckedUpdateWithoutOrdersInput = {
@@ -928,6 +966,7 @@ export type UserUncheckedUpdateWithoutOrdersInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   invitations?: Prisma.UserInvitationUncheckedUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedUpdateManyWithoutActorNestedInput
 }
 
 export type UserUpsertWithoutCreatedOrdersInput = {
@@ -956,6 +995,7 @@ export type UserUpdateWithoutCreatedOrdersInput = {
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   invitations?: Prisma.UserInvitationUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUpdateManyWithoutActorNestedInput
 }
 
 export type UserUncheckedUpdateWithoutCreatedOrdersInput = {
@@ -970,6 +1010,95 @@ export type UserUncheckedUpdateWithoutCreatedOrdersInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   customers?: Prisma.CustomerUncheckedUpdateManyWithoutSellerNestedInput
   orders?: Prisma.OrderUncheckedUpdateManyWithoutSellerNestedInput
+  sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
+  invitations?: Prisma.UserInvitationUncheckedUpdateManyWithoutUserNestedInput
+  unreadDocuments?: Prisma.UnreadDocumentUncheckedUpdateManyWithoutRequestedByNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedUpdateManyWithoutActorNestedInput
+}
+
+export type UserCreateWithoutOrderChangesInput = {
+  id?: string
+  name: string
+  email: string
+  passwordHash?: string | null
+  role: $Enums.Role
+  erpSellerName?: string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  customers?: Prisma.CustomerCreateNestedManyWithoutSellerInput
+  orders?: Prisma.OrderCreateNestedManyWithoutSellerInput
+  createdOrders?: Prisma.OrderCreateNestedManyWithoutCreatorInput
+  sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
+  invitations?: Prisma.UserInvitationCreateNestedManyWithoutUserInput
+  unreadDocuments?: Prisma.UnreadDocumentCreateNestedManyWithoutRequestedByInput
+}
+
+export type UserUncheckedCreateWithoutOrderChangesInput = {
+  id?: string
+  name: string
+  email: string
+  passwordHash?: string | null
+  role: $Enums.Role
+  erpSellerName?: string | null
+  lastLoginAt?: Date | string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  customers?: Prisma.CustomerUncheckedCreateNestedManyWithoutSellerInput
+  orders?: Prisma.OrderUncheckedCreateNestedManyWithoutSellerInput
+  createdOrders?: Prisma.OrderUncheckedCreateNestedManyWithoutCreatorInput
+  sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
+  invitations?: Prisma.UserInvitationUncheckedCreateNestedManyWithoutUserInput
+  unreadDocuments?: Prisma.UnreadDocumentUncheckedCreateNestedManyWithoutRequestedByInput
+}
+
+export type UserCreateOrConnectWithoutOrderChangesInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutOrderChangesInput, Prisma.UserUncheckedCreateWithoutOrderChangesInput>
+}
+
+export type UserUpsertWithoutOrderChangesInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutOrderChangesInput, Prisma.UserUncheckedUpdateWithoutOrderChangesInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutOrderChangesInput, Prisma.UserUncheckedCreateWithoutOrderChangesInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutOrderChangesInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutOrderChangesInput, Prisma.UserUncheckedUpdateWithoutOrderChangesInput>
+}
+
+export type UserUpdateWithoutOrderChangesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
+  erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  customers?: Prisma.CustomerUpdateManyWithoutSellerNestedInput
+  orders?: Prisma.OrderUpdateManyWithoutSellerNestedInput
+  createdOrders?: Prisma.OrderUpdateManyWithoutCreatorNestedInput
+  sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
+  invitations?: Prisma.UserInvitationUpdateManyWithoutUserNestedInput
+  unreadDocuments?: Prisma.UnreadDocumentUpdateManyWithoutRequestedByNestedInput
+}
+
+export type UserUncheckedUpdateWithoutOrderChangesInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  email?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
+  erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  lastLoginAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  customers?: Prisma.CustomerUncheckedUpdateManyWithoutSellerNestedInput
+  orders?: Prisma.OrderUncheckedUpdateManyWithoutSellerNestedInput
+  createdOrders?: Prisma.OrderUncheckedUpdateManyWithoutCreatorNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   invitations?: Prisma.UserInvitationUncheckedUpdateManyWithoutUserNestedInput
   unreadDocuments?: Prisma.UnreadDocumentUncheckedUpdateManyWithoutRequestedByNestedInput
@@ -990,6 +1119,7 @@ export type UserCreateWithoutUnreadDocumentsInput = {
   createdOrders?: Prisma.OrderCreateNestedManyWithoutCreatorInput
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   invitations?: Prisma.UserInvitationCreateNestedManyWithoutUserInput
+  orderChanges?: Prisma.OrderStatusHistoryCreateNestedManyWithoutActorInput
 }
 
 export type UserUncheckedCreateWithoutUnreadDocumentsInput = {
@@ -1007,6 +1137,7 @@ export type UserUncheckedCreateWithoutUnreadDocumentsInput = {
   createdOrders?: Prisma.OrderUncheckedCreateNestedManyWithoutCreatorInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   invitations?: Prisma.UserInvitationUncheckedCreateNestedManyWithoutUserInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedCreateNestedManyWithoutActorInput
 }
 
 export type UserCreateOrConnectWithoutUnreadDocumentsInput = {
@@ -1040,6 +1171,7 @@ export type UserUpdateWithoutUnreadDocumentsInput = {
   createdOrders?: Prisma.OrderUpdateManyWithoutCreatorNestedInput
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   invitations?: Prisma.UserInvitationUpdateManyWithoutUserNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUpdateManyWithoutActorNestedInput
 }
 
 export type UserUncheckedUpdateWithoutUnreadDocumentsInput = {
@@ -1057,6 +1189,7 @@ export type UserUncheckedUpdateWithoutUnreadDocumentsInput = {
   createdOrders?: Prisma.OrderUncheckedUpdateManyWithoutCreatorNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   invitations?: Prisma.UserInvitationUncheckedUpdateManyWithoutUserNestedInput
+  orderChanges?: Prisma.OrderStatusHistoryUncheckedUpdateManyWithoutActorNestedInput
 }
 
 
@@ -1071,6 +1204,7 @@ export type UserCountOutputType = {
   sessions: number
   invitations: number
   unreadDocuments: number
+  orderChanges: number
 }
 
 export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1080,6 +1214,7 @@ export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.I
   sessions?: boolean | UserCountOutputTypeCountSessionsArgs
   invitations?: boolean | UserCountOutputTypeCountInvitationsArgs
   unreadDocuments?: boolean | UserCountOutputTypeCountUnreadDocumentsArgs
+  orderChanges?: boolean | UserCountOutputTypeCountOrderChangesArgs
 }
 
 /**
@@ -1134,6 +1269,13 @@ export type UserCountOutputTypeCountUnreadDocumentsArgs<ExtArgs extends runtime.
   where?: Prisma.UnreadDocumentWhereInput
 }
 
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountOrderChangesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.OrderStatusHistoryWhereInput
+}
+
 
 export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1151,6 +1293,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   sessions?: boolean | Prisma.User$sessionsArgs<ExtArgs>
   invitations?: boolean | Prisma.User$invitationsArgs<ExtArgs>
   unreadDocuments?: boolean | Prisma.User$unreadDocumentsArgs<ExtArgs>
+  orderChanges?: boolean | Prisma.User$orderChangesArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
@@ -1198,6 +1341,7 @@ export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   sessions?: boolean | Prisma.User$sessionsArgs<ExtArgs>
   invitations?: boolean | Prisma.User$invitationsArgs<ExtArgs>
   unreadDocuments?: boolean | Prisma.User$unreadDocumentsArgs<ExtArgs>
+  orderChanges?: boolean | Prisma.User$orderChangesArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type UserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -1212,6 +1356,7 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     sessions: Prisma.$SessionPayload<ExtArgs>[]
     invitations: Prisma.$UserInvitationPayload<ExtArgs>[]
     unreadDocuments: Prisma.$UnreadDocumentPayload<ExtArgs>[]
+    orderChanges: Prisma.$OrderStatusHistoryPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1623,6 +1768,7 @@ export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Typ
   sessions<T extends Prisma.User$sessionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$sessionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$SessionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   invitations<T extends Prisma.User$invitationsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$invitationsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$UserInvitationPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   unreadDocuments<T extends Prisma.User$unreadDocumentsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$unreadDocumentsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$UnreadDocumentPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  orderChanges<T extends Prisma.User$orderChangesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$orderChangesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$OrderStatusHistoryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2195,6 +2341,30 @@ export type User$unreadDocumentsArgs<ExtArgs extends runtime.Types.Extensions.In
   take?: number
   skip?: number
   distinct?: Prisma.UnreadDocumentScalarFieldEnum | Prisma.UnreadDocumentScalarFieldEnum[]
+}
+
+/**
+ * User.orderChanges
+ */
+export type User$orderChangesArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the OrderStatusHistory
+   */
+  select?: Prisma.OrderStatusHistorySelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the OrderStatusHistory
+   */
+  omit?: Prisma.OrderStatusHistoryOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.OrderStatusHistoryInclude<ExtArgs> | null
+  where?: Prisma.OrderStatusHistoryWhereInput
+  orderBy?: Prisma.OrderStatusHistoryOrderByWithRelationInput | Prisma.OrderStatusHistoryOrderByWithRelationInput[]
+  cursor?: Prisma.OrderStatusHistoryWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.OrderStatusHistoryScalarFieldEnum | Prisma.OrderStatusHistoryScalarFieldEnum[]
 }
 
 /**
