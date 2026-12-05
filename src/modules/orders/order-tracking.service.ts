@@ -1,4 +1,4 @@
-import { HttpProblem } from "../../shared/http/problem.js";
+import { notFound } from "./not-found.js";
 import type {
   TrackedOrder,
   TrackedOrderSummary,
@@ -22,11 +22,7 @@ export class OrderTrackingService {
   async read(actor: OrderActor, orderId: string): Promise<TrackedOrder> {
     const order = await this.repository.find(actor.id, orderId);
     if (!order) {
-      throw new HttpProblem(
-        404,
-        "Not Found",
-        "The requested resource was not found.",
-      );
+      throw notFound();
     }
     return order;
   }
