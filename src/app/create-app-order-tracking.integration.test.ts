@@ -1216,3 +1216,36 @@ describe("order status history with its actor", () => {
     ]);
   });
 });
+
+// Characterization: added after the history read already ordered by sequence,
+// so it passed from the start. It fails if that tie-break is removed.
+describe("order history tie-break (characterization)", () => {
+  it("orders entries of one instant by recording sequence, not by saving order", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const order = await saveOrder(trackedRow(seller.id, customer.id));
+    // Saved with the sequence numbers out of order, all at the same instant.
+    for (const [sequence, nextStatus] of [
+      [3000, "SENT_TO_ERP"],
+      [1000, "SENDING"],
+      [2000, "SEND_ERROR"],
+    ] as const) {
+      await testDatabase.database.orderStatusHistory.create({
+        data: {
+          sequence,
+          orderId: order.id,
+          actorId: seller.id,
+          nextStatus,
+          occurredAt: at(1),
+        },
+      });
+    }
+
+    const history = await readHistory(seller, order.id);
+
+    expect(history).toMatchObject([
+      { nextStatus: "SENDING" },
+      { nextStatus: "SEND_ERROR" },
+      { nextStatus: "SENT_TO_ERP" },
+    ]);
+  });
+});

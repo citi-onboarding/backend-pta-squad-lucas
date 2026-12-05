@@ -1,5 +1,6 @@
 import type { Database } from "../../shared/database/create-database.js";
 import type { Prisma } from "../../shared/database/generated/client.js";
+import { orderItemsQuery } from "./order-items-query.js";
 import type {
   OrderListCriteria,
   OrderTrackingRepository,
@@ -50,19 +51,7 @@ const summarySelect = {
 const detailSelect = {
   ...summarySelect,
   updatedAt: true,
-  items: {
-    orderBy: [{ product: { erpId: "asc" } }, { id: "asc" }],
-    select: {
-      id: true,
-      productId: true,
-      quantity: true,
-      unitPriceCents: true,
-      subtotalCents: true,
-      product: {
-        select: { erpId: true, description: true, unit: true, active: true },
-      },
-    },
-  },
+  items: orderItemsQuery,
   statusHistory: {
     orderBy: [{ occurredAt: "asc" }, { sequence: "asc" }],
     select: {

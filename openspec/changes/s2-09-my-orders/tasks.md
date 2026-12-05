@@ -36,8 +36,8 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [x] 4.2 Run the new tests and record that they fail for the expected reasons (integration file: 45 tests, 7 new ones fail on assertions, the new malformed-ID test is a guard and the 37 of cycles 1 and 2 pass; OpenAPI test: 4 new fail on assertions, 3 of cycle 2 pass)
 - [x] 4.3 STOP: explain the Green phase in Portuguese and wait for confirmation
 - [x] 4.4 Green: detail fields, items in product-code order, history ordered by time and recording order with the actor's name (design D6), OpenAPI detail path, and `pnpm openapi:generate`; run the tests and record that they pass (integration file 45 of 45, OpenAPI test 7 of 7, drafts and send 207 of 207, `pnpm test` 711 of 711, lint, typecheck, architecture and `openapi:check` exit 0)
-- [ ] 4.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
-- [ ] 4.6 Refactor without changing behavior; run every test of the feature and `pnpm typecheck`, and record that they stay green
+- [x] 4.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
+- [x] 4.6 Refactor without changing behavior; run every test of the feature and `pnpm typecheck`, and record that they stay green (one item query in `order-items-query.ts`; characterization test for the history sequence tie-break, which fails when the tie-break is removed; integration file 46 of 46, drafts and send 207 of 207, `pnpm test` 711 of 711, lint, typecheck, architecture and `openapi:check` exit 0)
 - [ ] 4.7 STOP: explain the Consolidation phase in Portuguese and wait for confirmation
 
 ## 5. Consolidation and verification
