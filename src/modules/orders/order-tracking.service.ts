@@ -4,6 +4,7 @@ import type { CursorPosition } from "./order-cursor.js";
 import type { OrderStatus } from "./order-send.schemas.js";
 import { ORDER_PAGE_SIZE } from "./order-tracking.schemas.js";
 import type {
+  OrderHistoryEntry,
   OrderTrackingQuery,
   TrackedOrder,
   TrackedOrderList,
@@ -14,6 +15,15 @@ import type { OrderActor } from "./orders.service.js";
 export type TrackedOrderRow = Omit<TrackedOrderSummary, "createdAt"> & {
   createdAt: Date;
   erpTotalCents: number | null;
+};
+
+export type TrackedOrderDetailRow = TrackedOrderRow & {
+  updatedAt: Date;
+  items: TrackedOrder["items"];
+  // Oldest first, entries of one instant in recording order.
+  statusHistory: (Omit<OrderHistoryEntry, "occurredAt"> & {
+    occurredAt: Date;
+  })[];
 };
 
 export interface OrderListCriteria {
@@ -30,7 +40,11 @@ export interface OrderTrackingRepository {
     userId: string,
     criteria: OrderListCriteria,
   ) => Promise<TrackedOrderRow[]>;
-  find: (userId: string, orderId: string) => Promise<TrackedOrder | null>;
+  // Items by product code, then item ID.
+  find: (
+    userId: string,
+    orderId: string,
+  ) => Promise<TrackedOrderDetailRow | null>;
 }
 
 // The ERP total is the final amount of an order it accepted.
@@ -44,6 +58,25 @@ function toSummary({
     ...order,
     createdAt: createdAt.toISOString(),
     totalCents: erpTotalCents ?? totalCents,
+  };
+}
+
+function toDetail({
+  updatedAt,
+  items,
+  statusHistory,
+  ...row
+}: TrackedOrderDetailRow): TrackedOrder {
+  return {
+    ...toSummary(row),
+    updatedAt: updatedAt.toISOString(),
+    reviewedTotalCents: row.totalCents,
+    erpTotalCents: row.erpTotalCents,
+    items,
+    history: statusHistory.map((entry) => ({
+      ...entry,
+      occurredAt: entry.occurredAt.toISOString(),
+    })),
   };
 }
 
@@ -78,6 +111,6 @@ export class OrderTrackingService {
     if (!order) {
       throw notFound();
     }
-    return order;
+    return toDetail(order);
   }
 }

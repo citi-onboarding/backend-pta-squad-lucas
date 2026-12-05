@@ -1,6 +1,7 @@
 import { z } from "../../shared/http/openapi-zod.js";
 import { cursorSchema } from "./order-cursor.js";
 import { orderStatusSchema } from "./order-send.schemas.js";
+import { draftItemSchema } from "./orders.schemas.js";
 
 export const ORDER_PAGE_SIZE = 20;
 
@@ -31,9 +32,26 @@ export const trackedOrderListSchema = z.strictObject({
   nextCursor: z.string().min(1).nullable(),
 });
 
-export const trackedOrderSchema = z.strictObject({ id: z.uuid() });
+// Who made the change, by current name; never an e-mail address or a role.
+export const orderHistoryEntrySchema = z.strictObject({
+  occurredAt: z.iso.datetime({ offset: true }),
+  previousStatus: orderStatusSchema.nullable(),
+  nextStatus: orderStatusSchema,
+  reason: z.string().nullable(),
+  actor: z.strictObject({ id: z.uuid(), name: z.string() }),
+});
+
+export const trackedOrderSchema = z.strictObject({
+  ...trackedOrderSummarySchema.shape,
+  updatedAt: z.iso.datetime(),
+  reviewedTotalCents: z.int(),
+  erpTotalCents: z.int().nullable(),
+  items: z.array(draftItemSchema),
+  history: z.array(orderHistoryEntrySchema),
+});
 
 export type OrderTrackingQuery = z.infer<typeof orderTrackingQuerySchema>;
 export type TrackedOrderSummary = z.infer<typeof trackedOrderSummarySchema>;
 export type TrackedOrderList = z.infer<typeof trackedOrderListSchema>;
 export type TrackedOrder = z.infer<typeof trackedOrderSchema>;
+export type OrderHistoryEntry = z.infer<typeof orderHistoryEntrySchema>;

@@ -658,6 +658,291 @@
         ],
         "additionalProperties": false
       },
+      "TrackedOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SENDING",
+              "SEND_ERROR",
+              "SENT_TO_ERP",
+              "CREDIT_BLOCKED",
+              "AWAITING_FINANCE",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "customer": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "erpId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "erpId",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "totalCents": {
+            "type": "integer"
+          },
+          "erpOrderNumber": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedTotalCents": {
+            "type": "integer"
+          },
+          "erpTotalCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "productId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "product": {
+                  "type": "object",
+                  "properties": {
+                    "erpId": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "active": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "erpId",
+                    "description",
+                    "unit",
+                    "active"
+                  ],
+                  "additionalProperties": false
+                },
+                "quantity": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "unitPriceCents": {
+                  "type": "integer"
+                },
+                "subtotalCents": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "productId",
+                "product",
+                "quantity",
+                "unitPriceCents",
+                "subtotalCents"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "occurredAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "previousStatus": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "DRAFT",
+                    "SENDING",
+                    "SEND_ERROR",
+                    "SENT_TO_ERP",
+                    "CREDIT_BLOCKED",
+                    "AWAITING_FINANCE",
+                    "APPROVED",
+                    "REJECTED",
+                    null
+                  ]
+                },
+                "nextStatus": {
+                  "type": "string",
+                  "enum": [
+                    "DRAFT",
+                    "SENDING",
+                    "SEND_ERROR",
+                    "SENT_TO_ERP",
+                    "CREDIT_BLOCKED",
+                    "AWAITING_FINANCE",
+                    "APPROVED",
+                    "REJECTED"
+                  ]
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "actor": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "occurredAt",
+                "previousStatus",
+                "nextStatus",
+                "reason",
+                "actor"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "createdAt",
+          "customer",
+          "totalCents",
+          "erpOrderNumber",
+          "updatedAt",
+          "reviewedTotalCents",
+          "erpTotalCents",
+          "items",
+          "history"
+        ],
+        "additionalProperties": false
+      },
+      "OrderHistoryEntry": {
+        "type": "object",
+        "properties": {
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "previousStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "DRAFT",
+              "SENDING",
+              "SEND_ERROR",
+              "SENT_TO_ERP",
+              "CREDIT_BLOCKED",
+              "AWAITING_FINANCE",
+              "APPROVED",
+              "REJECTED",
+              null
+            ]
+          },
+          "nextStatus": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SENDING",
+              "SEND_ERROR",
+              "SENT_TO_ERP",
+              "CREDIT_BLOCKED",
+              "AWAITING_FINANCE",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actor": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "occurredAt",
+          "previousStatus",
+          "nextStatus",
+          "reason",
+          "actor"
+        ],
+        "additionalProperties": false
+      },
       "DraftSummary": {
         "type": "object",
         "properties": {
@@ -3926,6 +4211,307 @@
           },
           "403": {
             "description": "Seller or manager role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/mine/{id}": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Read one of the user's orders with its items and status history",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order, in any status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "DRAFT",
+                        "SENDING",
+                        "SEND_ERROR",
+                        "SENT_TO_ERP",
+                        "CREDIT_BLOCKED",
+                        "AWAITING_FINANCE",
+                        "APPROVED",
+                        "REJECTED"
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "customer": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "erpId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "erpId",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "totalCents": {
+                      "type": "integer"
+                    },
+                    "erpOrderNumber": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "reviewedTotalCents": {
+                      "type": "integer"
+                    },
+                    "erpTotalCents": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "productId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "product": {
+                            "type": "object",
+                            "properties": {
+                              "erpId": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "unit": {
+                                "type": "string"
+                              },
+                              "active": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "erpId",
+                              "description",
+                              "unit",
+                              "active"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0
+                          },
+                          "unitPriceCents": {
+                            "type": "integer"
+                          },
+                          "subtotalCents": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "productId",
+                          "product",
+                          "quantity",
+                          "unitPriceCents",
+                          "subtotalCents"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "previousStatus": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "DRAFT",
+                              "SENDING",
+                              "SEND_ERROR",
+                              "SENT_TO_ERP",
+                              "CREDIT_BLOCKED",
+                              "AWAITING_FINANCE",
+                              "APPROVED",
+                              "REJECTED",
+                              null
+                            ]
+                          },
+                          "nextStatus": {
+                            "type": "string",
+                            "enum": [
+                              "DRAFT",
+                              "SENDING",
+                              "SEND_ERROR",
+                              "SENT_TO_ERP",
+                              "CREDIT_BLOCKED",
+                              "AWAITING_FINANCE",
+                              "APPROVED",
+                              "REJECTED"
+                            ]
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "actor": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "occurredAt",
+                          "previousStatus",
+                          "nextStatus",
+                          "reason",
+                          "actor"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "createdAt",
+                    "customer",
+                    "totalCents",
+                    "erpOrderNumber",
+                    "updatedAt",
+                    "reviewedTotalCents",
+                    "erpTotalCents",
+                    "items",
+                    "history"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Seller or manager credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Seller or manager role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found",
             "content": {
               "application/problem+json": {
                 "schema": {
