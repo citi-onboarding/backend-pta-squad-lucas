@@ -83,5 +83,7 @@ Found by an independent review. The request now carries exactly one part, the fi
 - [x] 11.2 Run `citi-close-change`: create `docs/changes/add-document-triage-agent.md` from `docs/templates/change.md`, and evaluate the ADR. An ADR in `docs/adr/` is expected, because the agent architecture (provider and native PDF, deterministic customer confirmation, read-only tools, provider data transfer) is cross-cutting and hard to reverse. The later ADR that chooses the production model after the 18 test PDFs is separate and out of this change.
   - Evidence (2026-12-03): the change document was completed, with a "Still open" section; ADR 0012 was reviewed, updated, and left Proposed; no new ADR was created on this branch. Prettier (`--end-of-line auto`) and strict validation passed. The change was not archived.
   - Evidence after cycle 9 (2026-12-03, commit `08c3898`): `pnpm verify` (588 tests, 3 architecture tests, 23 specs, `openapi:check`, skills check) and `pnpm test:coverage` (588 tests) passed.
-- [ ] 11.3 Run `citi-review-change` and `citi-prepare-pr`, including the privacy risk of sending documents to the provider in the pull request description for the requirement owner.
-- [ ] 11.4 Obtain explicit user confirmation immediately before archiving the change.
+- [x] 11.3 Run `citi-review-change` and `citi-prepare-pr`, including the privacy risk of sending documents to the provider in the pull request description for the requirement owner.
+  - Done: the description of PR #20 records the privacy risk of sending the PDF and the tool rows to the provider. PRs #20, #21 and #25 were reviewed and merged; the privacy decision and the filter for the DistriLux CNPJ stay open before any real document.
+- [x] 11.4 Obtain explicit user confirmation immediately before archiving the change.
+  - The squad lead confirmed the archive in chat on 2026-12-04.

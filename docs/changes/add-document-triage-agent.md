@@ -5,7 +5,7 @@ status: in-progress
 owners: []
 tags: [triage, ai-agent, pdf, f18, s2-03, rn-10, rn-19]
 related_adrs: [ADR-0012]
-openspec_change: openspec/changes/add-document-triage-agent/
+openspec_change: openspec/changes/archive/2026-12-04-add-document-triage-agent/
 ---
 
 # Document triage agent
@@ -203,10 +203,10 @@ Found in the independent reviews and recorded, not changed here. The full text i
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/add-document-triage-agent/proposal.md`
-- Design: `openspec/changes/add-document-triage-agent/design.md`
-- Tasks: `openspec/changes/add-document-triage-agent/tasks.md`
-- Specification: `openspec/changes/add-document-triage-agent/specs/document-triage/`
+- Proposal: `openspec/changes/archive/2026-12-04-add-document-triage-agent/proposal.md`
+- Design: `openspec/changes/archive/2026-12-04-add-document-triage-agent/design.md`
+- Tasks: `openspec/changes/archive/2026-12-04-add-document-triage-agent/tasks.md`
+- Specification: `openspec/changes/archive/2026-12-04-add-document-triage-agent/specs/document-triage/`
 - Related ADRs: [ADR-0012](../adr/0012-document-triage-agent-architecture.md), proposed, for the agent architecture, and [ADR-0008](../adr/0008-customer-portfolio-authorization.md), from `develop`, for the portfolio link. The ADR for the production model (0013) is not on this branch (see "Still open").
 
 ## Usage
