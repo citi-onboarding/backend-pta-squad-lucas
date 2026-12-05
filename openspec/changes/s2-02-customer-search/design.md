@@ -32,7 +32,7 @@ Current state that shapes the approach:
 ### D1: Scope from the role, with `SELLER` as the only scoped role
 
 - **Choice:** `scopeFor(identity)` returns `{ sellerId: identity.id }` for `SELLER` and `"all"` for `MANAGER` and `FINANCE`. The route guard is `requireRole("SELLER", "MANAGER", "FINANCE")`.
-- **Rationale:** the existing pattern `role !== "MANAGER"` (orders, triage) would scope `FINANCE` as a seller and show them nothing, which contradicts RN-08 as stated in this task. Naming `SELLER` explicitly keeps a fourth role from silently getting "all": any role that is not `SELLER`, `MANAGER` or `FINANCE` never reaches the service.
+- **Rationale:** the existing pattern `role !== "MANAGER"` (orders, triage) would scope `FINANCE` as a seller and show them nothing, which contradicts RN-08 as stated in this task. The service itself does not protect against other roles: every role other than `SELLER` gets "all", and every role other than `FINANCE` may order (an active customer). Today only the route guard in `create-app.ts` keeps `ADMIN`, and any future role, out. A possible follow-up is an explicit allow-list in the service that throws for an unlisted role.
 - **Alternatives rejected:** copying the triage `customerScope` (wrong for `FINANCE`); importing it from `triage` (modules must not import modules); a shared scope helper in `src/shared` (worth it once a third consumer exists, but that refactor touches `orders` and `triage`, out of scope).
 
 ### D2: Search query
@@ -121,6 +121,10 @@ These are written into the specs as proposed defaults. They were not confirmed b
 
   Decision: option 1 in this change. If the squad lead asks for accent folding in the review, option 2 (the `unaccent` extension, one additive migration) is the way to change it: it keeps the work inside this module. That change would first update the name-criterion requirement and its scenarios ("eletrica" finds "Elétrica Suape ME", and the reverse) and add a migration task. The CNPJ and code criteria are not affected.
 
+## Open questions for the squad lead
+
+- **Zero and negative receivable amounts.** They are listed (when overdue) and summed into the open, overdue and available amounts exactly as they come from the ERP. Should the card treat them differently?
+
 ## Known limits
 
 These limits stay in this change. Repeat them in the pull request.
@@ -133,6 +137,7 @@ These limits stay in this change. Repeat them in the pull request.
 ## Observations outside this change
 
 - **`%`, `_` and `\` in other searches.** Prisma passes these characters to `ILIKE` unescaped: in the name and code filters of this module `%` and `_` act as wildcards and `\` is not matched literally (checked against PostgreSQL, 2026-12-04), which the `customer-search` spec forbids. The product search of `orders` and the name lookup of `triage` use the same `contains` filter, so they probably behave the same way. They were not tested, and this change does not touch them.
+- **NUL byte in other searches.** PostgreSQL rejects a NUL byte in a text parameter, which on the customer search answered `500` instead of `400` (the `customer-search` spec requires `400`). The product search of `orders` and the lookup of `triage` probably fail the same way. They were not tested, and this change does not touch them.
 
 ## Risks / Trade-offs
 

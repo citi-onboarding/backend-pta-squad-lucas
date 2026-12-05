@@ -58,3 +58,15 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [x] 5.3 Write `docs/changes/s2-02-customer-search.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and decide on an ADR (D8)
 - [ ] 5.4 Prepare the pull request; repeat there the known limits L1 (the request log contains the search text), L2 (receivables before 2026-10-01 are missing), L3 (the name search does not fold accents; option 2 of A10 changes it if the lead asks) and L4 (the digits of a customer code are also compared with CNPJs), that the card reads the last synchronization, and the `paid_at` versus `status` difference with `overdue-customers`
 - [ ] 5.5 Ask the user for explicit confirmation before archiving the change
+
+## 6. Review fixes
+
+The independent review found no blocker and one important problem: `GET /api/v1/customers?q=ab%00cd` answers `500` instead of `400`. CI does not run the integration tests (`.github/workflows/ci.yml`), so they are run locally.
+
+- [x] 6.1 Add the NUL byte rule and scenario to `specs/customer-search/spec.md`
+- [x] 6.2 Red: `q=ab%00cd` and `q=%00%00` answer `400` Problem Details to a `SELLER` and a `MANAGER`, in `src/app/create-app-customers.integration.test.ts`; all four fail with `expected 500 to be 400`
+- [x] 6.3 Strengthen tests that pass at once (not Red evidence): OpenAPI field names asserted on the component and response schemas; expected customer id in each mode of the response-time test; `400` for a malformed card id for `SELLER`, `MANAGER` and `FINANCE`
+- [x] 6.4 Documents: scope list in `proposal.md`; D1, the open question on zero and negative amounts and the NUL byte observation in `design.md`
+- [ ] 6.5 STOP so the developer can commit phase 1
+- [ ] 6.6 Green (phase 2): reject a NUL byte in `q` with `400` and record that the tests pass
+- [ ] 6.7 Run the integration tests with `TZ=UTC` and again with `TZ=Pacific/Kiritimati` (UTC+14). The zone of the development machine has the same offset as Recife, so a run in it would not expose a bug that uses the server time instead of Recife time

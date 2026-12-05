@@ -13,7 +13,7 @@ Sellers, the commercial manager and finance need to find a customer quickly and 
 ### In scope
 
 - The two read-only routes above, their Zod validation of query, params and responses, role authorization, portfolio scope, search limit and ordering, and the OpenAPI contract.
-- Unit, router, OpenAPI and PostgreSQL integration tests, including a response-time check for the search.
+- OpenAPI and PostgreSQL integration tests, including a response-time check for the search.
 
 ### Out of scope (non-goals)
 

@@ -60,7 +60,7 @@ The search text `q` SHALL be trimmed before use. A customer SHALL match when any
 - its customer code equals the text, ignoring case;
 - the text has at least 4 digits, and the customer's CNPJ digits contain the digits of the text, every character that is not a digit being ignored on both sides.
 
-The characters `%`, `_` and `\` SHALL be plain text in the name and code criteria: each matches only itself. A text with fewer than 4 digits SHALL NOT be compared with CNPJs. A trimmed text shorter than 2 characters SHALL return `200` with an empty list. A text longer than 100 characters SHALL be rejected with `400` Problem Details.
+The characters `%`, `_` and `\` SHALL be plain text in the name and code criteria: each matches only itself. A text with fewer than 4 digits SHALL NOT be compared with CNPJs. A trimmed text shorter than 2 characters SHALL return `200` with an empty list. A text longer than 100 characters SHALL be rejected with `400` Problem Details. A text containing a NUL character (`%00`) SHALL be rejected with `400` Problem Details.
 
 #### Scenario: Match a part of the name in any case
 
@@ -115,6 +115,11 @@ The characters `%`, `_` and `\` SHALL be plain text in the name and code criteri
 #### Scenario: A query that is too long is rejected
 
 - **WHEN** a manager searches with a `q` longer than 100 characters after trimming
+- **THEN** the response is `400` with Problem Details
+
+#### Scenario: A query with a NUL character is rejected
+
+- **WHEN** a seller or a manager searches with `q` set to `ab%00cd` or `%00%00`
 - **THEN** the response is `400` with Problem Details
 
 ### Requirement: Search result content, order and limit

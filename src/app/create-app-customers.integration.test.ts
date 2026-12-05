@@ -407,6 +407,36 @@ describe("customer search criteria", () => {
     );
   });
 
+  // PostgreSQL rejects a NUL byte in a text parameter, so it is invalid input.
+  // The query goes in the URL so that it arrives encoded exactly as written.
+  it.each([
+    ["SELLER", "ab%00cd"],
+    ["SELLER", "%00%00"],
+    ["MANAGER", "ab%00cd"],
+    ["MANAGER", "%00%00"],
+  ] as const)(
+    "rejects a %s query with a NUL byte: q=%s",
+    async (role, encodedQuery) => {
+      const user = await createUser(role);
+
+      const response = await request(app)
+        .get(`${CUSTOMERS}?q=${encodedQuery}`)
+        .set("Authorization", user.authorization);
+
+      expect(response.status).toBe(400);
+      expect(response.headers["content-type"]).toContain(
+        "application/problem+json",
+      );
+      expect(response.body).toMatchObject({
+        type: "https://node-boilerplate.dev/problems/validation-error",
+        title: "Validation Error",
+        status: 400,
+        detail: "The request did not satisfy the expected contract.",
+        errors: [{ path: "q" }],
+      });
+    },
+  );
+
   it("returns the complete result fields", async () => {
     const seller = await createUser("SELLER");
     const { name: sellerName } =
@@ -587,6 +617,10 @@ describe("customer search criteria", () => {
       ).map(({ id }) => receivableData({ customerId: id })),
     });
     const manager = await createUser("MANAGER");
+    const { id: expectedId } =
+      await testDatabase.database.customer.findUniqueOrThrow({
+        where: { erpId: "L04999" },
+      });
 
     // Name, customer code and part of a CNPJ.
     for (const q of ["Cliente 04999", "L04999", "000000004999"]) {
@@ -596,6 +630,7 @@ describe("customer search criteria", () => {
       const elapsedMs = performance.now() - startedAt;
 
       expect(response.status).toBe(200);
+      expect(customerIds(response.body)).toEqual([expectedId]);
       expect(elapsedMs).toBeLessThan(2_000);
     }
   });
@@ -877,14 +912,17 @@ describe("customer card content", () => {
     expect(body).toHaveProperty("risk", null);
   });
 
-  it("rejects an ID that is not a UUID", async () => {
-    const manager = await createUser("MANAGER");
+  it.each(["SELLER", "MANAGER", "FINANCE"] as const)(
+    "rejects an ID that is not a UUID from a %s",
+    async (role) => {
+      const user = await createUser(role);
 
-    const response = await readCard(manager.authorization, "C0091");
+      const response = await readCard(user.authorization, "C0091");
 
-    expect(response.status).toBe(400);
-    expect(response.headers["content-type"]).toContain(
-      "application/problem+json",
-    );
-  });
+      expect(response.status).toBe(400);
+      expect(response.headers["content-type"]).toContain(
+        "application/problem+json",
+      );
+    },
+  );
 });
