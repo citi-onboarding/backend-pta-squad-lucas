@@ -316,6 +316,24 @@ describe("ERP order post retries", () => {
     expect(erp.received).toHaveLength(2);
   });
 
+  it.each([400, 401])(
+    "keeps an ambiguous attempt uncertain after a later %i",
+    async (status) => {
+      const erp = await startErp((response, call) => {
+        if (call === 1) {
+          dropConnection(response);
+        } else {
+          problem(response, status);
+        }
+      });
+
+      const result = await erp.openSession().postOrder(ORDER, SEND_KEY);
+
+      expect(result).toEqual({ kind: "uncertain" });
+      expect(erp.received).toHaveLength(2);
+    },
+  );
+
   it("does not retry a definitive answer after a transient one", async () => {
     const erp = await startErp((response, call) => {
       problem(response, call === 1 ? 503 : 401);

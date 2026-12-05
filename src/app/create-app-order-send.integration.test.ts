@@ -89,7 +89,7 @@ let erp: ReturnType<typeof createFakeOrderErp>;
 let spentBudgetMs: () => number = () => 0;
 
 // A new instance over the same database stands for a restarted process.
-function startApp() {
+function startApp(options: { limitOrderSends?: boolean } = {}) {
   const erpSyncService = {
     startRun: vi.fn(),
     getStatus: vi.fn(),
@@ -104,6 +104,7 @@ function startApp() {
     }),
     erpSyncService,
     erpClock: () => performance.now() + spentBudgetMs(),
+    ...options,
   });
 }
 
@@ -247,7 +248,7 @@ function resultOf(response: { body: unknown }): SendResult {
 // Exact type, and exactly the structured extensions defined for the code.
 function expectProblem(
   response: request.Response,
-  status: 409 | 503,
+  status: 409 | 429 | 503,
   code: string,
   extensions: Record<string, unknown> = {},
 ) {
@@ -480,7 +481,16 @@ describe("order send access and contract", () => {
     expect(path?.post?.security).toBeDefined();
     expect(path?.get?.security).toBeDefined();
     expect(Object.keys(path?.post?.responses ?? {})).toEqual(
-      expect.arrayContaining(["200", "400", "401", "403", "404", "409", "503"]),
+      expect.arrayContaining([
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "409",
+        "429",
+        "503",
+      ]),
     );
     expect(Object.keys(path?.get?.responses ?? {})).toEqual(
       expect.arrayContaining(["200", "400", "401", "403", "404"]),
@@ -504,6 +514,7 @@ describe("order send access and contract", () => {
       "order-items-invalid",
       "order-send-unavailable",
       "order-send-uncertain",
+      "order-send-rate-limited",
     ]) {
       expect(whole).toContain(term);
     }
@@ -522,6 +533,91 @@ describe("order send access and contract", () => {
         expect(published).toContain(`"${code}"`);
       }
     }
+  });
+});
+
+describe("order send rate limit", () => {
+  const SEND_LIMIT = 10;
+
+  // A second draft of the same seller, so the refused request would reach the
+  // ERP if the limit did not stop it.
+  async function anotherDraft(seller: Actor) {
+    const customer = await createCustomer(seller.id);
+    const product = await createProduct();
+    return testDatabase.database.order.create({
+      data: {
+        ...orderData({ sendKey: randomUUID(), totalCents: 1_000 }),
+        sellerId: seller.id,
+        customerId: customer.id,
+        items: {
+          create: [
+            {
+              productId: product.id,
+              quantity: 1,
+              unitPriceCents: 1_000,
+              subtotalCents: 1_000,
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  async function reachLimit(limited: ReturnType<typeof createApp>) {
+    const { seller, order } = await arrange();
+    const draftRevision = await reviewedRevision(seller, order.id);
+    for (let sent = 0; sent < SEND_LIMIT; sent += 1) {
+      const response = await postSend(
+        seller,
+        order.id,
+        sent === 0 ? { draftRevision } : {},
+        limited,
+      );
+      expect(response.status).toBe(200);
+    }
+    return { seller, order };
+  }
+
+  it("refuses a send over the limit without contacting the ERP or changing the order", async () => {
+    const limited = startApp({ limitOrderSends: true });
+    const { seller } = await reachLimit(limited);
+    const draft = await anotherDraft(seller);
+    const draftRevision = await reviewedRevision(seller, draft.id);
+    const before = await readSend(seller, draft.id, limited);
+    const calls = erp.state.calls.length;
+
+    const refused = await postSend(
+      seller,
+      draft.id,
+      { draftRevision },
+      limited,
+    );
+
+    expectProblem(refused, 429, "order-send-rate-limited");
+    expect(refused.headers["retry-after"]).toMatch(/^\d+$/);
+    expect(erp.state.calls).toHaveLength(calls);
+    expect((await storedOrder(draft.id)).status).toBe("DRAFT");
+    const after = await readSend(seller, draft.id, limited);
+    expect(after.body).toEqual(before.body);
+  });
+
+  it("keeps status reads and other sellers available", async () => {
+    const limited = startApp({ limitOrderSends: true });
+    const { seller, order } = await reachLimit(limited);
+    const other = await arrange();
+    const otherRevision = await reviewedRevision(other.seller, other.order.id);
+
+    const read = await readSend(seller, order.id, limited);
+    const otherSend = await postSend(
+      other.seller,
+      other.order.id,
+      { draftRevision: otherRevision },
+      limited,
+    );
+
+    expect(read.status).toBe(200);
+    expect(otherSend.status).toBe(200);
+    expect(resultOf(otherSend)).toMatchObject({ status: "SENT_TO_ERP" });
   });
 });
 
@@ -1495,6 +1591,35 @@ describe("order ERP outcomes", () => {
         const retry = await postSend(seller, order.id, {}, startApp());
         expect(retry.status).toBe(200);
         expect(listingCalls()).toBe(before);
+      },
+    );
+
+    it.each(["bad-request-400", "unauthorized-401"] as const)(
+      "keeps an ambiguous attempt uncertain after a later %s and consults before posting again",
+      async (mode) => {
+        const { seller, order } = await arrange();
+        // The first attempt reaches the ERP but its answer is lost.
+        erp.state.postScript = ["lost-response", mode];
+
+        const response = await send(seller, order.id);
+
+        expectUncertain(response);
+        expect(erp.state.posts).toHaveLength(2);
+        await expectOutcome(seller, order.id, {
+          status: "SEND_ERROR",
+          nextAction: "reconcile",
+          outcome: { code: "order-send-uncertain" },
+        });
+        erp.state.postMode = "accept";
+        const before = listingCalls();
+
+        const retry = await postSend(seller, order.id, {}, startApp());
+
+        expect(retry.status).toBe(200);
+        expect(resultOf(retry)).toMatchObject({ status: "SENT_TO_ERP" });
+        expect(listingCalls()).toBeGreaterThan(before);
+        expect(erp.state.posts).toHaveLength(2);
+        expectOneErpOrderWithTheSameKey(order.id);
       },
     );
 

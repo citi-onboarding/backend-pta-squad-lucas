@@ -158,6 +158,11 @@ export const sendUnavailableSchema = z.object({
   ]),
 });
 
+export const sendRateLimitedSchema = z.object({
+  ...problemShape,
+  type: z.literal(`${PROBLEM_PREFIX}order-send-rate-limited`),
+});
+
 export type SendBody = z.infer<typeof sendBodySchema>;
 export type OrderStatus = z.infer<typeof orderStatusSchema>;
 export type PriceReview = z.infer<typeof priceReviewSchema>;

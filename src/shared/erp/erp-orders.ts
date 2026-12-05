@@ -192,7 +192,9 @@ export function createErpSendSessions(
             return { kind: "refused", fields: await refusalFields(response) };
           }
           if (response.status === 400 || response.status === 401) {
-            return { kind: "not-created" };
+            // A refusal of this attempt says nothing about an earlier one
+            // that may have reached the ERP.
+            return ambiguous ? { kind: "uncertain" } : { kind: "not-created" };
           }
           // Only 201 documents a creation; another success proves nothing.
           if (response.status !== 201) {

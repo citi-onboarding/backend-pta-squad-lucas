@@ -3,6 +3,7 @@ import { problemContent } from "../../shared/http/problem-openapi.js";
 import {
   sendBodySchema,
   sendConflictSchema,
+  sendRateLimitedSchema,
   sendResultSchema,
   sendUnavailableSchema,
 } from "./order-send.schemas.js";
@@ -50,6 +51,12 @@ openApiRegistry.registerPath({
     409: {
       description: "The order cannot be sent as it is",
       content: { "application/problem+json": { schema: sendConflictSchema } },
+    },
+    429: {
+      description: "Too many send requests by this user",
+      content: {
+        "application/problem+json": { schema: sendRateLimitedSchema },
+      },
     },
     503: {
       description: "Verification unavailable or outcome uncertain",

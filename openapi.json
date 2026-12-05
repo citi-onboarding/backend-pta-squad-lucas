@@ -2773,6 +2773,47 @@
               }
             }
           },
+          "429": {
+            "description": "Too many send requests by this user",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "urn:distrilux:problem:order-send-rate-limited"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "requestId",
+                    "type"
+                  ]
+                }
+              }
+            }
+          },
           "500": {
             "description": "Unexpected error",
             "content": {

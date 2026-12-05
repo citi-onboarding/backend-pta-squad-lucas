@@ -18,7 +18,11 @@ import {
   replaceItemsBodySchema,
 } from "./orders.schemas.js";
 import type { OrdersService } from "./orders.service.js";
-import { sendBodySchema, sendResultSchema } from "./order-send.schemas.js";
+import {
+  PROBLEM_PREFIX,
+  sendBodySchema,
+  sendResultSchema,
+} from "./order-send.schemas.js";
 import type { OrderSendService } from "./order-send.service.js";
 import "./orders.openapi.js";
 
@@ -29,6 +33,18 @@ export interface ProductsRouterOptions {
 
 export interface OrdersRouterOptions extends ProductsRouterOptions {
   sendService: OrderSendService;
+  // Runs after the role guard on each send request; absent means no limit.
+  sendLimiter?: RequestHandler;
+}
+
+// Answer of the send limiter when a user exceeds it.
+export function sendRateLimited(): HttpProblem {
+  return new HttpProblem(
+    429,
+    "Too Many Requests",
+    "Too many send requests. Try again later.",
+    `${PROBLEM_PREFIX}order-send-rate-limited`,
+  );
 }
 
 // A response that breaks its own contract is a server bug: answer 500 and leak
@@ -48,12 +64,13 @@ function serialize<T>(schema: ZodType<T>, value: unknown): T {
 export function createOrdersRouter(
   options: OrdersRouterOptions,
 ): ExpressRouter {
-  const { service, sendService, accessGuard } = options;
+  const { service, sendService, accessGuard, sendLimiter } = options;
   const router = Router();
 
   router.use(accessGuard);
 
-  router.post("/:id/send", async (request, response) => {
+  const limited = sendLimiter ? [sendLimiter] : [];
+  router.post("/:id/send", ...limited, async (request, response) => {
     const { id } = draftParamsSchema.parse(request.params);
     const body = sendBodySchema.parse(request.body);
     const result = await sendService.send(

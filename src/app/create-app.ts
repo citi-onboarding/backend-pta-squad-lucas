@@ -21,6 +21,7 @@ import { PrismaOrdersRepository } from "../modules/orders/orders.repository.js";
 import {
   createOrdersRouter,
   createProductsRouter,
+  sendRateLimited,
 } from "../modules/orders/orders.router.js";
 import { OrdersService } from "../modules/orders/orders.service.js";
 import { PrismaOverdueCustomersRepository } from "../modules/overdue-customers/overdue-customers.repository.js";
@@ -45,6 +46,7 @@ import { createErpClient } from "../shared/erp/erp-client.js";
 import { createErpSendSessions } from "../shared/erp/erp-orders.js";
 import { createOpenApiDocument } from "../shared/http/openapi.js";
 import { notFoundHandler, problemHandler } from "../shared/http/problem.js";
+import { getRequestIdentity } from "../shared/http/request-identity.js";
 import { createRoleGuard } from "../modules/authentication/role-guard.js";
 import { createLogger } from "../shared/logging/logger.js";
 import { hashPassword, verifyPassword } from "../shared/security/password.js";
@@ -78,6 +80,8 @@ interface CreateAppOptions {
   now?: () => Date;
   // Monotonic clock of the ERP send budget in milliseconds; tests spend it.
   erpClock?: () => number;
+  // Per-user limit on order sends; on by default outside the test environment.
+  limitOrderSends?: boolean;
   // Replaces the provider client built from the environment; tests pass a simulated one.
   triageModel?: AgentModelClient;
 }
@@ -97,6 +101,22 @@ function resolveTriageModel(
   return createAnthropicModelClient({
     sdk: new Anthropic({ apiKey }) as unknown as AnthropicSdk,
     model,
+  });
+}
+
+// Each send can spend several calls of the shared ERP key, so one user can
+// start only a few per minute.
+function createOrderSendLimiter() {
+  return rateLimit({
+    windowMs: 60_000,
+    limit: 10,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    // The role guard ran first, so every request has a user.
+    keyGenerator: (_request, response) => getRequestIdentity(response).id,
+    handler: (_request, _response, next) => {
+      next(sendRateLimited());
+    },
   });
 }
 
@@ -231,8 +251,11 @@ export function createApp(options: CreateAppOptions): Express {
     }),
   );
 
+  const limitOrderSends =
+    options.limitOrderSends ?? environment.NODE_ENV !== "test";
   const orders = {
     accessGuard: requireRole("SELLER", "MANAGER"),
+    ...(limitOrderSends ? { sendLimiter: createOrderSendLimiter() } : {}),
     sendService: new OrderSendService(
       new PrismaOrderSendRepository(database),
       createErpSendSessions({
