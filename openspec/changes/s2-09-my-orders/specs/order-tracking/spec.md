@@ -127,7 +127,7 @@ The list SHALL accept an optional `customerId` (a UUID) and an optional `status`
 
 ### Requirement: Order list pages
 
-The list SHALL return at most 20 orders per response. When more orders follow, `nextCursor` SHALL be an opaque string; otherwise it SHALL be `null`. A request with `cursor` set to a returned `nextCursor` and the same filters SHALL return the orders that follow the last order of the previous page in the list order, without repeating or skipping any order that existed when the first page was read, also when several orders share a creation instant and when the user creates a new order between the two requests. A cursor SHALL grant no access: the scope and filters SHALL be applied again on every request. A cursor that the server did not produce SHALL be rejected with `400` Problem Details.
+The list SHALL return at most 20 orders per response. When more orders follow, `nextCursor` SHALL be an opaque string; otherwise it SHALL be `null`. A request with `cursor` set to a returned `nextCursor` and the same filters SHALL return the orders that follow the last order of the previous page in the list order, without repeating or skipping any order that existed when the first page was read, also when several orders share a creation instant and when the user creates a new order between the two requests. A cursor SHALL grant no access: the scope and filters SHALL be applied again on every request. A malformed cursor, one that does not hold a valid position, SHALL be rejected with `400` Problem Details.
 
 #### Scenario: Walk through several pages
 
@@ -151,7 +151,7 @@ The list SHALL return at most 20 orders per response. When more orders follow, `
 
 #### Scenario: Invalid cursor
 
-- **WHEN** a seller sends a `cursor` that is not one the server produced, such as random text
+- **WHEN** a seller sends a malformed `cursor`, such as random text or a position with an invalid date or ID
 - **THEN** the response is `400` with Problem Details
 
 #### Scenario: Cursor used by another user

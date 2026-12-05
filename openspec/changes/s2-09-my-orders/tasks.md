@@ -18,12 +18,12 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [x] 2.4 Green: add minimal `order-tracking.schemas.ts`, `order-tracking.repository.ts` (ownership predicate of design D3 in every `where`), `order-tracking.service.ts` (shared `404`) and the two routes in `orders.router.ts`, registered before `/:id/send` and `/:id`; inject the service from `src/app/create-app.ts`; run the cycle 1 tests and record that they pass (16 of 16; `create-app-orders` and `create-app-order-send` integration tests 207 of 207)
 - [x] 2.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
 - [x] 2.6 Refactor without changing behavior; run the cycle 1 tests, the existing `create-app-orders.integration.test.ts` and `create-app-order-send.integration.test.ts`, `pnpm typecheck`, `pnpm lint` and `pnpm test:architecture`, and record that they stay green (one `notFound()` in `not-found.ts`; owner rule typed and combined with `AND`; cycle 1 16 of 16, drafts and send 207 of 207, `pnpm test` 696 of 696, typecheck, architecture and eslint on the touched files exit 0)
-- [ ] 2.7 STOP: explain cycle 2 Red in Portuguese and wait for confirmation
+- [x] 2.7 STOP: explain cycle 2 Red in Portuguese and wait for confirmation
 
 ## 3. Cycle 2 — List content, filters and pages
 
-- [ ] 3.1 Red: the developer writes the tests for "Order list content and order", "Order list filters" and "Order list pages" in the same integration file, and the list part of `src/modules/orders/order-tracking.openapi.test.ts` (path, `customerId`, `status` and `cursor` parameters, response fields, `200`, `400`, `401`, `403`)
-- [ ] 3.2 Run the new tests and record that they fail for the expected reasons
+- [x] 3.1 Red: the developer writes the tests for "Order list content and order", "Order list filters" and "Order list pages" in the same integration file, and the list part of `src/modules/orders/order-tracking.openapi.test.ts` (path, `customerId`, `status` and `cursor` parameters, response fields, `200`, `400`, `401`, `403`)
+- [x] 3.2 Run the new tests and record that they fail for the expected reasons (integration file: 37 tests, the 21 new ones fail on assertions and the 16 of cycle 1 pass; `pnpm exec vitest run src/modules/orders/order-tracking.openapi.test.ts`: 3 of 3 fail on assertions; no new test passed before Green)
 - [ ] 3.3 STOP: explain the Green phase in Portuguese and wait for confirmation
 - [ ] 3.4 Green: list fields and total (design D5), ordering, filters, the keyset cursor and page size (design D4), `order-tracking.openapi.ts` imported from `orders.openapi.ts`, and `pnpm openapi:generate`; run the tests and record that they pass
 - [ ] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation

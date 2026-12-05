@@ -24,7 +24,7 @@ import {
 import { createTestEnvironment } from "../../tests/support/test-environment.js";
 import { insertUnassignedOrder } from "../../tests/support/unassigned-order.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
-import type { Role } from "../shared/database/generated/enums.js";
+import type { OrderStatus, Role } from "../shared/database/generated/enums.js";
 import { createApp } from "./create-app.js";
 
 // Invented data that exists only inside the isolated test database and app.
@@ -454,5 +454,440 @@ describe("order tracking next to the draft routes", () => {
         items: [],
       });
     }
+  });
+});
+
+// Creation instants one minute apart, so a larger number is a newer order.
+const at = (minute: number) => new Date(Date.UTC(2026, 10, 1, 0, minute));
+
+// IDs that differ only in their last digits sort alike in every collation.
+const fixedId = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+function trackedRow(
+  userId: string,
+  customerId: string,
+  overrides: {
+    id?: string;
+    status?: OrderStatus;
+    createdAt?: Date;
+    totalCents?: number;
+    erpTotalCents?: number;
+    erpOrderNumber?: number;
+  } = {},
+) {
+  return {
+    ...orderData({ sendKey: randomUUID(), totalCents: 0 }),
+    id: randomUUID(),
+    customerId,
+    createdById: userId,
+    sellerId: userId,
+    ...overrides,
+  };
+}
+
+function saveOrders(rows: ReturnType<typeof trackedRow>[]) {
+  return testDatabase.database.order.createMany({ data: rows });
+}
+
+// Saves one order per minute and answers their IDs, newest first.
+async function saveSeries(
+  userId: string,
+  customerId: string,
+  count: number,
+  firstMinute = 1,
+) {
+  const rows = Array.from({ length: count }, (_, index) =>
+    trackedRow(userId, customerId, { createdAt: at(firstMinute + index) }),
+  );
+  await saveOrders(rows);
+  return rows.map((row) => row.id).reverse();
+}
+
+async function arrangeSeller() {
+  const seller = await createUser("SELLER");
+  const customer = await createCustomer(seller.id);
+  return { seller, customer };
+}
+
+async function readPage(user: TestUser, query: Record<string, string> = {}) {
+  const response = await listMine(user, query);
+
+  expect(response.status).toBe(200);
+  const { orders, nextCursor } = response.body as {
+    orders: { id: string }[];
+    nextCursor: string | null;
+  };
+  return { ids: orders.map((order) => order.id), nextCursor };
+}
+
+// The first page of a list that has more orders than fit in it.
+async function readFirstPage(
+  user: TestUser,
+  query: Record<string, string> = {},
+) {
+  const page = await readPage(user, query);
+
+  expect(page.ids).toHaveLength(20);
+  expect(page.nextCursor).toEqual(expect.any(String));
+  return { ids: page.ids, cursor: String(page.nextCursor) };
+}
+
+// A refused query value, named by the validation error.
+function expectInvalid(response: Response, parameter: string) {
+  expect(response.status).toBe(400);
+  expect(response.headers["content-type"]).toMatch(
+    /application\/problem\+json/,
+  );
+  expect((response.body as { errors: unknown }).errors).toEqual([
+    expect.objectContaining({ path: parameter }),
+  ]);
+}
+
+describe("order list content and order", () => {
+  it("lists a draft, a sent order and a failed send with their fields", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const draft = trackedRow(seller.id, customer.id, {
+      createdAt: at(3),
+      totalCents: 1000,
+    });
+    const sent = trackedRow(seller.id, customer.id, {
+      status: "SENT_TO_ERP",
+      createdAt: at(2),
+      totalCents: 2000,
+      erpTotalCents: 2000,
+      erpOrderNumber: 4321,
+    });
+    const failed = trackedRow(seller.id, customer.id, {
+      status: "SEND_ERROR",
+      createdAt: at(1),
+      totalCents: 3000,
+    });
+    await saveOrders([draft, sent, failed]);
+    const entry = (
+      order: ReturnType<typeof trackedRow>,
+      erpOrderNumber: number | null,
+    ) => ({
+      id: order.id,
+      status: order.status,
+      createdAt: order.createdAt?.toISOString(),
+      customer: {
+        id: customer.id,
+        erpId: customer.erpId,
+        name: customer.name,
+      },
+      totalCents: order.totalCents,
+      erpOrderNumber,
+    });
+
+    const response = await listMine(seller);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      orders: [entry(draft, null), entry(sent, 4321), entry(failed, null)],
+      nextCursor: null,
+    });
+  });
+
+  it("lists an order in every status", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const statuses = [
+      "DRAFT",
+      "SENDING",
+      "SEND_ERROR",
+      "SENT_TO_ERP",
+      "CREDIT_BLOCKED",
+      "AWAITING_FINANCE",
+      "APPROVED",
+      "REJECTED",
+    ] as const;
+    const rows = statuses.map((status, index) =>
+      trackedRow(seller.id, customer.id, {
+        status,
+        createdAt: at(statuses.length - index),
+      }),
+    );
+    await saveOrders(rows);
+
+    const response = await listMine(seller);
+
+    expect(response.status).toBe(200);
+    const { orders } = response.body as {
+      orders: { id: string; status: string }[];
+    };
+    expect(orders.map(({ id, status }) => ({ id, status }))).toEqual(
+      rows.map(({ id, status }) => ({ id, status })),
+    );
+  });
+
+  it("lists the newest creation first", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const created = (minute: number) =>
+      trackedRow(seller.id, customer.id, { createdAt: at(minute) });
+    const middle = created(2);
+    const oldest = created(1);
+    const newest = created(3);
+    // Saved out of order, so that the storage order cannot pass by chance.
+    await saveOrders([middle, oldest, newest]);
+
+    const page = await readPage(seller);
+
+    expect(page.ids).toEqual([newest.id, middle.id, oldest.id]);
+  });
+
+  it("orders the same creation instant by descending ID on every request", async () => {
+    const { seller, customer } = await arrangeSeller();
+    await saveOrders(
+      [1, 2, 3].map((n) =>
+        trackedRow(seller.id, customer.id, {
+          id: fixedId(n),
+          createdAt: at(1),
+        }),
+      ),
+    );
+
+    for (let read = 0; read < 2; read += 1) {
+      const page = await readPage(seller);
+
+      expect(page.ids).toEqual([fixedId(3), fixedId(2), fixedId(1)]);
+    }
+  });
+
+  it("shows the ERP total of an accepted order", async () => {
+    const { seller, customer } = await arrangeSeller();
+    await saveOrders([
+      trackedRow(seller.id, customer.id, {
+        status: "SENT_TO_ERP",
+        totalCents: 10_000,
+        erpTotalCents: 10_500,
+        erpOrderNumber: 4321,
+      }),
+    ]);
+
+    const response = await listMine(seller);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ orders: [{ totalCents: 10_500 }] });
+  });
+
+  it("answers an empty list to a user without orders", async () => {
+    const seller = await createUser("SELLER");
+
+    const response = await listMine(seller);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ orders: [], nextCursor: null });
+  });
+});
+
+describe("order list filters", () => {
+  // Orders of two customers in two statuses, plus another user's order that
+  // matches every filter.
+  async function arrangeFilterable() {
+    const { seller, customer } = await arrangeSeller();
+    const otherCustomer = await createCustomer(seller.id);
+    const otherSeller = await createUser("SELLER");
+    const draft = trackedRow(seller.id, customer.id, { createdAt: at(4) });
+    const sent = trackedRow(seller.id, customer.id, {
+      status: "SENT_TO_ERP",
+      createdAt: at(3),
+    });
+    const otherDraft = trackedRow(seller.id, otherCustomer.id, {
+      createdAt: at(2),
+    });
+    await saveOrders([
+      draft,
+      sent,
+      otherDraft,
+      trackedRow(otherSeller.id, customer.id),
+      trackedRow(otherSeller.id, customer.id, { status: "SENT_TO_ERP" }),
+    ]);
+    return { seller, customer, draft, sent, otherDraft };
+  }
+
+  it("filters by customer", async () => {
+    const { seller, customer, draft, sent } = await arrangeFilterable();
+
+    const page = await readPage(seller, { customerId: customer.id });
+
+    expect(page.ids).toEqual([draft.id, sent.id]);
+  });
+
+  it("filters by status", async () => {
+    const { seller, sent } = await arrangeFilterable();
+
+    const page = await readPage(seller, { status: "SENT_TO_ERP" });
+
+    expect(page.ids).toEqual([sent.id]);
+  });
+
+  it("combines the customer and status filters", async () => {
+    const { seller, customer, draft } = await arrangeFilterable();
+
+    const page = await readPage(seller, {
+      customerId: customer.id,
+      status: "DRAFT",
+    });
+
+    expect(page.ids).toEqual([draft.id]);
+  });
+
+  it("answers an empty list for a customer without own orders", async () => {
+    const { seller } = await arrangeSeller();
+    const otherSeller = await createUser("SELLER");
+    const foreignCustomer = await createCustomer(otherSeller.id);
+    await saveOrders([trackedRow(otherSeller.id, foreignCustomer.id)]);
+
+    for (const customerId of [foreignCustomer.id, randomUUID()]) {
+      const response = await listMine(seller, { customerId });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ orders: [], nextCursor: null });
+    }
+  });
+
+  it.each([
+    ["customerId", "not-a-uuid"],
+    ["status", "UNKNOWN"],
+  ])("refuses an invalid %s filter", async (parameter, value) => {
+    const seller = await createUser("SELLER");
+
+    const response = await listMine(seller, { [parameter]: value });
+
+    expectInvalid(response, parameter);
+  });
+});
+
+describe("order list pages", () => {
+  it("walks 45 orders in pages of 20, 20 and 5", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const newestFirst = await saveSeries(seller.id, customer.id, 45);
+
+    const pages: Awaited<ReturnType<typeof readPage>>[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: Awaited<ReturnType<typeof readPage>> = await readPage(
+        seller,
+        cursor ? { cursor } : {},
+      );
+      pages.push(page);
+      cursor = page.nextCursor;
+    } while (cursor && pages.length < 5);
+
+    expect(pages.map((page) => page.ids.length)).toEqual([20, 20, 5]);
+    expect(pages.flatMap((page) => page.ids)).toEqual(newestFirst);
+    expect(pages.map((page) => page.nextCursor)).toEqual([
+      expect.any(String),
+      expect.any(String),
+      null,
+    ]);
+  });
+
+  it("gives no cursor for exactly one full page", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const newestFirst = await saveSeries(seller.id, customer.id, 20);
+
+    const page = await readPage(seller);
+
+    expect(page.ids).toEqual(newestFirst);
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it("splits orders of one instant across pages without repeating or skipping", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const numbers = Array.from({ length: 25 }, (_, index) => index + 1);
+    await saveOrders(
+      numbers.map((n) =>
+        trackedRow(seller.id, customer.id, {
+          id: fixedId(n),
+          createdAt: at(1),
+        }),
+      ),
+    );
+
+    const first = await readFirstPage(seller);
+    const second = await readPage(seller, { cursor: first.cursor });
+
+    expect([...first.ids, ...second.ids]).toEqual(
+      numbers.reverse().map(fixedId),
+    );
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it("continues after the last order when a new one is created between pages", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const newestFirst = await saveSeries(seller.id, customer.id, 25);
+
+    const first = await readFirstPage(seller);
+    await saveOrders([
+      trackedRow(seller.id, customer.id, { createdAt: at(100) }),
+    ]);
+    const second = await readPage(seller, { cursor: first.cursor });
+
+    expect(second.ids).toEqual(newestFirst.slice(20));
+  });
+
+  it("keeps the filters on the following pages", async () => {
+    const { seller, customer } = await arrangeSeller();
+    const sent = Array.from({ length: 25 }, (_, index) =>
+      trackedRow(seller.id, customer.id, {
+        status: "SENT_TO_ERP",
+        createdAt: at(2 * index),
+      }),
+    );
+    // Drafts interleaved with the sent orders, across both pages.
+    const drafts = [1, 3, 31, 33, 35].map((minute) =>
+      trackedRow(seller.id, customer.id, { createdAt: at(minute) }),
+    );
+    await saveOrders([...sent, ...drafts]);
+    const filter = { status: "SENT_TO_ERP" };
+
+    const first = await readFirstPage(seller, filter);
+    const second = await readPage(seller, {
+      ...filter,
+      cursor: first.cursor,
+    });
+
+    expect([...first.ids, ...second.ids]).toEqual(
+      sent.map((order) => order.id).reverse(),
+    );
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it("gives no access to another user's orders through their cursor", async () => {
+    const { seller, customer } = await arrangeSeller();
+    await saveSeries(seller.id, customer.id, 25, 101);
+    const otherSeller = await createUser("SELLER");
+    // Older than the cursor position, so they follow it.
+    const own = await saveSeries(otherSeller.id, customer.id, 3);
+
+    const first = await readFirstPage(seller);
+    const other = await readPage(otherSeller, { cursor: first.cursor });
+
+    expect(other.ids).toEqual(own);
+  });
+
+  const encoded = (position: object) =>
+    Buffer.from(JSON.stringify(position)).toString("base64url");
+
+  it.each([
+    ["random text", "random-text"],
+    [
+      "an invalid date",
+      encoded({
+        createdAt: "yesterday",
+        id: "00000000-0000-4000-8000-000000000001",
+      }),
+    ],
+    [
+      "an invalid ID",
+      encoded({ createdAt: "2026-11-01T00:00:00.000Z", id: "1" }),
+    ],
+  ])("refuses a cursor with %s", async (_case, cursor) => {
+    const seller = await createUser("SELLER");
+
+    const response = await listMine(seller, { cursor });
+
+    expectInvalid(response, "cursor");
   });
 });
