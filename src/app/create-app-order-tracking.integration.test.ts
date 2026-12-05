@@ -885,6 +885,14 @@ describe("order list pages", () => {
       "an invalid ID",
       encoded({ createdAt: "2026-11-01T00:00:00.000Z", id: "1" }),
     ],
+    [
+      // Well formed, but PostgreSQL has no year zero.
+      "a date in year 0000",
+      encoded({
+        createdAt: "0000-12-31T23:59:59.999Z",
+        id: "00000000-0000-4000-8000-000000000001",
+      }),
+    ],
   ])("refuses a cursor with %s", async (_case, cursor) => {
     const seller = await createUser("SELLER");
 

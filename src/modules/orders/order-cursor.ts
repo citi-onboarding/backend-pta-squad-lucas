@@ -2,7 +2,8 @@ import { z } from "../../shared/http/openapi-zod.js";
 
 // The last order of a page: where the next one continues.
 const cursorPositionSchema = z.strictObject({
-  createdAt: z.iso.datetime(),
+  // PostgreSQL has no year zero and would refuse it in the query.
+  createdAt: z.iso.datetime().refine((value) => !value.startsWith("0000")),
   id: z.uuid(),
 });
 
