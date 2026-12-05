@@ -29,7 +29,7 @@ Eliminate manual Monday spreadsheet assembly by serving unified weekly commercia
 ## Impact
 
 - Additive HTTP endpoint `GET /api/v1/dashboard/weekly-revenue` and `WeeklyRevenueResponse` schema in `openapi.json`.
-- Zero database schema or migration changes; read-only queries against existing tables. Unique title and customer keys support deduplication and joins, but neither receivable table has an `issued_at` index declared in the repository schema or migrations. The service was measured against the complete local historical load. The PRD page-loading target still requires a browser measurement with the integrated dashboard.
+- Zero database schema or migration changes; read-only queries against existing tables. Unique title and customer keys support deduplication and joins, but neither receivable table has an `issued_at` index declared in the repository schema or migrations. The service was measured against the complete local historical load. The integrated local dashboard displayed its data in 1.88 s in an authenticated Chromium smoke check.
 - No impact on existing authentication, synchronization, contracts, overdue-customers, orders, or triage modules.
 
 ## Validations executed
@@ -42,6 +42,8 @@ Eliminate manual Monday spreadsheet assembly by serving unified weekly commercia
 - TDD PostgreSQL integration: the cutoff scenario failed on the expected week in Red and passed in Green (`1 passed (1)`).
 - Local PostgreSQL reconciliation: 40 dashboard service calls matched independent SQL totals for the selected and previous weeks. The sample covered a historical week, the cutoff week, and two ERP weeks. Seller and state subtotals matched the selected-week total on every call.
 - Local service timing: 8,216 historical titles (matching the completed [S1-07 load](s1-07-history-load.md)) and 485 synchronized ERP titles. First call: `469.7 ms`; subsequent calls: `20.5 ms` at p95. This measures the service and database, with authentication, HTTP, and browser rendering outside the timing.
+
+- Local browser smoke check: as a manager, opened the dashboard against the local backend and selected 28 September 2026. The displayed total matched the independent SQL total (BRL 435,148.64). The web test suite verifies post-sync refresh using simulated API responses.
 
 ## Related artifacts
 
