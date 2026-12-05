@@ -1,0 +1,49 @@
+Every phase ends with an explicit stop. Before each stop, explain the next phase in Portuguese and wait for the user's confirmation (AGENTS.md, TDD flow). Record the command and its output for each Red, Green and Refactor step, for the pull request. Integration tests run with `pnpm exec vitest run --config vitest.integration.config.ts <file>`.
+
+## 1. SDD — Specification
+
+- [x] 1.1 Read AGENTS.md, CONTRIBUTING.md, the orders module, ADR-0009, ADR-0010, the s2-06-order-send change and its change document, the `Order` and `OrderStatusHistory` models and the S2-02 customers module (branch `S2-02-customer-search`)
+- [x] 1.2 Write `proposal.md`, `design.md`, `specs/order-tracking/spec.md` and this task list, and run `pnpm exec openspec validate s2-09-my-orders --strict --no-interactive`
+- [ ] 1.3 Put assumptions A1 to A9, conflicts K1 to K5 and open questions Q1 to Q5 of `design.md` to the user; any answer that changes behavior updates the specs and this list before the Red phase
+- [ ] 1.4 STOP: the developer commits the specification; explain cycle 1 Red in Portuguese and wait for confirmation
+
+## 2. Cycle 1 — Access and authorship scope (RN-08)
+
+- [ ] 2.1 Red: the developer writes the tests before any production code, in `src/app/create-app-order-tracking.integration.test.ts` (the whole app, real sessions and PostgreSQL, like `create-app-orders.integration.test.ts`):
+  - "Order tracking access by role": `401` without a session, `403` for `FINANCE` and `ADMIN` on both routes, `200` for `SELLER` and `MANAGER`
+  - every scenario of "Orders are limited to the user who created them", with orders arranged directly in the database (legacy rows without a creator inserted in SQL), and one draft created through `POST /api/v1/orders`
+  - "The list path is not read as an order ID" and "Draft list and draft read unchanged"
+- [ ] 2.2 Run the new test file and record that each new test fails on its assertion (status code or body), not on an import, a typo or the test setup; record which coexistence tests already pass (guards, not Red evidence)
+- [ ] 2.3 STOP: explain the Green phase in Portuguese and wait for confirmation
+- [ ] 2.4 Green: add minimal `order-tracking.schemas.ts`, `order-tracking.repository.ts` (ownership predicate of design D3 in every `where`), `order-tracking.service.ts` (shared `404`) and the two routes in `orders.router.ts`, registered before `/:id/send` and `/:id`; inject the service from `src/app/create-app.ts`; run the cycle 1 tests and record that they pass
+- [ ] 2.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
+- [ ] 2.6 Refactor without changing behavior; run the cycle 1 tests, the existing `create-app-orders.integration.test.ts` and `create-app-order-send.integration.test.ts`, `pnpm typecheck`, `pnpm lint` and `pnpm test:architecture`, and record that they stay green
+- [ ] 2.7 STOP: explain cycle 2 Red in Portuguese and wait for confirmation
+
+## 3. Cycle 2 — List content, filters and pages
+
+- [ ] 3.1 Red: the developer writes the tests for "Order list content and order", "Order list filters" and "Order list pages" in the same integration file, and the list part of `src/modules/orders/order-tracking.openapi.test.ts` (path, `customerId`, `status` and `cursor` parameters, response fields, `200`, `400`, `401`, `403`)
+- [ ] 3.2 Run the new tests and record that they fail for the expected reasons
+- [ ] 3.3 STOP: explain the Green phase in Portuguese and wait for confirmation
+- [ ] 3.4 Green: list fields and total (design D5), ordering, filters, the keyset cursor and page size (design D4), `order-tracking.openapi.ts` imported from `orders.openapi.ts`, and `pnpm openapi:generate`; run the tests and record that they pass
+- [ ] 3.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
+- [ ] 3.6 Refactor without changing behavior (cursor encoding in one place, page size as a named constant); run cycles 1 and 2 and `pnpm typecheck`, and record that they stay green
+- [ ] 3.7 STOP: explain cycle 3 Red in Portuguese and wait for confirmation
+
+## 4. Cycle 3 — Detail, items and status history
+
+- [ ] 4.1 Red: the developer writes the tests for "Order detail content" and "Order status history with its actor" in the same integration file, and the detail part of the OpenAPI test (`GET /api/v1/orders/mine/{id}`, `200`, `400`, `401`, `403`, `404`, `actor` with `id` and `name`, nullable `previousStatus` and `reason`)
+- [ ] 4.2 Run the new tests and record that they fail for the expected reasons
+- [ ] 4.3 STOP: explain the Green phase in Portuguese and wait for confirmation
+- [ ] 4.4 Green: detail fields, items in product-code order, history ordered by time and recording order with the actor's name (design D6), OpenAPI detail path, and `pnpm openapi:generate`; run the tests and record that they pass
+- [ ] 4.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
+- [ ] 4.6 Refactor without changing behavior; run every test of the feature and `pnpm typecheck`, and record that they stay green
+- [ ] 4.7 STOP: explain the Consolidation phase in Portuguese and wait for confirmation
+
+## 5. Consolidation and verification
+
+- [ ] 5.1 Run `pnpm exec prettier --check --end-of-line auto .`, `pnpm verify` (typecheck, lint, tests, architecture, `spec:validate`, `openapi:check`, skills check), `pnpm test:coverage`, `pnpm test:integration` and `pnpm build`, and `pnpm exec openspec validate s2-09-my-orders --strict --no-interactive`; record the output
+- [ ] 5.2 Confirm that the new code writes no log line and that no response contains `createdById`, e-mail addresses or roles
+- [ ] 5.3 Write `docs/changes/s2-09-my-orders.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and decide on the ADR of design D9 (create it from `docs/templates/adr.md` and update `docs/adr/README.md` if A2 and Q1 are confirmed)
+- [ ] 5.4 Prepare the pull request with assumptions A1 to A9, conflicts K1 to K5 and the answers to Q1 to Q5
+- [ ] 5.5 Ask the user for explicit confirmation before archiving the change
