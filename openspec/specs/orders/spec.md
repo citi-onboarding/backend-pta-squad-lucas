@@ -355,8 +355,8 @@ The final POST outcome SHALL be classified as follows:
 
 - A `201` with a valid body for this portal order is an acceptance.
 - A `422` is a definitive refusal.
-- A `400` or `401`, or a `429` or `503` on the last attempt when no attempt failed ambiguously, means the order was not created.
-- A network error or timeout on any attempt without a later definitive answer, a `409`, a success with an invalid or non-matching body, or any other status is uncertain.
+- A `400` or `401`, or a `429` or `503` on the last attempt, means the order was not created when no earlier attempt failed ambiguously.
+- A network error or timeout on any attempt without a later `201` or `422`, a `409`, a success with an invalid or non-matching body, or any other status is uncertain. A `400` or `401` after a network error or timeout is uncertain.
 
 An uncertain outcome SHALL leave the order in `SEND_ERROR` with `order-send-uncertain` and the dispatch marker kept. A not-created outcome SHALL leave the order in `SEND_ERROR` with `order-send-unavailable`, clear the dispatch marker and offer `retry-send`.
 
@@ -421,6 +421,11 @@ When an earlier POST may have reached the ERP (the dispatch marker is present, i
 
 - **WHEN** the ERP answers 400 for a missing key or 401 for an invalid API key
 - **THEN** the order is in `SEND_ERROR` with `order-send-unavailable`, the marker is cleared and the next action is `retry-send`
+
+#### Scenario: Keep an ambiguous attempt uncertain after an invalid key or credential
+
+- **WHEN** a POST fails with a network error or timeout and the next attempt receives a 400 or 401
+- **THEN** the order is in `SEND_ERROR` with `order-send-uncertain`, the marker is kept, the next action is `reconcile` and the next send consults the ERP listing before any POST
 
 #### Scenario: Treat a key conflict as uncertain
 
@@ -522,3 +527,22 @@ The field mapping SHALL be: `cliente` to `customer`; `itens[N].produto` or `iten
 
 - **WHEN** an authorized actor reads the status of a refused draft before editing it
 - **THEN** the read returns `DRAFT`, `nextAction` `none` and the `order-erp-refused` outcome with the same `reasons`, without contacting the ERP
+
+### Requirement: Per-user limit on order submission requests
+
+The portal SHALL accept at most 10 order submission requests per authenticated user per minute, across all orders. A request over the limit SHALL return 429 with the `order-send-rate-limited` problem and a `Retry-After` header, SHALL NOT contact the ERP and SHALL leave the order and its history unchanged. Status reads SHALL NOT count toward the limit. The limit of one user SHALL NOT affect another user.
+
+#### Scenario: Refuse a submission over the limit
+
+- **WHEN** an authorized seller makes 10 submission requests within one minute and then an eleventh
+- **THEN** the eleventh returns 429 with the `order-send-rate-limited` problem and a `Retry-After` header, the ERP receives no request for it, and the order status and history are the same as before it
+
+#### Scenario: Keep other users and status reads unaffected
+
+- **WHEN** one seller has reached the submission limit
+- **THEN** that seller can still read the submission status, and another seller can submit an order of their own portfolio
+
+#### Scenario: Publish the rate-limited response
+
+- **WHEN** the OpenAPI document is generated
+- **THEN** the submission operation documents the 429 problem response

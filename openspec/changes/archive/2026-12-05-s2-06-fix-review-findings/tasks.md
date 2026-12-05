@@ -23,4 +23,4 @@
 
 - [x] 5.1 Run format, verify, coverage, the order integration tests, strict OpenSpec validation and the build.
 - [x] 5.2 Write `docs/changes/s2-06-fix-review-findings.md`, including the deferred credit block transition.
-- [ ] 5.3 Synchronize the specification and archive after explicit approval.
+- [x] 5.3 Synchronize the specification and archive after explicit approval.

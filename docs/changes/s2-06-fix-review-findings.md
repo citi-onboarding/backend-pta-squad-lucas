@@ -5,7 +5,7 @@ status: in-progress
 owners: [Lucas]
 tags: [orders, erp, security]
 related_adrs: [ADR-0013]
-openspec_change: openspec/changes/s2-06-fix-review-findings/
+openspec_change: openspec/changes/archive/2026-12-05-s2-06-fix-review-findings/
 ---
 
 # Keep ambiguous dispatches uncertain and limit sends per user
@@ -47,10 +47,10 @@ Close two gaps found in the S2-06 review. An earlier attempt that may have reach
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/s2-06-fix-review-findings/proposal.md`
-- Specification delta: `openspec/changes/s2-06-fix-review-findings/specs/orders/spec.md`
-- Design: `openspec/changes/s2-06-fix-review-findings/design.md`
-- Tasks: `openspec/changes/s2-06-fix-review-findings/tasks.md`
+- Proposal: `openspec/changes/archive/2026-12-05-s2-06-fix-review-findings/proposal.md`
+- Specification delta: `openspec/changes/archive/2026-12-05-s2-06-fix-review-findings/specs/orders/spec.md`
+- Design: `openspec/changes/archive/2026-12-05-s2-06-fix-review-findings/design.md`
+- Tasks: `openspec/changes/archive/2026-12-05-s2-06-fix-review-findings/tasks.md`
 - ADR: [ADR-0013](../adr/0013-reconcile-uncertain-erp-order-submissions.md)
 
 ## Usage
