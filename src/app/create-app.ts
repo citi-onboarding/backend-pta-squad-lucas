@@ -16,12 +16,18 @@ import { createContractsService } from "../modules/contracts/contracts.service.j
 import { PrismaCustomersRepository } from "../modules/customers/customers.repository.js";
 import { createCustomersRouter } from "../modules/customers/customers.router.js";
 import { CustomersService } from "../modules/customers/customers.service.js";
+import { PrismaDashboardRepository } from "../modules/dashboard/dashboard.repository.js";
+import { createDashboardRouter } from "../modules/dashboard/dashboard.router.js";
+import { createDashboardService } from "../modules/dashboard/dashboard.service.js";
 import { createErpSyncRouter } from "../modules/erp-sync/erp-sync.router.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
+import { PrismaOrderSendRepository } from "../modules/orders/order-send.repository.js";
+import { OrderSendService } from "../modules/orders/order-send.service.js";
 import { PrismaOrdersRepository } from "../modules/orders/orders.repository.js";
 import {
   createOrdersRouter,
   createProductsRouter,
+  sendRateLimited,
 } from "../modules/orders/orders.router.js";
 import { OrdersService } from "../modules/orders/orders.service.js";
 import { PrismaOverdueCustomersRepository } from "../modules/overdue-customers/overdue-customers.repository.js";
@@ -43,8 +49,10 @@ import { createUnreadDocumentRepository } from "../modules/triage/triage.unread-
 import type { Environment } from "../shared/config/env.js";
 import type { Database } from "../shared/database/create-database.js";
 import { createErpClient } from "../shared/erp/erp-client.js";
+import { createErpSendSessions } from "../shared/erp/erp-orders.js";
 import { createOpenApiDocument } from "../shared/http/openapi.js";
 import { notFoundHandler, problemHandler } from "../shared/http/problem.js";
+import { getRequestIdentity } from "../shared/http/request-identity.js";
 import { createRoleGuard } from "../modules/authentication/role-guard.js";
 import { createLogger } from "../shared/logging/logger.js";
 import { hashPassword, verifyPassword } from "../shared/security/password.js";
@@ -76,6 +84,10 @@ interface CreateAppOptions {
   erpSyncService: ErpSyncService;
   // Reference clock for contract dates; tests pass a fixed one.
   now?: () => Date;
+  // Monotonic clock of the ERP send budget in milliseconds; tests spend it.
+  erpClock?: () => number;
+  // Per-user limit on order sends; on by default outside the test environment.
+  limitOrderSends?: boolean;
   // Replaces the provider client built from the environment; tests pass a simulated one.
   triageModel?: AgentModelClient;
 }
@@ -95,6 +107,22 @@ function resolveTriageModel(
   return createAnthropicModelClient({
     sdk: new Anthropic({ apiKey }) as unknown as AnthropicSdk,
     model,
+  });
+}
+
+// Each send can spend several calls of the shared ERP key, so one user can
+// start only a few per minute.
+function createOrderSendLimiter() {
+  return rateLimit({
+    windowMs: 60_000,
+    limit: 10,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    // The role guard ran first, so every request has a user.
+    keyGenerator: (_request, response) => getRequestIdentity(response).id,
+    handler: (_request, _response, next) => {
+      next(sendRateLimited());
+    },
   });
 }
 
@@ -242,8 +270,31 @@ export function createApp(options: CreateAppOptions): Express {
     }),
   );
 
+  app.use(
+    "/api/v1/dashboard",
+    createDashboardRouter({
+      accessGuard: requireRole("MANAGER", "FINANCE"),
+      service: createDashboardService({
+        repository: new PrismaDashboardRepository(database),
+        now: options.now ?? (() => new Date()),
+      }),
+    }),
+  );
+
+  const limitOrderSends =
+    options.limitOrderSends ?? environment.NODE_ENV !== "test";
   const orders = {
     accessGuard: requireRole("SELLER", "MANAGER"),
+    ...(limitOrderSends ? { sendLimiter: createOrderSendLimiter() } : {}),
+    sendService: new OrderSendService(
+      new PrismaOrderSendRepository(database),
+      createErpSendSessions({
+        baseUrl: environment.ERP_API_URL,
+        apiKey: environment.ERP_API_KEY,
+        logger,
+        ...(options.erpClock ? { now: options.erpClock } : {}),
+      }),
+    ),
     service: new OrdersService(
       new PrismaOrdersRepository(database),
       // Creating the client never calls the ERP.

@@ -18,6 +18,8 @@ export interface ErpClientOptions {
   baseUrl: string;
   apiKey: string;
   timeoutMs: number;
+  // Lower for callers that answer within a deadline.
+  maxAttempts?: number;
   fetch?: typeof fetch;
   sleep?: (milliseconds: number) => Promise<void>;
   now?: () => number;
@@ -45,6 +47,7 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
   const sleep = options.sleep ?? defaultSleep;
   const now = options.now ?? Date.now;
   const logger = options.logger ?? noopLogger;
+  const maxAttempts = options.maxAttempts ?? MAX_ATTEMPTS;
 
   async function erpGet<T extends z.ZodType>(
     path: string,
@@ -58,14 +61,14 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
     const safePath = path.split("?")[0] ?? path;
     let failure: RetryableFailure | undefined;
 
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       const outcome = await attemptRead(path, safePath, schema, attempt);
       if (outcome.done) {
         return outcome.data;
       }
       failure = outcome.failure;
 
-      if (attempt < MAX_ATTEMPTS) {
+      if (attempt < maxAttempts) {
         const waitMs =
           retryAfterMs(failure.response) ??
           BASE_BACKOFF_MS * 2 ** (attempt - 1);
@@ -86,7 +89,7 @@ export function createErpClient(options: ErpClientOptions): ErpClient {
     throw new ErpError({
       kind: failure?.kind ?? "network",
       path: safePath,
-      attempts: MAX_ATTEMPTS,
+      attempts: maxAttempts,
       ...(failure?.status === undefined ? {} : { status: failure.status }),
       ...(await readSafeErrorDetails(failure?.response)),
     });
