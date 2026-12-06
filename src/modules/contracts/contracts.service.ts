@@ -1,7 +1,11 @@
-import { format, subDays } from "date-fns";
-
+import {
+  formatDay,
+  noticeDeadline,
+  recifeDay,
+  storedDay,
+  wholeDaysBetween,
+} from "../../shared/contracts/contract-days.js";
 import { getContractStatus } from "./contract-status.js";
-import { recifeDay, storedDay, wholeDaysBetween } from "./contract-dates.js";
 import type { ContractStatusKind } from "./contracts.schemas.js";
 
 export interface ContractRecord {
@@ -40,7 +44,6 @@ export interface ContractsServiceDependencies {
   now: () => Date;
 }
 
-const DAY_FORMAT = "yyyy-MM-dd";
 export function createContractsService(
   dependencies: ContractsServiceDependencies,
 ): ContractsService {
@@ -52,14 +55,14 @@ export function createContractsService(
       const records = await repository.listWithCustomer();
       const entries = records.map((record) => {
         const endDate = storedDay(record.endDate);
-        const deadline = subDays(endDate, record.noticeDays);
+        const deadline = noticeDeadline(endDate, record.noticeDays);
         const item: ContractListItem = {
           id: record.id,
           number: record.number,
           customer: { code: record.customer.erpId, name: record.customer.name },
-          endDate: format(endDate, DAY_FORMAT),
+          endDate: formatDay(endDate),
           noticeDays: record.noticeDays,
-          noticeDeadline: format(deadline, DAY_FORMAT),
+          noticeDeadline: formatDay(deadline),
           autoRenew: record.autoRenew,
           hasAmendment: record.hasAmendment,
           status: {
