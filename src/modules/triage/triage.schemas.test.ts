@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_UPLOAD_BYTES, uploadedFileSchema } from "./triage.schemas.js";
+import {
+  MAX_UPLOAD_BYTES,
+  triageResultSchema,
+  uploadedFileSchema,
+} from "./triage.schemas.js";
 
 function file(overrides: Record<string, unknown> = {}) {
   return {
@@ -41,5 +45,83 @@ describe("the uploaded file as read from the multipart body", () => {
   it("rejects anything that is not an object", () => {
     expect(uploadedFileSchema.safeParse(undefined).success).toBe(false);
     expect(uploadedFileSchema.safeParse("file").success).toBe(false);
+  });
+});
+
+describe("the published triage result", () => {
+  const base = {
+    classification: "order",
+    reason: "Purchase order.",
+    customer: { outcome: "not_found", match: null, options: [] },
+    notes: [],
+    steps: [],
+  };
+  const proposal = {
+    asWritten: {
+      number: "CF-1",
+      customerName: null,
+      customerCnpj: null,
+      signingDate: null,
+      start: "1º de março de 2026",
+      end: null,
+      term: null,
+      noticePeriod: null,
+      paymentTerms: null,
+      minMonthlyVolume: null,
+      renewal: null,
+      statesAutomaticRenewal: false,
+      amendments: [{ signingDate: null, end: null, minMonthlyVolume: null }],
+    },
+    proposed: {
+      number: "CF-1",
+      customer: { outcome: "not_found", match: null, options: [] },
+      startDate: "2026-03-01",
+      endDate: null,
+      noticeDays: null,
+      noticeDeadline: null,
+      autoRenew: false,
+      hasAmendment: true,
+      paymentTerms: null,
+      minVolumeCents: null,
+    },
+    warnings: [{ code: "missing", field: "endDate" }],
+  };
+
+  it("requires contractProposal, null outside a contract", () => {
+    expect(triageResultSchema.safeParse(base).success).toBe(false);
+    expect(
+      triageResultSchema.safeParse({ ...base, contractProposal: null }).success,
+    ).toBe(true);
+  });
+
+  it("accepts a proposal in the documented shape", () => {
+    expect(
+      triageResultSchema.safeParse({
+        ...base,
+        classification: "contract",
+        contractProposal: proposal,
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["an unknown warning code", { warnings: [{ code: "guess", field: null }] }],
+    [
+      "a proposed date that is not a calendar date",
+      { proposed: { ...proposal.proposed, startDate: "01/03/2026" } },
+    ],
+    [
+      "a negative amount",
+      { proposed: { ...proposal.proposed, minVolumeCents: -1 } },
+    ],
+    ["an extra field", { extra: true }],
+  ])("rejects %s", (_case, overrides) => {
+    expect(
+      triageResultSchema.safeParse({
+        ...base,
+        classification: "contract",
+        contractProposal: { ...proposal, ...overrides },
+      }).success,
+    ).toBe(false);
   });
 });

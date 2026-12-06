@@ -1,6 +1,11 @@
 import { z } from "zod";
 
+import {
+  buildContractProposal,
+  type ContractProposal,
+} from "./triage-contract-proposal.js";
 import { TRIAGE_SYSTEM_PROMPT } from "./triage.prompt.js";
+import { contractReadingAnswerSchema } from "./triage.schemas.js";
 import {
   safeToolName,
   type ToolDefinition,
@@ -76,6 +81,7 @@ export interface TriageResult {
   customer: CustomerDecision;
   notes: string[];
   steps: TriageStep[];
+  contractProposal: ContractProposal | null;
 }
 
 // Thrown by a model client when the provider says the PDF itself cannot be read
@@ -104,18 +110,24 @@ export interface TriageAgentParams {
 
 // What the model may answer. Unknown fields are dropped. The model only reports
 // what the document says; it never states a customer decision.
-const finalAnswerSchema = z.object({
-  classification: z.enum(["order", "contract", "other"]),
-  reason: z.string().trim().min(1),
-  cnpjs: z.array(z.string()),
-  customerName: z.string().nullable(),
-  notes: z.array(z.string()),
-});
+const finalAnswerSchema = z
+  .object({
+    classification: z.enum(["order", "contract", "other"]),
+    reason: z.string().trim().min(1),
+    cnpjs: z.array(z.string()),
+    customerName: z.string().nullable(),
+    notes: z.array(z.string()),
+    contract: contractReadingAnswerSchema.nullish(),
+  })
+  .refine((answer) => answer.classification !== "contract" || answer.contract, {
+    path: ["contract"],
+    message: "Required for a contract.",
+  });
 
 type FinalAnswer = z.infer<typeof finalAnswerSchema>;
 
 const ANSWER_SHAPE =
-  "Reply with only one JSON object with the fields classification, reason, cnpjs, customerName, and notes.";
+  "Reply with only one JSON object with the fields classification, reason, cnpjs, customerName, and notes, and, for a contract, the field contract.";
 
 type ParsedAnswer =
   { ok: true; answer: FinalAnswer } | { ok: false; feedback: string };
@@ -215,6 +227,30 @@ async function executeToolCalls(
   return results;
 }
 
+// Only a contract gets a proposal. Its customer is decided by the same rules
+// and the same lookup as the triage customer, from the contracting party alone.
+async function proposeContract(
+  answer: FinalAnswer,
+  customers: CustomerLookup,
+  signal: AbortSignal,
+): Promise<ContractProposal | null> {
+  const reading = answer.contract;
+  if (answer.classification !== "contract" || !reading) {
+    return null;
+  }
+  const customer = await untilAborted(
+    decideCustomer(
+      {
+        cnpjs: reading.customerCnpj === null ? [] : [reading.customerCnpj],
+        customerName: reading.customerName,
+      },
+      customers,
+    ),
+    signal,
+  );
+  return buildContractProposal(reading, customer);
+}
+
 async function runLoop(
   params: TriageAgentParams,
   signal: AbortSignal,
@@ -278,6 +314,11 @@ async function runLoop(
         ),
         signal,
       );
+      const contractProposal = await proposeContract(
+        answer,
+        params.customers,
+        signal,
+      );
       steps.push(
         {
           kind: "conclusion",
@@ -293,6 +334,7 @@ async function runLoop(
         customer,
         notes: answer.notes,
         steps,
+        contractProposal,
       };
     }
 

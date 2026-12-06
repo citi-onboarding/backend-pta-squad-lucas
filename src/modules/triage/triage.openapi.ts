@@ -16,7 +16,7 @@ openApiRegistry.registerPath({
   summary:
     "Classify an uploaded PDF and propose its customer (sellers and managers only)",
   description:
-    "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. Nothing read from the document is saved.",
+    "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. For a contract it also proposes the registration: the values copied as written, the dates and amounts computed by code, and warnings. Nothing read from the document is saved; a manager saves a contract with POST /api/v1/contracts.",
   security: sessionSecurity,
   request: {
     body: {
