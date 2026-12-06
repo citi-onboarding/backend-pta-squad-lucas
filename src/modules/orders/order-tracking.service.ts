@@ -37,12 +37,12 @@ export interface OrderListCriteria {
 export interface OrderTrackingRepository {
   // Newest creation first, ties by descending ID.
   list: (
-    userId: string,
+    owner: OrderActor,
     criteria: OrderListCriteria,
   ) => Promise<TrackedOrderRow[]>;
   // Items by product code, then item ID.
   find: (
-    userId: string,
+    owner: OrderActor,
     orderId: string,
   ) => Promise<TrackedOrderDetailRow | null>;
 }
@@ -88,7 +88,7 @@ export class OrderTrackingService {
     { customerId, status, cursor }: OrderTrackingQuery,
   ): Promise<TrackedOrderList> {
     // One row beyond the page tells whether more orders follow.
-    const rows = await this.repository.list(actor.id, {
+    const rows = await this.repository.list(actor, {
       customerId,
       status,
       after: cursor,
@@ -107,7 +107,7 @@ export class OrderTrackingService {
 
   // Another user's order answers like a missing one.
   async read(actor: OrderActor, orderId: string): Promise<TrackedOrder> {
-    const order = await this.repository.find(actor.id, orderId);
+    const order = await this.repository.find(actor, orderId);
     if (!order) {
       throw notFound();
     }

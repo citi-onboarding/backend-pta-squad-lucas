@@ -4,7 +4,7 @@ date: 2026-12-05
 status: in-progress
 owners: [Benja]
 tags: [orders, tracking, access-control]
-related_adrs: []
+related_adrs: [ADR-0015]
 openspec_change: openspec/changes/s2-09-my-orders/
 ---
 
@@ -25,7 +25,8 @@ read as an order ID.
 
 One ownership predicate, built from the session, is part of every query:
 `created_by_id` is the user, or the order has no recorded creator and
-`seller_id` is the user. The list uses keyset pagination over creation time and
+`seller_id` is the user. For a `SELLER`, the customer must also be in the
+seller's current portfolio (ADR-0015). The list uses keyset pagination over creation time and
 ID. The cursor is an unsigned position that grants no access. The detail reads
 the order, items and history in one repeatable-read transaction.
 
@@ -38,6 +39,9 @@ changing their behavior.
 - A `SELLER` or `MANAGER` receives only the orders that belong to them. `FINANCE`
   and `ADMIN` receive `403`; a request without a session receives `401`.
 - An order of another user answers the same `404` as a missing one.
+- After a customer moves to another portfolio, the former seller no longer lists
+  or reads the orders they created for it, and the new seller does not see them
+  here either. A manager keeps their own orders.
 - The list holds every status, newest first, 20 per page, with optional
   `customerId` and `status` filters and `nextCursor`.
 - Each listed order shows its customer, creation time, total (the ERP total once
@@ -54,16 +58,45 @@ changing their behavior.
   changes no existing path or schema. `git diff --patience` or `--histogram`
   shows 839 added and 0 removed lines; the default algorithm pairs unrelated
   lines and shows deletions that are not there.
-- Database: no migration and no new index. The creator branch of the predicate
-  scans `orders` (design D8).
-- Access: tracking follows authorship, while the draft and submission routes keep
-  following the customer portfolio (ADR-0009, ADR-0010). The two screens differ
-  for a manager draft assigned to a seller and for a customer that moved.
-- Web: the "Meus pedidos" screen depends on these routes and must not offer the
-  editor link when the draft read answers `404`.
-- Rollback: restore the previous API binary. No data changes.
+- Database: one additive migration,
+  `20261206120000_s2_09_order_tracking_index`, creates an index on
+  `orders (created_by_id, created_at DESC, id DESC)` (design D8). No data
+  changes.
+- Access: tracking follows authorship within the seller's current portfolio,
+  while the draft and submission routes follow the portfolio alone (ADR-0009,
+  ADR-0010, ADR-0015). The two screens differ for a manager draft assigned to a
+  seller, which is in the seller's drafts but not in "Meus pedidos".
+- Web: the "Meus pedidos" screen depends on these routes. Every order a seller
+  sees there can also be read through the draft routes.
+- Rollback: restore the previous API binary; the index may stay.
 
 ## Validations executed
+
+### After the correction review
+
+Run on 2026-12-06, Windows, on branch `S2-09-review-fixes` (merge `87d09d2` of
+`develop` with backend PR #27, plus the tasks 6 fixes), Node 24.15.0.
+
+- `prettier --check --end-of-line auto .` → passed.
+- `pnpm typecheck`, `pnpm lint` → exit 0.
+- `pnpm test:coverage --maxWorkers=2` → 720 passed in 59 files; 97.79%
+  statements, 95.5% branches, 98.43% functions, 97.71% lines.
+- `pnpm test:architecture` → 3 passed. `pnpm spec:validate` → 27 of 27.
+  `pnpm skills:check` → passed. `pnpm build` → exit 0.
+- `openapi.json`: regenerated with no change ignoring line endings; the check
+  reports stale on this CRLF checkout only.
+- Integration: `create-app-order-tracking.integration.test.ts` → 49 passed with
+  the migration applied; draft and send files → 207 passed.
+- `pnpm test:container` → migrations applied, including the new one; smoke test
+  passed.
+- Red: the former seller still listed the order after a move, with and without a
+  recorded creator (`expected [ Array(1) ] to deeply equal []`); 47 passed.
+- Green: two existing tests changed only their setup, because the new rule hides
+  a seller's order for a customer outside their portfolio: the recorded-creator
+  test and the cursor test now use a customer of the creator's portfolio.
+- The whole integration suite was not run again; CI is the reference.
+
+### Before the correction review
 
 Run on branch `S2-09-my-orders`, based on `develop` at `9dc10f1`, with Node
 24.22.1 (the repository asks for Node 22).
@@ -87,8 +120,8 @@ Run on branch `S2-09-my-orders`, based on `develop` at `9dc10f1`, with Node
   again.
 - `pnpm exec openspec validate s2-09-my-orders --strict --no-interactive` →
   `Change 's2-09-my-orders' is valid`.
-- `pnpm test:container` → Not applicable: no migration, health check or runtime
-  delivery change.
+- `pnpm test:container` → Not applicable at the time: no migration, health check
+  or runtime delivery change.
 
 ## Related artifacts
 
@@ -97,11 +130,7 @@ Run on branch `S2-09-my-orders`, based on `develop` at `9dc10f1`, with Node
 - [Design](../../openspec/changes/s2-09-my-orders/design.md)
 - [Tasks](../../openspec/changes/s2-09-my-orders/tasks.md)
 - [OpenAPI](../../openapi.json)
-- ADR: Not applicable. The authorship scope is a second access rule for orders,
-  next to the portfolio rule of ADR-0010, but no ADR is written in this change
-  (design D9). If the squad lead asks for one, it can be recorded as "Order
-  tracking follows authorship, not the portfolio", referencing ADR-0009 and
-  ADR-0010 without superseding them.
+- [ADR-0015: Order tracking follows authorship within the current portfolio](../adr/0015-order-tracking-authorship-within-portfolio.md)
 
 ## Usage
 
@@ -112,11 +141,11 @@ Open one order with `GET /api/v1/orders/mine/{id}`.
 ## Implementation notes
 
 - An order saved before the creator was recorded is attributed through
-  `seller_id`, which dispatch rewrites with the current portfolio seller. Such an
-  order sent after a portfolio move belongs to the seller who sent it.
+  `seller_id`, which dispatch rewrites with the current portfolio seller, and a
+  seller sees it only while the customer is in their portfolio.
 - Orders saved before the status history existed can return an empty history.
 - History shows the actor's current name, not the name at the time of the change.
 - The test for the history sequence tie-break relies on PostgreSQL returning tied
   rows in insertion order. An index plan could hide a removed tie-break.
-- If `orders` grows, add an index on `(created_by_id, created_at DESC, id DESC)`
-  in its own change.
+- Decision Q1 was reversed in review on 2026-12-06: after a portfolio move, only
+  the portfolio owner sees the customer.

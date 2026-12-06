@@ -5,22 +5,25 @@ import type {
   OrderListCriteria,
   OrderTrackingRepository,
 } from "./order-tracking.service.js";
+import type { OrderActor } from "./orders.service.js";
 
-// The orders a user created (RN-08). An order saved without a creator belongs
-// to its assigned seller.
-function ownedBy(userId: string): Prisma.OrderWhereInput {
+// The orders a user created (RN-08, ADR-0015). An order saved without a
+// creator belongs to its assigned seller. A seller also needs the customer in
+// their current portfolio; a manager reaches every customer.
+function ownedBy({ id, role }: OrderActor): Prisma.OrderWhereInput {
   return {
-    OR: [{ createdById: userId }, { createdById: null, sellerId: userId }],
+    OR: [{ createdById: id }, { createdById: null, sellerId: id }],
+    ...(role === "SELLER" ? { customer: { sellerId: id } } : {}),
   };
 }
 
 // The owner rule, the filters and the cursor all apply at once: each is a
 // separate condition of the same AND, so none can replace another.
 function listConditions(
-  userId: string,
+  owner: OrderActor,
   { customerId, status, after }: OrderListCriteria,
 ): Prisma.OrderWhereInput[] {
-  const conditions = [ownedBy(userId)];
+  const conditions = [ownedBy(owner)];
   if (customerId) {
     conditions.push({ customerId });
   }
@@ -67,9 +70,9 @@ const detailSelect = {
 export class PrismaOrderTrackingRepository implements OrderTrackingRepository {
   constructor(private readonly database: Database) {}
 
-  list(userId: string, criteria: OrderListCriteria) {
+  list(owner: OrderActor, criteria: OrderListCriteria) {
     return this.database.order.findMany({
-      where: { AND: listConditions(userId, criteria) },
+      where: { AND: listConditions(owner, criteria) },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: criteria.take,
       select: summarySelect,
@@ -77,11 +80,11 @@ export class PrismaOrderTrackingRepository implements OrderTrackingRepository {
   }
 
   // One snapshot, so that the status, items and history agree with each other.
-  find(userId: string, orderId: string) {
+  find(owner: OrderActor, orderId: string) {
     return this.database.$transaction(
       (transaction) =>
         transaction.order.findFirst({
-          where: { id: orderId, AND: [ownedBy(userId)] },
+          where: { id: orderId, AND: [ownedBy(owner)] },
           select: detailSelect,
         }),
       { isolationLevel: "RepeatableRead" },

@@ -114,6 +114,14 @@ async function createOrderWithoutCreator(
   return { id };
 }
 
+// Moves the customer to another portfolio, as the portfolio reconciliation does.
+function moveCustomer(customerId: string, sellerId: string) {
+  return testDatabase.database.customer.update({
+    where: { id: customerId },
+    data: { sellerId },
+  });
+}
+
 function listMine(user: TestUser, query: Record<string, string> = {}) {
   return request(app)
     .get(MY_ORDERS)
@@ -333,7 +341,7 @@ describe("orders are limited to the user who created them", () => {
   it("follows the recorded creator over the assigned seller", async () => {
     const creator = await createUser("SELLER");
     const assignee = await createUser("SELLER");
-    const customer = await createCustomer(assignee.id);
+    const customer = await createCustomer(creator.id);
     const order = await createOrder({
       customerId: customer.id,
       createdById: creator.id,
@@ -346,7 +354,7 @@ describe("orders are limited to the user who created them", () => {
     expectNotFound(await readMine(assignee, order.id));
   });
 
-  it("keeps the order with its creator after the customer changes portfolio", async () => {
+  it("removes the order from the former seller after the customer changes portfolio", async () => {
     const seller = await createUser("SELLER");
     const newSeller = await createUser("SELLER");
     const customer = await createCustomer(seller.id);
@@ -355,15 +363,39 @@ describe("orders are limited to the user who created them", () => {
       createdById: seller.id,
       sellerId: seller.id,
     });
-    await testDatabase.database.customer.update({
-      where: { id: customer.id },
-      data: { sellerId: newSeller.id },
-    });
+    await moveCustomer(customer.id, newSeller.id);
 
-    await expectListed(seller, [order.id]);
-    await expectDetail(seller, order.id);
+    await expectListed(seller, []);
+    expectNotFound(await readMine(seller, order.id));
     await expectListed(newSeller, []);
     expectNotFound(await readMine(newSeller, order.id));
+  });
+
+  it("removes an order without a recorded creator from the former seller after a portfolio move", async () => {
+    const seller = await createUser("SELLER");
+    const newSeller = await createUser("SELLER");
+    const customer = await createCustomer(seller.id);
+    const order = await createOrderWithoutCreator(customer.id, seller.id);
+    await moveCustomer(customer.id, newSeller.id);
+
+    await expectListed(seller, []);
+    expectNotFound(await readMine(seller, order.id));
+  });
+
+  it("keeps a manager's order after the customer changes portfolio", async () => {
+    const manager = await createUser("MANAGER");
+    const seller = await createUser("SELLER");
+    const newSeller = await createUser("SELLER");
+    const customer = await createCustomer(seller.id);
+    const order = await createOrder({
+      customerId: customer.id,
+      createdById: manager.id,
+      sellerId: seller.id,
+    });
+    await moveCustomer(customer.id, newSeller.id);
+
+    await expectListed(manager, [order.id]);
+    await expectDetail(manager, order.id);
   });
 
   it.each(["sellerId", "createdById"])(
@@ -860,8 +892,9 @@ describe("order list pages", () => {
     const { seller, customer } = await arrangeSeller();
     await saveSeries(seller.id, customer.id, 25, 101);
     const otherSeller = await createUser("SELLER");
+    const otherCustomer = await createCustomer(otherSeller.id);
     // Older than the cursor position, so they follow it.
-    const own = await saveSeries(otherSeller.id, customer.id, 3);
+    const own = await saveSeries(otherSeller.id, otherCustomer.id, 3);
 
     const first = await readFirstPage(seller);
     const other = await readPage(otherSeller, { cursor: first.cursor });

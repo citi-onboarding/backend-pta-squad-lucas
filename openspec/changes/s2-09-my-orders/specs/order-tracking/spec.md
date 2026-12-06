@@ -25,7 +25,7 @@ Lets a seller or a manager follow the orders they created, with filters and page
 
 ### Requirement: Orders are limited to the user who created them
 
-An order SHALL belong to the session user when the user is its recorded creator. An order without a recorded creator SHALL belong to its assigned seller, and to no one when it has no assigned seller either. The list SHALL contain only orders that belong to the session user, and the detail SHALL be returned only for such an order. This rule SHALL apply equally to sellers and managers, and SHALL NOT depend on the customer's current portfolio. The scope SHALL come from the session only. An order that does not belong to the session user SHALL produce the same response as an order that does not exist: status `404` and the same Problem Details type, title and detail.
+An order SHALL belong to the session user when the user is its recorded creator. An order without a recorded creator SHALL belong to its assigned seller, and to no one when it has no assigned seller either. For a seller, an order SHALL also require that its customer is in the seller's current portfolio (RN-08): after a portfolio move, the former seller no longer sees the order, and the new portfolio seller does not see it here either, because they did not create it. A manager SHALL NOT be limited by the portfolio. The list SHALL contain only orders that belong to the session user, and the detail SHALL be returned only for such an order. The scope SHALL come from the session only. An order that does not belong to the session user SHALL produce the same response as an order that does not exist: status `404` and the same Problem Details type, title and detail.
 
 #### Scenario: Seller sees only the orders they created
 
@@ -54,13 +54,23 @@ An order SHALL belong to the session user when the user is its recorded creator.
 
 #### Scenario: Recorded creator takes precedence over the assigned seller
 
-- **WHEN** seller A created an order that is now assigned to seller B
+- **WHEN** seller A created an order for a customer of seller A's portfolio, and the order is assigned to seller B
 - **THEN** the order appears in seller A's list and not in seller B's list, and seller B receives `404` for its detail
 
-#### Scenario: Portfolio move does not change authorship
+#### Scenario: Portfolio move removes the order from the former seller
 
 - **WHEN** seller A created an order for a customer that later moves to seller B's portfolio
-- **THEN** the order still appears in seller A's list with its detail, and it does not appear in seller B's list
+- **THEN** the order is absent from seller A's list and seller A receives `404` for its detail, and it is absent from seller B's list and seller B receives `404` for its detail
+
+#### Scenario: Portfolio move of an order saved before the creator was recorded
+
+- **WHEN** an order without a recorded creator is assigned to seller A, and its customer moves to seller B's portfolio
+- **THEN** the order is absent from seller A's list and seller A receives `404` for its detail
+
+#### Scenario: Portfolio move keeps a manager's order
+
+- **WHEN** a manager created an order for a customer of seller A's portfolio, and the customer moves to seller B's portfolio
+- **THEN** the order still appears in the manager's list and its detail is returned to the manager
 
 #### Scenario: Reject a parameter that tries to choose the scope
 

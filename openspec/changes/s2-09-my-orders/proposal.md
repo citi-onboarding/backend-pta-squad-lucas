@@ -24,7 +24,7 @@ No existing route changes. In particular `GET /api/v1/orders?customerId=&status=
 - Orders created by other users, including a manager's view of every order of the team.
 - Free-text search by customer name, date range filters and several statuses in one filter.
 - Calling the ERP: both routes read the stored order state only.
-- Any database migration, including a new index on `orders.created_by_id` (see design D8).
+- Any data migration; the only schema change is an additive index on `orders.created_by_id` (see design D8).
 - Historical orders loaded from spreadsheets (`historical_order_items`).
 - The web screens (tracked in `web-pta-squad-lucas`).
 

@@ -48,3 +48,11 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [x] 5.3 Write `docs/changes/s2-09-my-orders.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and record the ADR as `Not applicable` with the reason in design D9 (write one from `docs/templates/adr.md`, and update `docs/adr/README.md`, only if the squad lead asks) (written; ADR Not applicable)
 - [x] 5.4 Prepare the pull request with assumptions A1 to A9, conflicts K1 to K5 and decisions Q1 to Q5 (text saved outside the repository; the pull request was not opened)
 - [ ] 5.5 Ask the user for explicit confirmation before archiving the change
+
+## 6. Correction review fixes
+
+- [x] 6.1 SDD: merge `develop` (backend PR #27); for a seller, limit the tracking scope to customers of the current portfolio (decision Q1 revised in review); write ADR-0015 for the tracking scope (design D9); add the index of design D8
+- [x] 6.2 Red: in `src/app/create-app-order-tracking.integration.test.ts`, the former seller no longer lists or reads an order after the customer moves, also for an order without a recorded creator; a manager keeps their order after a move; the recorded-creator test uses a customer of the creator's portfolio. Run the file and record the failures
+- [x] 6.3 Green: add the portfolio condition for sellers to the ownership predicate; rerun the integration file
+- [x] 6.4 Refactor: add the additive migration with the index on `orders (created_by_id, created_at DESC, id DESC)`; rerun the integration file
+- [x] 6.5 Consolidation: run format, verify, coverage, build, the tracking, drafts and send integration files, `test:container` for the migration and strict validation; update `docs/changes/s2-09-my-orders.md`
