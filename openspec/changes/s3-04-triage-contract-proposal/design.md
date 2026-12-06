@@ -81,7 +81,7 @@ This is the "separate decision" ADR 0007 leaves open and it crosses two modules,
 
 ### D7. The proposal's customer comes from the contracting party only
 
-`asWritten.customerCnpj` and `asWritten.customerName` are those of the CONTRATANTE, and `proposed.customer` is decided by the existing `decideCustomer` with the same portfolio-scoped lookup, using only that CNPJ. The top-level `customer` of the triage is unchanged: because every contract also shows the DistriLux CNPJ, it is usually `needs_choice` for a contract (ADR 0012 limitation), while `proposed.customer` can be `confirmed`. The web screen shows `proposed.customer` for contracts.
+`asWritten.customerCnpj` and `asWritten.customerName` are those of the CONTRATANTE, and `proposed.customer` is decided by the existing `decideCustomer` with the same portfolio-scoped lookup, using only that CNPJ. The top-level `customer` of the triage is unchanged: when a contract shows another valid CNPJ besides the contracting party's, it is `needs_choice` (ADR 0012 limitation), while `proposed.customer` can be `confirmed`. The web screen shows `proposed.customer` for contracts. Correction found in cycle 3: the DistriLux CNPJ printed on the six samples (41.287.553/0001-06) fails the check digits, so the existing rules already drop it and the top-level customer of the samples is not made ambiguous by it; a valid company CNPJ would.
 
 - _Rejected: change the top-level rule to ignore the DistriLux CNPJ._ A behavior change of F18 outside this task; ADR 0012 records it as a follow-up.
 

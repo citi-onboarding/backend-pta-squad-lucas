@@ -16,7 +16,7 @@ A sales manager who receives a supply contract in PDF has to find the number, da
 
 ## Change made
 
-Cycles 1 and 2 are implemented (tasks 2 and 3): the shared contract days in `src/shared/contracts/contract-days.ts`, used by the contracts module, and the pure proposal functions in `src/modules/triage/triage-contract-proposal.ts`. The triage result and the registration endpoint are not implemented yet. The planned change, detailed in `design.md`:
+Cycles 1 to 4 are implemented (tasks 2 to 5); Consolidation (task 6) is pending. The planned change, detailed in `design.md`:
 
 - The triage final answer gains a contract reading copied exactly as written; a triage classified as `contract` returns `contractProposal` with `asWritten`, `proposed`, and `warnings` (D1, D2). No new tool.
 - Pure conversion functions in `src/modules/triage/triage-contract-proposal.ts`: written dates (digits and Portuguese words), term in months ending the day before the anniversary in one function (D4), the most recent amendment per field (D5), notice days, amounts, and warnings.
@@ -38,7 +38,7 @@ Not applicable yet: no behavior has been implemented. The expected behavior is s
 
 - `pnpm exec openspec validate s3-04-triage-contract-proposal --strict --no-interactive` (2026-12-06): `Change 's3-04-triage-contract-proposal' is valid`.
 - `pnpm exec prettier --write openspec/changes/s3-04-triage-contract-proposal`: the artifacts are formatted.
-- Cycles 1 and 2 (2026-12-06): `pnpm test` 824 tests in 61 files passing; `pnpm test:architecture` 3 of 3; `pnpm lint` and `pnpm typecheck` clean; `pnpm test:coverage` within thresholds; the proposal, shared, and contract unit tests identical under `TZ=UTC`, `TZ=America/Recife`, and `TZ=Asia/Tokyo`. `pnpm test:integration`: not run, Docker was not available. The remaining gates run in task 6.1.
+- Cycles 1 to 4 (2026-12-06): `pnpm test` 885 tests in 61 files passing; `pnpm test:integration` 620 tests in 33 files passing (Testcontainers PostgreSQL); `pnpm test:architecture` 3 of 3; `pnpm lint` and `pnpm typecheck` clean; `pnpm test:coverage` within thresholds; `pnpm openapi:check` passing; the shared, contract, and triage unit tests identical under `TZ=UTC`, `TZ=America/Recife`, and `TZ=Asia/Tokyo`. The full gate list runs in task 6.1.
 
 ## Related artifacts
 

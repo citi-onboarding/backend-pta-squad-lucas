@@ -2458,6 +2458,145 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Contracts"
+        ],
+        "summary": "Register a supply contract, usually after reviewing a triage proposal (managers only)",
+        "description": "The manager's explicit save. Calendar days are YYYY-MM-DD. Answers the stored contract as a list entry, with its notice deadline and status.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "customerId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "startDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "noticeDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 365
+                  },
+                  "autoRenew": {
+                    "type": "boolean"
+                  },
+                  "hasAmendment": {
+                    "type": "boolean"
+                  },
+                  "paymentTerms": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "minVolumeCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "number",
+                  "customerId",
+                  "startDate",
+                  "endDate",
+                  "noticeDays",
+                  "autoRenew",
+                  "hasAmendment",
+                  "paymentTerms",
+                  "minVolumeCents"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The stored contract as a list entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractListItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Manager credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manager role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A contract with this number already exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/customers/{id}": {
@@ -6580,7 +6719,7 @@
           "Document triage"
         ],
         "summary": "Classify an uploaded PDF and propose its customer (sellers and managers only)",
-        "description": "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. Nothing read from the document is saved.",
+        "description": "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. For a contract it also proposes the registration: the values copied as written, the dates and amounts computed by code, and warnings. Nothing read from the document is saved; a manager saves a contract with POST /api/v1/contracts.",
         "security": [
           {
             "bearerAuth": []
@@ -6734,6 +6873,343 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "contractProposal": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "asWritten": {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "customerName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "customerCnpj": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "signingDate": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "start": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "end": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "term": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "noticePeriod": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "paymentTerms": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "minMonthlyVolume": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "renewal": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "statesAutomaticRenewal": {
+                              "type": "boolean"
+                            },
+                            "amendments": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "signingDate": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 500
+                                  },
+                                  "end": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 500
+                                  },
+                                  "minMonthlyVolume": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 500
+                                  }
+                                },
+                                "required": [
+                                  "signingDate",
+                                  "end",
+                                  "minMonthlyVolume"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "maxItems": 10
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "customerName",
+                            "customerCnpj",
+                            "signingDate",
+                            "start",
+                            "end",
+                            "term",
+                            "noticePeriod",
+                            "paymentTerms",
+                            "minMonthlyVolume",
+                            "renewal",
+                            "statesAutomaticRenewal",
+                            "amendments"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "proposed": {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "customer": {
+                              "type": "object",
+                              "properties": {
+                                "outcome": {
+                                  "type": "string",
+                                  "enum": [
+                                    "confirmed",
+                                    "needs_choice",
+                                    "not_found"
+                                  ]
+                                },
+                                "match": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "erpId": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "cnpj": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "erpId",
+                                    "name",
+                                    "cnpj"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "erpId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "cnpj": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "erpId",
+                                      "name",
+                                      "cnpj"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "maxItems": 10
+                                }
+                              },
+                              "required": [
+                                "outcome",
+                                "match",
+                                "options"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "startDate": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "endDate": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "noticeDays": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0
+                            },
+                            "noticeDeadline": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "autoRenew": {
+                              "type": "boolean"
+                            },
+                            "hasAmendment": {
+                              "type": "boolean"
+                            },
+                            "paymentTerms": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "minVolumeCents": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "customer",
+                            "startDate",
+                            "endDate",
+                            "noticeDays",
+                            "noticeDeadline",
+                            "autoRenew",
+                            "hasAmendment",
+                            "paymentTerms",
+                            "minVolumeCents"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "missing",
+                                  "not_converted",
+                                  "end_date_from_term",
+                                  "start_date_from_signing",
+                                  "amendment_applied",
+                                  "amendment_order_uncertain",
+                                  "end_before_start"
+                                ]
+                              },
+                              "field": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "number",
+                                  "customer",
+                                  "startDate",
+                                  "endDate",
+                                  "noticeDays",
+                                  "paymentTerms",
+                                  "minVolumeCents",
+                                  null
+                                ]
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "field"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "asWritten",
+                        "proposed",
+                        "warnings"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -6741,7 +7217,8 @@
                     "reason",
                     "customer",
                     "notes",
-                    "steps"
+                    "steps",
+                    "contractProposal"
                   ],
                   "additionalProperties": false
                 }

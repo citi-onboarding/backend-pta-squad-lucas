@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatDay,
   noticeDeadline,
+  parseDay,
   recifeDay,
   storedDay,
   toStoredDay,
@@ -78,5 +79,17 @@ describe("toStoredDay", () => {
 
   it("is read back as the same calendar day", () => {
     expect(storedDay(toStoredDay(day(2027, 2, 28)))).toEqual(day(2027, 2, 28));
+  });
+});
+
+describe("parseDay", () => {
+  it("reads YYYY-MM-DD as that calendar day", () => {
+    expect(parseDay("2026-12-09")).toEqual(day(2026, 12, 9));
+  });
+
+  it("is stored at UTC midnight of the same day", () => {
+    expect(toStoredDay(parseDay("2025-12-10")).toISOString()).toBe(
+      "2025-12-10T00:00:00.000Z",
+    );
   });
 });

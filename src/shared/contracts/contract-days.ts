@@ -30,6 +30,12 @@ export function storedDay(stored: Date): Date {
   );
 }
 
+// A YYYY-MM-DD calendar day, already validated, as local midnight: a date-time
+// without an offset is read in local time.
+export function parseDay(value: string): Date {
+  return new Date(`${value}T00:00:00`);
+}
+
 // The value to store for a calendar day: its UTC midnight.
 export function toStoredDay(day: Date): Date {
   return new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()));
