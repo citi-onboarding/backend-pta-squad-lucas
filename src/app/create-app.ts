@@ -23,6 +23,8 @@ import { createErpSyncRouter } from "../modules/erp-sync/erp-sync.router.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
 import { PrismaOrderSendRepository } from "../modules/orders/order-send.repository.js";
 import { OrderSendService } from "../modules/orders/order-send.service.js";
+import { PrismaOrderTrackingRepository } from "../modules/orders/order-tracking.repository.js";
+import { OrderTrackingService } from "../modules/orders/order-tracking.service.js";
 import { PrismaOrdersRepository } from "../modules/orders/orders.repository.js";
 import {
   createOrdersRouter,
@@ -294,6 +296,9 @@ export function createApp(options: CreateAppOptions): Express {
         logger,
         ...(options.erpClock ? { now: options.erpClock } : {}),
       }),
+    ),
+    trackingService: new OrderTrackingService(
+      new PrismaOrderTrackingRepository(database),
     ),
     service: new OrdersService(
       new PrismaOrdersRepository(database),

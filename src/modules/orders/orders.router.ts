@@ -5,6 +5,12 @@ import type { ZodType } from "zod";
 import { HttpProblem } from "../../shared/http/problem.js";
 import { getRequestIdentity } from "../../shared/http/request-identity.js";
 import {
+  orderTrackingQuerySchema,
+  trackedOrderListSchema,
+  trackedOrderSchema,
+} from "./order-tracking.schemas.js";
+import type { OrderTrackingService } from "./order-tracking.service.js";
+import {
   createDraftBodySchema,
   creditCheckSchema,
   creditSourceQuerySchema,
@@ -33,6 +39,7 @@ export interface ProductsRouterOptions {
 
 export interface OrdersRouterOptions extends ProductsRouterOptions {
   sendService: OrderSendService;
+  trackingService: OrderTrackingService;
   // Runs after the role guard on each send request; absent means no limit.
   sendLimiter?: RequestHandler;
 }
@@ -64,10 +71,27 @@ function serialize<T>(schema: ZodType<T>, value: unknown): T {
 export function createOrdersRouter(
   options: OrdersRouterOptions,
 ): ExpressRouter {
-  const { service, sendService, accessGuard, sendLimiter } = options;
+  const { service, sendService, trackingService, accessGuard, sendLimiter } =
+    options;
   const router = Router();
 
   router.use(accessGuard);
+
+  // Before the "/:id" routes, which would read "mine" as an order ID.
+  router.get("/mine", async (request, response) => {
+    const query = orderTrackingQuerySchema.parse(request.query);
+    const page = await trackingService.list(
+      getRequestIdentity(response),
+      query,
+    );
+    response.json(serialize(trackedOrderListSchema, page));
+  });
+
+  router.get("/mine/:id", async (request, response) => {
+    const { id } = draftParamsSchema.parse(request.params);
+    const order = await trackingService.read(getRequestIdentity(response), id);
+    response.json(serialize(trackedOrderSchema, order));
+  });
 
   const limited = sendLimiter ? [sendLimiter] : [];
   router.post("/:id/send", ...limited, async (request, response) => {

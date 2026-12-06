@@ -5,6 +5,7 @@ import { HttpProblem } from "../../shared/http/problem.js";
 import type { RequestIdentity } from "../../shared/http/request-identity.js";
 import { createCreditCheck, evaluateCredit } from "./credit-check.js";
 import { draftRevisionOf } from "./draft-revision.js";
+import { notFound } from "./not-found.js";
 import type { CustomerStatus } from "./credit-check.js";
 import { MAX_STORED_INTEGER } from "./orders.schemas.js";
 import type {
@@ -97,14 +98,6 @@ export interface OrdersRepository {
 }
 
 const PRODUCT_SEARCH_LIMIT = 20;
-
-function notFound() {
-  return new HttpProblem(
-    404,
-    "Not Found",
-    "The requested resource was not found.",
-  );
-}
 
 function domainProblem(
   status: 400 | 409,

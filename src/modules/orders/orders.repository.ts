@@ -4,6 +4,7 @@ import type { Database } from "../../shared/database/create-database.js";
 import { Prisma } from "../../shared/database/generated/client.js";
 import { draftRevisionOf } from "./draft-revision.js";
 import { lockOrderRow } from "./lock-order-row.js";
+import { orderItemsQuery } from "./order-items-query.js";
 import { priceReviewSchema } from "./order-send.schemas.js";
 import type { CatalogProduct } from "./orders.schemas.js";
 import type {
@@ -41,24 +42,7 @@ function readOrder(
           receivables: { select: { amountCents: true, status: true } },
         },
       },
-      items: {
-        orderBy: [{ product: { erpId: "asc" } }, { id: "asc" }],
-        select: {
-          id: true,
-          productId: true,
-          quantity: true,
-          unitPriceCents: true,
-          subtotalCents: true,
-          product: {
-            select: {
-              erpId: true,
-              description: true,
-              unit: true,
-              active: true,
-            },
-          },
-        },
-      },
+      items: orderItemsQuery,
     },
   });
 }

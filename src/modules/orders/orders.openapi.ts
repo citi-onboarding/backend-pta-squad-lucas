@@ -17,6 +17,7 @@ import {
   replaceItemsBodySchema,
 } from "./orders.schemas.js";
 import "./order-send.openapi.js";
+import "./order-tracking.openapi.js";
 
 openApiRegistry.register("DraftSummary", draftSummarySchema);
 openApiRegistry.register("DraftItem", draftItemSchema);

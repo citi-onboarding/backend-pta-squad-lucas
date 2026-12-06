@@ -14,6 +14,7 @@ import {
 import { HttpProblem } from "../../shared/http/problem.js";
 import { createCreditCheck } from "./credit-check.js";
 import { draftRevisionOf } from "./draft-revision.js";
+import { notFound } from "./not-found.js";
 import { PROBLEM_PREFIX } from "./order-send.schemas.js";
 import type {
   OrderStatus,
@@ -101,14 +102,6 @@ type Claim =
   | { kind: "current" }
   | { kind: "refused" }
   | { kind: "preflight" | "reconcile"; attempt: number };
-
-function notFound() {
-  return new HttpProblem(
-    404,
-    "Not Found",
-    "The requested resource was not found.",
-  );
-}
 
 function conflict(
   code: string,
