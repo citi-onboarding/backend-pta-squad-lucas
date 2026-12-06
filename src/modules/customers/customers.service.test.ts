@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+
+import { HttpProblem } from "../../shared/http/problem.js";
+import { CustomersService } from "./customers.service.js";
+import type {
+  CustomerReader,
+  CustomerScope,
+  CustomersRepository,
+} from "./customers.service.js";
+
+const READER_ID = "8a3f2c1e-5b7d-4e9a-a1c2-3d4e5f6a7b8c";
+const CUSTOMER_ID = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+
+// Records the scope of each call; it never holds customers.
+function createRecordingRepository() {
+  const scopes: CustomerScope[] = [];
+  const repository: CustomersRepository = {
+    searchCustomers: (scope) => {
+      scopes.push(scope);
+      return Promise.resolve([]);
+    },
+    findCustomer: (scope) => {
+      scopes.push(scope);
+      return Promise.resolve(null);
+    },
+  };
+  return { repository, scopes };
+}
+
+function reader(role: CustomerReader["role"]): CustomerReader {
+  return { id: READER_ID, role };
+}
+
+function startService() {
+  const recording = createRecordingRepository();
+  const service = new CustomersService(
+    recording.repository,
+    () => new Date("2026-12-05T12:00:00.000Z"),
+  );
+  return { service, scopes: recording.scopes };
+}
+
+async function expectForbidden(pending: Promise<unknown>) {
+  const error: unknown = await pending.catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(HttpProblem);
+  expect((error as HttpProblem).status).toBe(403);
+}
+
+describe("customer rules by role", () => {
+  it("refuses a search by a role outside the three reading roles before reading customers", async () => {
+    const { service, scopes } = startService();
+
+    await expectForbidden(service.search(reader("ADMIN"), "Suape"));
+
+    expect(scopes).toEqual([]);
+  });
+
+  it("refuses a card read by a role outside the three reading roles before reading customers", async () => {
+    const { service, scopes } = startService();
+
+    await expectForbidden(service.readCard(reader("ADMIN"), CUSTOMER_ID));
+
+    expect(scopes).toEqual([]);
+  });
+
+  it.each([
+    ["SELLER", { sellerId: READER_ID }],
+    ["MANAGER", "all"],
+    ["FINANCE", "all"],
+  ] as const)(
+    "reads customers in the scope of a %s",
+    async (role, expected) => {
+      const { service, scopes } = startService();
+
+      await service.search(reader(role), "Suape");
+      await service.readCard(reader(role), CUSTOMER_ID).catch(() => null);
+
+      expect(scopes).toEqual([expected, expected]);
+    },
+  );
+});
