@@ -60,6 +60,7 @@ to date as the change evolves.
 | s2-08-overdue-customers                   | List customers with overdue receivables       | in-progress | ADR-0001, ADR-0004, ADR-0007, ADR-0008                     |
 | s2-06-erp-outcomes                        | Retry, refusal and resend for ERP order sends | in-progress | ADR-0013                                                   |
 | s2-09-my-orders                           | Follow the orders a user created              | in-progress | —                                                          |
+| s3-04-triage-contract-proposal            | Triage proposes a contract registration       | in-progress | ADR-0007, ADR-0012, ADR-0016                               |
 
 <!--
 Add one row per change doc.
