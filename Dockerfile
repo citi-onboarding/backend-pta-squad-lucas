@@ -17,7 +17,9 @@ RUN corepack install && pnpm --version
 FROM base AS dependencies
 ENV NODE_ENV=development
 COPY pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --ignore-scripts
+# No BuildKit cache mounts: Railway's builder rejects cache ids that are not
+# prefixed with the service id.
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 FROM dependencies AS build
 ENV NODE_ENV=development
@@ -33,7 +35,10 @@ CMD ["node_modules/.bin/prisma", "migrate", "deploy"]
 FROM base AS production-dependencies
 ENV NODE_ENV=production
 COPY pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --prod --frozen-lockfile --ignore-scripts
+# The Prisma CLI is a production dependency: the platform runs
+# `prisma migrate deploy` from this image before each deploy (railway.json).
+# rebuild downloads its migration engine (allowed in pnpm-workspace.yaml).
+RUN pnpm install --prod --frozen-lockfile --ignore-scripts && pnpm rebuild
 
 FROM runtime-base AS runtime
 ENV NODE_ENV=production SERVER_HOST=0.0.0.0 SERVER_PORT=3001
