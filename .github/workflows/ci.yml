@@ -2,7 +2,8 @@ name: CI
 
 # Basic checks only, to keep GitHub Actions minutes low: pull requests and
 # manual runs. PostgreSQL integration and container tests run locally
-# (`pnpm test:integration`, `pnpm test:container`).
+# (`pnpm test:integration`, `pnpm test:container`, and
+# `data/tests/test_load_history_postgres.py`).
 on:
   pull_request:
   workflow_dispatch:
@@ -18,6 +19,9 @@ env:
   NODE_ENV: test
   DATABASE_URL: postgresql://postgres:postgres@localhost:5432/node_boilerplate_test
   CORS_ORIGINS: http://localhost:5173
+  ERP_API_URL: https://erp.example.invalid
+  ERP_API_KEY: fake-erp-key-for-tests
+  ERP_SYNC_ENABLED: "false"
   LOG_LEVEL: silent
   OPENSPEC_TELEMETRY: 0
 
@@ -39,3 +43,14 @@ jobs:
       # typecheck, lint, unit tests, architecture, OpenSpec, OpenAPI, skills.
       - run: pnpm verify
       - run: pnpm build
+
+  data-pipeline:
+    name: Data pipeline tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 -m venv data/.venv
+      - run: data/.venv/bin/pip install -r data/requirements.txt
+      # Unit and pipeline tests; the PostgreSQL test needs Docker and runs locally.
+      - run: data/.venv/bin/python -m pytest data/tests/test_cleaners.py data/tests/test_load_history.py data/tests/test_churn_features.py data/tests/test_churn_model.py data/tests/test_churn_weekly_workflow.py

@@ -1,0 +1,31 @@
+name: Weekly Churn Risk Recalculation
+
+on:
+  schedule:
+    # Runs every Monday at 06:00 UTC (03:00 America/Recife)
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: churn-risk-weekly
+  cancel-in-progress: false
+
+jobs:
+  recalculate-churn-risk:
+    name: Refresh Gold churn features and active ChurnRisk bands
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 -m venv data/.venv
+      - run: data/.venv/bin/pip install -r data/requirements.txt
+      - name: Recompute monthly churn features and weekly ChurnRisk bands
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        # Without the secret the CLI exits with an error, so the run fails visibly.
+        run: |
+          data/.venv/bin/python -m data.pipeline.churn_features
+          data/.venv/bin/python -m data.pipeline.churn_model

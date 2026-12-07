@@ -1,0 +1,167 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import {
+  customerData,
+  historicalReceivableData,
+  receivableData,
+  userData,
+} from "../../../tests/support/data-factories.js";
+import {
+  startTestDatabase,
+  type TestDatabase,
+} from "../../../tests/support/test-database.js";
+import { PrismaDashboardRepository } from "./dashboard.repository.js";
+import { createDashboardService } from "./dashboard.service.js";
+
+let testDatabase: TestDatabase;
+
+beforeAll(async () => {
+  testDatabase = await startTestDatabase();
+});
+
+afterAll(async () => {
+  await testDatabase.stop();
+});
+
+beforeEach(async () => {
+  await testDatabase.database.historicalReceivable.deleteMany();
+  await testDatabase.database.receivable.deleteMany();
+  await testDatabase.database.customer.deleteMany();
+  await testDatabase.database.user.deleteMany();
+});
+
+describe("dashboard PostgreSQL integration (RN-17)", () => {
+  it("computes weekly revenue across 2026-10-01 without duplicating overlapping titles and excludes REVERSED rows", async () => {
+    const { database } = testDatabase;
+
+    const patricia = await database.user.create({
+      data: userData({
+        name: "Patrícia Lins",
+        role: "SELLER",
+        erpSellerName: "Patrícia Lins",
+      }),
+    });
+
+    const peCustomer = await database.customer.create({
+      data: customerData({
+        erpId: "C0101",
+        name: "Elétrica Recife Ltda.",
+        state: "PE",
+        erpSellerName: "Patrícia Lins",
+        sellerId: patricia.id,
+      }),
+    });
+
+    const ceCustomer = await database.customer.create({
+      data: customerData({
+        erpId: "C0102",
+        name: "Comercial Fortaleza ME",
+        state: "CE",
+        erpSellerName: "Juliana Freitas",
+        sellerId: null,
+      }),
+    });
+
+    // Previous week (2026-09-21..2026-09-27): 200_000 valid + 90_000 REVERSED
+    await database.historicalReceivable.createMany({
+      data: [
+        historicalReceivableData({
+          titleId: 880_001,
+          customerCode: "C0101",
+          amountCents: 200_000,
+          issuedAt: new Date("2026-09-23T00:00:00.000Z"),
+          status: "PAID",
+        }),
+        historicalReceivableData({
+          titleId: 880_002,
+          customerCode: "C0101",
+          amountCents: 90_000,
+          issuedAt: new Date("2026-09-24T00:00:00.000Z"),
+          status: "REVERSED",
+        }),
+        // Crossing week (2026-09-28..2026-10-04):
+        // 1) Pure historical on 2026-09-29: 150_000
+        historicalReceivableData({
+          titleId: 880_003,
+          customerCode: "C0101",
+          amountCents: 150_000,
+          issuedAt: new Date("2026-09-29T00:00:00.000Z"),
+          status: "OPEN",
+        }),
+        // 2) Duplicate title 880_004: 2026-09-30 in spreadsheet vs 2026-10-01 in ERP -> ERP wins
+        historicalReceivableData({
+          titleId: 880_004,
+          customerCode: "C0102",
+          amountCents: 999_999,
+          issuedAt: new Date("2026-09-30T00:00:00.000Z"),
+          status: "PAID",
+        }),
+        // 3) October row in spreadsheet -> ignored because >= 2026-10-01 uses ERP
+        historicalReceivableData({
+          titleId: 880_005,
+          customerCode: "C0102",
+          amountCents: 777_777,
+          issuedAt: new Date("2026-10-02T00:00:00.000Z"),
+          status: "PAID",
+        }),
+      ],
+    });
+
+    await database.receivable.createMany({
+      data: [
+        receivableData({
+          erpId: 880_004,
+          customerId: ceCustomer.id,
+          amountCents: 250_000,
+          issuedAt: new Date("2026-10-01T00:00:00.000Z"),
+          status: "OPEN",
+        }),
+        receivableData({
+          erpId: 880_006,
+          customerId: peCustomer.id,
+          amountCents: 100_000,
+          issuedAt: new Date("2026-10-03T00:00:00.000Z"),
+          status: "PAID",
+        }),
+      ],
+    });
+
+    const service = createDashboardService({
+      repository: new PrismaDashboardRepository(database),
+      now: () => new Date("2026-10-02T14:00:00.000Z"),
+    });
+
+    const result = await service.getWeeklyRevenue({ weekStart: "2026-09-28" });
+
+    // Selected week total = 150_000 (880_003) + 250_000 (880_004 ERP) + 100_000 (880_006 ERP) = 500_000
+    // Previous week total = 200_000 (880_001) -> changePct = +150%
+    expect(result).toEqual({
+      weekStart: "2026-09-28",
+      weekEnd: "2026-10-04",
+      previousWeekStart: "2026-09-21",
+      previousWeekEnd: "2026-09-27",
+      isCurrentWeek: true,
+      totalCents: 500_000,
+      previousWeekCents: 200_000,
+      changePct: 150,
+      bySeller: [
+        {
+          sellerId: "Juliana Freitas",
+          sellerName: "Juliana Freitas",
+          revenueCents: 250_000,
+          sharePct: 50,
+        },
+        {
+          sellerId: patricia.id,
+          sellerName: "Patrícia Lins",
+          revenueCents: 250_000,
+          sharePct: 50,
+        },
+      ],
+      byState: [
+        { state: "CE", revenueCents: 250_000, sharePct: 50 },
+        { state: "PE", revenueCents: 250_000, sharePct: 50 },
+      ],
+    });
+  });
+});

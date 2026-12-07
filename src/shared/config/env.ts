@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+function optionalText() {
+  return z
+    .string()
+    .optional()
+    .transform((value) =>
+      value === undefined || value.trim() === "" ? undefined : value,
+    );
+}
+
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -11,6 +20,30 @@ const envSchema = z.object({
     .default("info"),
   CORS_ORIGINS: z.string().default("http://localhost:5173"),
   DATABASE_URL: z.url().startsWith("postgresql://"),
+  ERP_API_URL: z
+    .url({ protocol: /^https$/ })
+    .refine((url) => !url.endsWith("/"), {
+      message: "ERP_API_URL must not end with a slash.",
+    }),
+  ERP_API_KEY: z.string().min(1),
+  ERP_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(120_000)
+    .default(60_000),
+  // Only the exact strings are accepted: z.coerce.boolean() would read "false" as true.
+  ERP_SYNC_ENABLED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
+  // Stopgap admin credential until login exists (F01). Optional: without it every
+  // administrator-only endpoint refuses all requests.
+  ADMIN_API_TOKEN: z.string().min(32).optional(),
+  // Document triage agent. Both are optional so the rest of the API starts without
+  // them; an empty value (as copied from .env.example) means "not configured".
+  ANTHROPIC_API_KEY: optionalText(),
+  ANTHROPIC_MODEL: optionalText(),
 });
 
 export type Environment = z.infer<typeof envSchema> & { corsOrigins: string[] };
@@ -25,7 +58,15 @@ export function parseEnvironment(input: NodeJS.ProcessEnv): Environment {
     throw new Error("CORS_ORIGINS must contain at least one origin.");
   }
 
-  return { ...parsed, corsOrigins };
+  // The token key is always present (possibly undefined) so callers can read it.
+  // Optional keys are always present (possibly undefined) so callers can read them.
+  return {
+    ...parsed,
+    ADMIN_API_TOKEN: parsed.ADMIN_API_TOKEN,
+    ANTHROPIC_API_KEY: parsed.ANTHROPIC_API_KEY,
+    ANTHROPIC_MODEL: parsed.ANTHROPIC_MODEL,
+    corsOrigins,
+  };
 }
 
 export const env = parseEnvironment(process.env);

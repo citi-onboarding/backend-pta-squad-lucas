@@ -1,0 +1,81 @@
+import { z } from "../../shared/http/openapi-zod.js";
+
+export const SEARCH_RULES = {
+  minQueryLength: 2,
+  maxQueryLength: 100,
+  // Below this, a number in a name or code would match too many CNPJs.
+  minCnpjDigits: 4,
+  maxResults: 20,
+} as const;
+
+// Strict: no query parameter can choose a portfolio (RN-08).
+export const customerSearchQuerySchema = z.strictObject({
+  q: z
+    .string()
+    .trim()
+    .max(SEARCH_RULES.maxQueryLength)
+    // PostgreSQL rejects a NUL byte in a text parameter.
+    .refine((text) => !text.includes("\0"), "Must not contain a NUL character")
+    .default(""),
+});
+
+export const customerParamsSchema = z.strictObject({ id: z.uuid() });
+
+const customerStatusSchema = z.enum([
+  "ACTIVE",
+  "BLOCKED",
+  "INACTIVE",
+  "PROSPECT",
+]);
+
+export const customerSummarySchema = z.strictObject({
+  id: z.uuid(),
+  erpId: z.string(),
+  name: z.string(),
+  cnpj: z.string(),
+  city: z.string(),
+  state: z.string(),
+  segment: z.string(),
+  status: customerStatusSchema,
+  seller: z.strictObject({ id: z.uuid(), name: z.string() }).nullable(),
+});
+
+export const customerSearchResultSchema = z.strictObject({
+  customers: z.array(customerSummarySchema),
+});
+
+// Why the caller cannot start a new order (RN-02).
+export const NEW_ORDER_BLOCKS = {
+  customerNotActive: "customer-not-active",
+  roleCannotOrder: "role-cannot-order",
+} as const;
+
+// Amounts may be zero or negative: they are shown as the ERP sends them.
+export const customerCardSchema = z.strictObject({
+  ...customerSummarySchema.shape,
+  erpSellerName: z.string().nullable(),
+  credit: z.strictObject({
+    limitCents: z.int(),
+    openCents: z.int(),
+    overdueCents: z.int(),
+    availableCents: z.int(),
+  }),
+  overdueReceivables: z.array(
+    z.strictObject({
+      erpId: z.int(),
+      installment: z.string(),
+      amountCents: z.int(),
+      dueDate: z.iso.date(),
+      daysOverdue: z.int().positive(),
+    }),
+  ),
+  newOrder: z.strictObject({
+    allowed: z.boolean(),
+    reason: z.enum(NEW_ORDER_BLOCKS).nullable(),
+  }),
+  // Reserved for the churn risk band and its main reason (F27).
+  risk: z.null(),
+});
+
+export type CustomerSummary = z.infer<typeof customerSummarySchema>;
+export type CustomerCard = z.infer<typeof customerCardSchema>;
