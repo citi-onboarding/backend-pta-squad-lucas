@@ -1,6 +1,8 @@
 // Pure text rules for the order draft proposal: they turn text copied from a
 // document into numbers and comparable words, and never presume a value.
 
+import { z } from "zod";
+
 import {
   getAvailableCreditCents,
   type CreditReceivable,
@@ -111,14 +113,22 @@ export function descriptionWords(text: string): string[] {
     .filter((word) => word !== "" && !CONNECTING_WORDS.has(word));
 }
 
-export interface OrderLineReading {
-  code: string | null;
-  description: string;
-  quantity: string | null;
-  unit: string | null;
-  unitPrice: string | null;
-  excerpt: string;
-}
+const MAX_LINE_TEXT = 500;
+
+const lineText = z.string().max(MAX_LINE_TEXT);
+
+// The reading of one order line: text copied from the document, never a
+// computed value. The model's final answer is validated with this schema.
+export const orderLineReadingSchema = z.object({
+  code: lineText.nullable(),
+  description: lineText.min(1),
+  quantity: lineText.nullable(),
+  unit: lineText.nullable(),
+  unitPrice: lineText.nullable(),
+  excerpt: lineText.min(1),
+});
+
+export type OrderLineReading = z.infer<typeof orderLineReadingSchema>;
 
 export interface CatalogProduct {
   id: string;

@@ -1088,6 +1088,40 @@ describe("the order lines in the final answer are validated", () => {
     },
   );
 
+  it.each([
+    [
+      "contract",
+      "101 order lines",
+      orderAnswer(
+        Array.from({ length: 101 }, () => orderLine()),
+        { classification: "contract" },
+      ),
+    ],
+    [
+      "other",
+      "an order line with an empty description",
+      orderAnswer([orderLine({ description: "" })], {
+        classification: "other",
+      }),
+    ],
+    [
+      "other",
+      "an order that is not an object",
+      answer({ classification: "other", order: "garbage" }),
+    ],
+  ])(
+    "ignores malformed order lines on a %s answer (%s): one turn, no proposal",
+    async (classification, _label, malformed) => {
+      const model = scriptedModel([malformed]);
+
+      const result = await run(model, { repository: repositoryWithCatalog() });
+
+      expect(model.requests).toHaveLength(1);
+      expect(result.classification).toBe(classification);
+      expect(result.orderProposal).toBeNull();
+    },
+  );
+
   it("accepts a line that states no code, quantity, unit, or price, as null", async () => {
     const result = await run(
       scriptedModel([

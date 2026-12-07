@@ -6,7 +6,7 @@ Defines the draft proposal that a triage builds from a purchase order PDF: the l
 
 ### Requirement: Order proposal in the triage result
 
-When a triage classifies the document as `order`, the `200` body SHALL carry `orderProposal` as an object with the fields `lines`, `items`, `proposedTotalCents`, `customerChecks`, and `alerts`. For any other classification `orderProposal` SHALL be `null`, even when the model sent order lines. Every amount, quantity, status, and alert in it SHALL be computed by code from the lines as written and from stored data, never taken from the model as a computed value (`RN-19`).
+When a triage classifies the document as `order`, the `200` body SHALL carry `orderProposal` as an object with the fields `lines`, `items`, `proposedTotalCents`, `customerChecks`, and `alerts`. For any other classification `orderProposal` SHALL be `null` and any order lines sent by the model SHALL be ignored without validation, even when they are malformed. Every amount, quantity, status, and alert in it SHALL be computed by code from the lines as written and from stored data, never taken from the model as a computed value (`RN-19`).
 
 #### Scenario: Order gets a proposal
 
@@ -17,6 +17,11 @@ When a triage classifies the document as `order`, the `200` body SHALL carry `or
 
 - **WHEN** the classification is `contract` or `other` and the model answer also holds order lines
 - **THEN** `orderProposal` is `null`
+
+#### Scenario: Malformed order lines on another classification are ignored
+
+- **WHEN** the model classifies the document as `contract` and sends an `order` field with 101 lines or an empty description
+- **THEN** the answer is accepted without corrective feedback, no extra turn is used, and `orderProposal` is `null`
 
 #### Scenario: Order with no readable line
 

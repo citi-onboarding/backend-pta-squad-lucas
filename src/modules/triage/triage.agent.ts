@@ -9,6 +9,7 @@ import {
 } from "./triage.tools.js";
 import {
   buildOrderProposal,
+  orderLineReadingSchema,
   type OrderProposal,
 } from "./triage-order-draft.js";
 import {
@@ -113,45 +114,31 @@ export interface TriageAgentParams {
 
 // What the model may answer. Unknown fields are dropped. The model only reports
 // what the document says; it never states a customer decision.
-const MAX_LINE_TEXT = 500;
 const MAX_ORDER_LINES = 100;
 
-const lineText = z.string().max(MAX_LINE_TEXT);
-
-// Every field is text copied from the document, never a computed value.
-const orderLineReadingSchema = z.object({
-  code: lineText.nullable(),
-  description: lineText.min(1),
-  quantity: lineText.nullable(),
-  unit: lineText.nullable(),
-  unitPrice: lineText.nullable(),
-  excerpt: lineText.min(1),
+// The order reading is checked apart, and only for an order: for any other
+// classification the model's `order` is ignored, even when malformed.
+const baseAnswerSchema = z.object({
+  classification: z.enum(["order", "contract", "other"]),
+  reason: z.string().trim().min(1),
+  cnpjs: z.array(z.string()),
+  customerName: z.string().nullable(),
+  notes: z.array(z.string()),
+  order: z.unknown().optional(),
 });
 
-const finalAnswerSchema = z
-  .object({
-    classification: z.enum(["order", "contract", "other"]),
-    reason: z.string().trim().min(1),
-    cnpjs: z.array(z.string()),
-    customerName: z.string().nullable(),
-    notes: z.array(z.string()),
-    order: z
-      .object({
-        lines: z.array(orderLineReadingSchema).max(MAX_ORDER_LINES),
-      })
-      .optional(),
-  })
-  .superRefine((value, context) => {
-    if (value.classification === "order" && value.order === undefined) {
-      context.addIssue({
-        code: "custom",
-        path: ["order"],
-        message: "An order needs order.lines.",
-      });
-    }
-  });
+const orderReadingSchema = z.object({
+  lines: z.array(orderLineReadingSchema).max(MAX_ORDER_LINES),
+});
 
-type FinalAnswer = z.infer<typeof finalAnswerSchema>;
+interface FinalAnswer {
+  classification: "order" | "contract" | "other";
+  reason: string;
+  cnpjs: string[];
+  customerName: string | null;
+  notes: string[];
+  order: z.infer<typeof orderReadingSchema> | null;
+}
 
 const ANSWER_SHAPE =
   "Reply with only one JSON object with the fields classification, reason, cnpjs, customerName, and notes, and for an order also order.lines.";
@@ -171,17 +158,35 @@ function parseFinalAnswer(text: string): ParsedAnswer {
     };
   }
 
-  const parsed = finalAnswerSchema.safeParse(json);
-  if (parsed.success) {
-    return { ok: true, answer: parsed.data };
+  const base = baseAnswerSchema.safeParse(json);
+  const order =
+    base.success && base.data.classification === "order"
+      ? orderReadingSchema.safeParse(base.data.order)
+      : null;
+
+  if (base.success && (order === null || order.success)) {
+    const { classification, reason, cnpjs, customerName, notes } = base.data;
+    return {
+      ok: true,
+      answer: {
+        classification,
+        reason,
+        cnpjs,
+        customerName,
+        notes,
+        order: order?.data ?? null,
+      },
+    };
   }
 
+  const paths = [
+    ...(base.success ? [] : base.error.issues.map((issue) => issue.path)),
+    ...(order === null || order.success
+      ? []
+      : order.error.issues.map((issue) => ["order", ...issue.path])),
+  ];
   const fields = [
-    ...new Set(
-      parsed.error.issues.map(
-        (issue) => issue.path.join(".") || "the answer itself",
-      ),
-    ),
+    ...new Set(paths.map((path) => path.join(".") || "the answer itself")),
   ].join(", ");
   return {
     ok: false,
@@ -210,6 +215,36 @@ function orderConclusion(proposal: OrderProposal): string {
   const read = proposal.lines.length;
   const linked = proposal.lines.filter((line) => line.status === "linked");
   return `Pedido com ${String(read)} linha(s) lida(s): ${String(linked.length)} ligada(s) ao catálogo e ${String(read - linked.length)} para revisão.`;
+}
+
+// Builds the order proposal from the lines as written, the catalog, and the
+// checks of the customers the decision points to, and adds its counts step.
+async function proposeOrder(
+  params: TriageAgentParams,
+  order: FinalAnswer["order"],
+  customer: CustomerDecision,
+  steps: TriageStep[],
+  signal: AbortSignal,
+): Promise<OrderProposal> {
+  const customerIds =
+    customer.match === null
+      ? customer.options.map((option) => option.id)
+      : [customer.match.id];
+  const [catalog, customerChecks] = await untilAborted(
+    Promise.all([
+      params.orderReads.listCatalog(),
+      params.orderReads.readCustomerChecks(customerIds),
+    ]),
+    signal,
+  );
+  const proposal = buildOrderProposal(
+    { lines: order?.lines ?? [] },
+    catalog,
+    customerChecks,
+    params.now(),
+  );
+  steps.push({ kind: "conclusion", description: orderConclusion(proposal) });
+  return proposal;
 }
 
 // Stops waiting for work that does not honor the deadline (a stuck tool or
@@ -330,30 +365,10 @@ async function runLoop(
         },
         { kind: "conclusion", description: customerConclusion(customer) },
       );
-      let orderProposal: OrderProposal | null = null;
-      if (answer.classification === "order") {
-        const customerIds =
-          customer.match === null
-            ? customer.options.map((option) => option.id)
-            : [customer.match.id];
-        const [catalog, customerChecks] = await untilAborted(
-          Promise.all([
-            params.orderReads.listCatalog(),
-            params.orderReads.readCustomerChecks(customerIds),
-          ]),
-          signal,
-        );
-        orderProposal = buildOrderProposal(
-          { lines: answer.order?.lines ?? [] },
-          catalog,
-          customerChecks,
-          params.now(),
-        );
-        steps.push({
-          kind: "conclusion",
-          description: orderConclusion(orderProposal),
-        });
-      }
+      const orderProposal =
+        answer.classification === "order"
+          ? await proposeOrder(params, answer.order, customer, steps, signal)
+          : null;
       // A result that became ready only after the deadline is never returned.
       signal.throwIfAborted();
       return {
