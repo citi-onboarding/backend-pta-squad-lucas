@@ -79,3 +79,34 @@ describe("customer rules by role", () => {
     },
   );
 });
+
+it("includes the calculated risk when reading a customer card", async () => {
+  const calculatedAt = new Date("2026-11-23T06:00:00.000Z");
+  const storedCustomer = {
+    id: CUSTOMER_ID,
+    erpId: "C0001",
+    name: "Test customer",
+    cnpj: "00000000000001",
+    city: "Recife",
+    state: "PE",
+    segment: "Retail",
+    status: "ACTIVE" as const,
+    seller: null,
+    erpSellerName: null,
+    creditLimitCents: 0,
+    receivables: [],
+    risk: { band: "HIGH" as const, mainReason: "Comprou menos.", calculatedAt },
+  };
+  const repository: CustomersRepository = {
+    searchCustomers: () => Promise.resolve([]),
+    findCustomer: () => Promise.resolve(storedCustomer),
+  };
+  const service = new CustomersService(repository, () => calculatedAt);
+
+  const card = await service.readCard(reader("MANAGER"), CUSTOMER_ID);
+  expect(card.risk).toEqual({
+    band: "HIGH",
+    mainReason: "Comprou menos.",
+    calculatedAt: calculatedAt.toISOString(),
+  });
+});

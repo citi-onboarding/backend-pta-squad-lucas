@@ -73,8 +73,13 @@ export const customerCardSchema = z.strictObject({
     allowed: z.boolean(),
     reason: z.enum(NEW_ORDER_BLOCKS).nullable(),
   }),
-  // Reserved for the churn risk band and its main reason (F27).
-  risk: z.null(),
+  risk: z
+    .strictObject({
+      band: z.enum(["HIGH", "MEDIUM", "LOW"]),
+      mainReason: z.string(),
+      calculatedAt: z.iso.datetime(),
+    })
+    .nullable(),
 });
 
 export type CustomerSummary = z.infer<typeof customerSummarySchema>;

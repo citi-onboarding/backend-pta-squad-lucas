@@ -71,8 +71,8 @@ export class PrismaCustomersRepository implements CustomersRepository {
     });
   }
 
-  findCustomer(scope: CustomerScope, customerId: string) {
-    return this.database.customer.findFirst({
+  async findCustomer(scope: CustomerScope, customerId: string) {
+    const customer = await this.database.customer.findFirst({
       where: { ...portfolioFilter(scope), id: customerId },
       select: {
         ...summarySelect,
@@ -81,5 +81,11 @@ export class PrismaCustomersRepository implements CustomersRepository {
         receivables: unpaidReceivables,
       },
     });
+    if (!customer) return null;
+    const risk = await this.database.churnRisk.findUnique({
+      where: { customerCode: customer.erpId },
+      select: { band: true, mainReason: true, calculatedAt: true },
+    });
+    return { ...customer, risk };
   }
 }

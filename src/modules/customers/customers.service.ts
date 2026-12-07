@@ -29,6 +29,11 @@ export interface StoredCustomer extends CustomerSummary {
   creditLimitCents: number;
   // Only the unpaid ones.
   receivables: CardReceivable[];
+  risk?:
+    | (Omit<NonNullable<CustomerCard["risk"]>, "calculatedAt"> & {
+        calculatedAt: Date;
+      })
+    | null;
 }
 
 export interface CustomersRepository {
@@ -128,7 +133,7 @@ function overdueList(
 }
 
 function toCard(
-  { creditLimitCents, receivables, ...customer }: StoredCustomer,
+  { creditLimitCents, receivables, risk, ...customer }: StoredCustomer,
   reader: CustomerReader,
   now: Date,
 ): CustomerCard {
@@ -143,7 +148,9 @@ function toCard(
     },
     overdueReceivables: overdueList(overdue),
     newOrder: newOrderFor(reader, customer.status),
-    risk: null,
+    risk: risk
+      ? { ...risk, calculatedAt: risk.calculatedAt.toISOString() }
+      : null,
   };
 }
 

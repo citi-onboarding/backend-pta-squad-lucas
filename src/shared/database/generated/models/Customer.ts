@@ -284,6 +284,7 @@ export type CustomerWhereInput = {
   receivables?: Prisma.ReceivableListRelationFilter
   orders?: Prisma.OrderListRelationFilter
   contracts?: Prisma.ContractListRelationFilter
+  churnContacts?: Prisma.ChurnContactListRelationFilter
 }
 
 export type CustomerOrderByWithRelationInput = {
@@ -304,6 +305,7 @@ export type CustomerOrderByWithRelationInput = {
   receivables?: Prisma.ReceivableOrderByRelationAggregateInput
   orders?: Prisma.OrderOrderByRelationAggregateInput
   contracts?: Prisma.ContractOrderByRelationAggregateInput
+  churnContacts?: Prisma.ChurnContactOrderByRelationAggregateInput
 }
 
 export type CustomerWhereUniqueInput = Prisma.AtLeast<{
@@ -327,6 +329,7 @@ export type CustomerWhereUniqueInput = Prisma.AtLeast<{
   receivables?: Prisma.ReceivableListRelationFilter
   orders?: Prisma.OrderListRelationFilter
   contracts?: Prisma.ContractListRelationFilter
+  churnContacts?: Prisma.ChurnContactListRelationFilter
 }, "id" | "erpId">
 
 export type CustomerOrderByWithAggregationInput = {
@@ -386,6 +389,7 @@ export type CustomerCreateInput = {
   receivables?: Prisma.ReceivableCreateNestedManyWithoutCustomerInput
   orders?: Prisma.OrderCreateNestedManyWithoutCustomerInput
   contracts?: Prisma.ContractCreateNestedManyWithoutCustomerInput
+  churnContacts?: Prisma.ChurnContactCreateNestedManyWithoutCustomerInput
 }
 
 export type CustomerUncheckedCreateInput = {
@@ -405,6 +409,7 @@ export type CustomerUncheckedCreateInput = {
   receivables?: Prisma.ReceivableUncheckedCreateNestedManyWithoutCustomerInput
   orders?: Prisma.OrderUncheckedCreateNestedManyWithoutCustomerInput
   contracts?: Prisma.ContractUncheckedCreateNestedManyWithoutCustomerInput
+  churnContacts?: Prisma.ChurnContactUncheckedCreateNestedManyWithoutCustomerInput
 }
 
 export type CustomerUpdateInput = {
@@ -424,6 +429,7 @@ export type CustomerUpdateInput = {
   receivables?: Prisma.ReceivableUpdateManyWithoutCustomerNestedInput
   orders?: Prisma.OrderUpdateManyWithoutCustomerNestedInput
   contracts?: Prisma.ContractUpdateManyWithoutCustomerNestedInput
+  churnContacts?: Prisma.ChurnContactUpdateManyWithoutCustomerNestedInput
 }
 
 export type CustomerUncheckedUpdateInput = {
@@ -443,6 +449,7 @@ export type CustomerUncheckedUpdateInput = {
   receivables?: Prisma.ReceivableUncheckedUpdateManyWithoutCustomerNestedInput
   orders?: Prisma.OrderUncheckedUpdateManyWithoutCustomerNestedInput
   contracts?: Prisma.ContractUncheckedUpdateManyWithoutCustomerNestedInput
+  churnContacts?: Prisma.ChurnContactUncheckedUpdateManyWithoutCustomerNestedInput
 }
 
 export type CustomerCreateManyInput = {
@@ -659,6 +666,20 @@ export type CustomerUpdateOneRequiredWithoutContractsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.CustomerUpdateToOneWithWhereWithoutContractsInput, Prisma.CustomerUpdateWithoutContractsInput>, Prisma.CustomerUncheckedUpdateWithoutContractsInput>
 }
 
+export type CustomerCreateNestedOneWithoutChurnContactsInput = {
+  create?: Prisma.XOR<Prisma.CustomerCreateWithoutChurnContactsInput, Prisma.CustomerUncheckedCreateWithoutChurnContactsInput>
+  connectOrCreate?: Prisma.CustomerCreateOrConnectWithoutChurnContactsInput
+  connect?: Prisma.CustomerWhereUniqueInput
+}
+
+export type CustomerUpdateOneRequiredWithoutChurnContactsNestedInput = {
+  create?: Prisma.XOR<Prisma.CustomerCreateWithoutChurnContactsInput, Prisma.CustomerUncheckedCreateWithoutChurnContactsInput>
+  connectOrCreate?: Prisma.CustomerCreateOrConnectWithoutChurnContactsInput
+  upsert?: Prisma.CustomerUpsertWithoutChurnContactsInput
+  connect?: Prisma.CustomerWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.CustomerUpdateToOneWithWhereWithoutChurnContactsInput, Prisma.CustomerUpdateWithoutChurnContactsInput>, Prisma.CustomerUncheckedUpdateWithoutChurnContactsInput>
+}
+
 export type CustomerCreateWithoutSellerInput = {
   id?: string
   erpId: string
@@ -675,6 +696,7 @@ export type CustomerCreateWithoutSellerInput = {
   receivables?: Prisma.ReceivableCreateNestedManyWithoutCustomerInput
   orders?: Prisma.OrderCreateNestedManyWithoutCustomerInput
   contracts?: Prisma.ContractCreateNestedManyWithoutCustomerInput
+  churnContacts?: Prisma.ChurnContactCreateNestedManyWithoutCustomerInput
 }
 
 export type CustomerUncheckedCreateWithoutSellerInput = {
@@ -693,6 +715,7 @@ export type CustomerUncheckedCreateWithoutSellerInput = {
   receivables?: Prisma.ReceivableUncheckedCreateNestedManyWithoutCustomerInput
   orders?: Prisma.OrderUncheckedCreateNestedManyWithoutCustomerInput
   contracts?: Prisma.ContractUncheckedCreateNestedManyWithoutCustomerInput
+  churnContacts?: Prisma.ChurnContactUncheckedCreateNestedManyWithoutCustomerInput
 }
 
 export type CustomerCreateOrConnectWithoutSellerInput = {
@@ -756,6 +779,7 @@ export type CustomerCreateWithoutReceivablesInput = {
   seller?: Prisma.UserCreateNestedOneWithoutCustomersInput
   orders?: Prisma.OrderCreateNestedManyWithoutCustomerInput
   contracts?: Prisma.ContractCreateNestedManyWithoutCustomerInput
+  churnContacts?: Prisma.ChurnContactCreateNestedManyWithoutCustomerInput
 }
 
 export type CustomerUncheckedCreateWithoutReceivablesInput = {
@@ -774,6 +798,7 @@ export type CustomerUncheckedCreateWithoutReceivablesInput = {
   updatedAt?: Date | string
   orders?: Prisma.OrderUncheckedCreateNestedManyWithoutCustomerInput
   contracts?: Prisma.ContractUncheckedCreateNestedManyWithoutCustomerInput
+  churnContacts?: Prisma.ChurnContactUncheckedCreateNestedManyWithoutCustomerInput
 }
 
 export type CustomerCreateOrConnectWithoutReceivablesInput = {
@@ -808,6 +833,7 @@ export type CustomerUpdateWithoutReceivablesInput = {
   seller?: Prisma.UserUpdateOneWithoutCustomersNestedInput
   orders?: Prisma.OrderUpdateManyWithoutCustomerNestedInput
   contracts?: Prisma.ContractUpdateManyWithoutCustomerNestedInput
+  churnContacts?: Prisma.ChurnContactUpdateManyWithoutCustomerNestedInput
 }
 
 export type CustomerUncheckedUpdateWithoutReceivablesInput = {
@@ -826,6 +852,7 @@ export type CustomerUncheckedUpdateWithoutReceivablesInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   orders?: Prisma.OrderUncheckedUpdateManyWithoutCustomerNestedInput
   contracts?: Prisma.ContractUncheckedUpdateManyWithoutCustomerNestedInput
+  churnContacts?: Prisma.ChurnContactUncheckedUpdateManyWithoutCustomerNestedInput
 }
 
 export type CustomerCreateWithoutOrdersInput = {
@@ -844,6 +871,7 @@ export type CustomerCreateWithoutOrdersInput = {
   seller?: Prisma.UserCreateNestedOneWithoutCustomersInput
   receivables?: Prisma.ReceivableCreateNestedManyWithoutCustomerInput
   contracts?: Prisma.ContractCreateNestedManyWithoutCustomerInput
+  churnContacts?: Prisma.ChurnContactCreateNestedManyWithoutCustomerInput
 }
 
 export type CustomerUncheckedCreateWithoutOrdersInput = {
@@ -862,6 +890,7 @@ export type CustomerUncheckedCreateWithoutOrdersInput = {
   updatedAt?: Date | string
   receivables?: Prisma.ReceivableUncheckedCreateNestedManyWithoutCustomerInput
   contracts?: Prisma.ContractUncheckedCreateNestedManyWithoutCustomerInput
+  churnContacts?: Prisma.ChurnContactUncheckedCreateNestedManyWithoutCustomerInput
 }
 
 export type CustomerCreateOrConnectWithoutOrdersInput = {
@@ -896,6 +925,7 @@ export type CustomerUpdateWithoutOrdersInput = {
   seller?: Prisma.UserUpdateOneWithoutCustomersNestedInput
   receivables?: Prisma.ReceivableUpdateManyWithoutCustomerNestedInput
   contracts?: Prisma.ContractUpdateManyWithoutCustomerNestedInput
+  churnContacts?: Prisma.ChurnContactUpdateManyWithoutCustomerNestedInput
 }
 
 export type CustomerUncheckedUpdateWithoutOrdersInput = {
@@ -914,6 +944,7 @@ export type CustomerUncheckedUpdateWithoutOrdersInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   receivables?: Prisma.ReceivableUncheckedUpdateManyWithoutCustomerNestedInput
   contracts?: Prisma.ContractUncheckedUpdateManyWithoutCustomerNestedInput
+  churnContacts?: Prisma.ChurnContactUncheckedUpdateManyWithoutCustomerNestedInput
 }
 
 export type CustomerCreateWithoutContractsInput = {
@@ -932,6 +963,7 @@ export type CustomerCreateWithoutContractsInput = {
   seller?: Prisma.UserCreateNestedOneWithoutCustomersInput
   receivables?: Prisma.ReceivableCreateNestedManyWithoutCustomerInput
   orders?: Prisma.OrderCreateNestedManyWithoutCustomerInput
+  churnContacts?: Prisma.ChurnContactCreateNestedManyWithoutCustomerInput
 }
 
 export type CustomerUncheckedCreateWithoutContractsInput = {
@@ -950,6 +982,7 @@ export type CustomerUncheckedCreateWithoutContractsInput = {
   updatedAt?: Date | string
   receivables?: Prisma.ReceivableUncheckedCreateNestedManyWithoutCustomerInput
   orders?: Prisma.OrderUncheckedCreateNestedManyWithoutCustomerInput
+  churnContacts?: Prisma.ChurnContactUncheckedCreateNestedManyWithoutCustomerInput
 }
 
 export type CustomerCreateOrConnectWithoutContractsInput = {
@@ -984,6 +1017,7 @@ export type CustomerUpdateWithoutContractsInput = {
   seller?: Prisma.UserUpdateOneWithoutCustomersNestedInput
   receivables?: Prisma.ReceivableUpdateManyWithoutCustomerNestedInput
   orders?: Prisma.OrderUpdateManyWithoutCustomerNestedInput
+  churnContacts?: Prisma.ChurnContactUpdateManyWithoutCustomerNestedInput
 }
 
 export type CustomerUncheckedUpdateWithoutContractsInput = {
@@ -1002,6 +1036,99 @@ export type CustomerUncheckedUpdateWithoutContractsInput = {
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   receivables?: Prisma.ReceivableUncheckedUpdateManyWithoutCustomerNestedInput
   orders?: Prisma.OrderUncheckedUpdateManyWithoutCustomerNestedInput
+  churnContacts?: Prisma.ChurnContactUncheckedUpdateManyWithoutCustomerNestedInput
+}
+
+export type CustomerCreateWithoutChurnContactsInput = {
+  id?: string
+  erpId: string
+  name: string
+  cnpj: string
+  city: string
+  state: string
+  segment: string
+  status: $Enums.CustomerStatus
+  creditLimitCents: number
+  erpSellerName?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  seller?: Prisma.UserCreateNestedOneWithoutCustomersInput
+  receivables?: Prisma.ReceivableCreateNestedManyWithoutCustomerInput
+  orders?: Prisma.OrderCreateNestedManyWithoutCustomerInput
+  contracts?: Prisma.ContractCreateNestedManyWithoutCustomerInput
+}
+
+export type CustomerUncheckedCreateWithoutChurnContactsInput = {
+  id?: string
+  erpId: string
+  name: string
+  cnpj: string
+  city: string
+  state: string
+  segment: string
+  status: $Enums.CustomerStatus
+  creditLimitCents: number
+  erpSellerName?: string | null
+  sellerId?: string | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  receivables?: Prisma.ReceivableUncheckedCreateNestedManyWithoutCustomerInput
+  orders?: Prisma.OrderUncheckedCreateNestedManyWithoutCustomerInput
+  contracts?: Prisma.ContractUncheckedCreateNestedManyWithoutCustomerInput
+}
+
+export type CustomerCreateOrConnectWithoutChurnContactsInput = {
+  where: Prisma.CustomerWhereUniqueInput
+  create: Prisma.XOR<Prisma.CustomerCreateWithoutChurnContactsInput, Prisma.CustomerUncheckedCreateWithoutChurnContactsInput>
+}
+
+export type CustomerUpsertWithoutChurnContactsInput = {
+  update: Prisma.XOR<Prisma.CustomerUpdateWithoutChurnContactsInput, Prisma.CustomerUncheckedUpdateWithoutChurnContactsInput>
+  create: Prisma.XOR<Prisma.CustomerCreateWithoutChurnContactsInput, Prisma.CustomerUncheckedCreateWithoutChurnContactsInput>
+  where?: Prisma.CustomerWhereInput
+}
+
+export type CustomerUpdateToOneWithWhereWithoutChurnContactsInput = {
+  where?: Prisma.CustomerWhereInput
+  data: Prisma.XOR<Prisma.CustomerUpdateWithoutChurnContactsInput, Prisma.CustomerUncheckedUpdateWithoutChurnContactsInput>
+}
+
+export type CustomerUpdateWithoutChurnContactsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  erpId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  cnpj?: Prisma.StringFieldUpdateOperationsInput | string
+  city?: Prisma.StringFieldUpdateOperationsInput | string
+  state?: Prisma.StringFieldUpdateOperationsInput | string
+  segment?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
+  erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  seller?: Prisma.UserUpdateOneWithoutCustomersNestedInput
+  receivables?: Prisma.ReceivableUpdateManyWithoutCustomerNestedInput
+  orders?: Prisma.OrderUpdateManyWithoutCustomerNestedInput
+  contracts?: Prisma.ContractUpdateManyWithoutCustomerNestedInput
+}
+
+export type CustomerUncheckedUpdateWithoutChurnContactsInput = {
+  id?: Prisma.StringFieldUpdateOperationsInput | string
+  erpId?: Prisma.StringFieldUpdateOperationsInput | string
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  cnpj?: Prisma.StringFieldUpdateOperationsInput | string
+  city?: Prisma.StringFieldUpdateOperationsInput | string
+  state?: Prisma.StringFieldUpdateOperationsInput | string
+  segment?: Prisma.StringFieldUpdateOperationsInput | string
+  status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
+  creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
+  erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sellerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  receivables?: Prisma.ReceivableUncheckedUpdateManyWithoutCustomerNestedInput
+  orders?: Prisma.OrderUncheckedUpdateManyWithoutCustomerNestedInput
+  contracts?: Prisma.ContractUncheckedUpdateManyWithoutCustomerNestedInput
 }
 
 export type CustomerCreateManySellerInput = {
@@ -1035,6 +1162,7 @@ export type CustomerUpdateWithoutSellerInput = {
   receivables?: Prisma.ReceivableUpdateManyWithoutCustomerNestedInput
   orders?: Prisma.OrderUpdateManyWithoutCustomerNestedInput
   contracts?: Prisma.ContractUpdateManyWithoutCustomerNestedInput
+  churnContacts?: Prisma.ChurnContactUpdateManyWithoutCustomerNestedInput
 }
 
 export type CustomerUncheckedUpdateWithoutSellerInput = {
@@ -1053,6 +1181,7 @@ export type CustomerUncheckedUpdateWithoutSellerInput = {
   receivables?: Prisma.ReceivableUncheckedUpdateManyWithoutCustomerNestedInput
   orders?: Prisma.OrderUncheckedUpdateManyWithoutCustomerNestedInput
   contracts?: Prisma.ContractUncheckedUpdateManyWithoutCustomerNestedInput
+  churnContacts?: Prisma.ChurnContactUncheckedUpdateManyWithoutCustomerNestedInput
 }
 
 export type CustomerUncheckedUpdateManyWithoutSellerInput = {
@@ -1079,12 +1208,14 @@ export type CustomerCountOutputType = {
   receivables: number
   orders: number
   contracts: number
+  churnContacts: number
 }
 
 export type CustomerCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   receivables?: boolean | CustomerCountOutputTypeCountReceivablesArgs
   orders?: boolean | CustomerCountOutputTypeCountOrdersArgs
   contracts?: boolean | CustomerCountOutputTypeCountContractsArgs
+  churnContacts?: boolean | CustomerCountOutputTypeCountChurnContactsArgs
 }
 
 /**
@@ -1118,6 +1249,13 @@ export type CustomerCountOutputTypeCountContractsArgs<ExtArgs extends runtime.Ty
   where?: Prisma.ContractWhereInput
 }
 
+/**
+ * CustomerCountOutputType without action
+ */
+export type CustomerCountOutputTypeCountChurnContactsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.ChurnContactWhereInput
+}
+
 
 export type CustomerSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -1137,6 +1275,7 @@ export type CustomerSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   receivables?: boolean | Prisma.Customer$receivablesArgs<ExtArgs>
   orders?: boolean | Prisma.Customer$ordersArgs<ExtArgs>
   contracts?: boolean | Prisma.Customer$contractsArgs<ExtArgs>
+  churnContacts?: boolean | Prisma.Customer$churnContactsArgs<ExtArgs>
   _count?: boolean | Prisma.CustomerCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["customer"]>
 
@@ -1196,6 +1335,7 @@ export type CustomerInclude<ExtArgs extends runtime.Types.Extensions.InternalArg
   receivables?: boolean | Prisma.Customer$receivablesArgs<ExtArgs>
   orders?: boolean | Prisma.Customer$ordersArgs<ExtArgs>
   contracts?: boolean | Prisma.Customer$contractsArgs<ExtArgs>
+  churnContacts?: boolean | Prisma.Customer$churnContactsArgs<ExtArgs>
   _count?: boolean | Prisma.CustomerCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type CustomerIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -1212,6 +1352,7 @@ export type $CustomerPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     receivables: Prisma.$ReceivablePayload<ExtArgs>[]
     orders: Prisma.$OrderPayload<ExtArgs>[]
     contracts: Prisma.$ContractPayload<ExtArgs>[]
+    churnContacts: Prisma.$ChurnContactPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
@@ -1625,6 +1766,7 @@ export interface Prisma__CustomerClient<T, Null = never, ExtArgs extends runtime
   receivables<T extends Prisma.Customer$receivablesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Customer$receivablesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ReceivablePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   orders<T extends Prisma.Customer$ordersArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Customer$ordersArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$OrderPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   contracts<T extends Prisma.Customer$contractsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Customer$contractsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ContractPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  churnContacts<T extends Prisma.Customer$churnContactsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Customer$churnContactsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ChurnContactPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -2156,6 +2298,30 @@ export type Customer$contractsArgs<ExtArgs extends runtime.Types.Extensions.Inte
   take?: number
   skip?: number
   distinct?: Prisma.ContractScalarFieldEnum | Prisma.ContractScalarFieldEnum[]
+}
+
+/**
+ * Customer.churnContacts
+ */
+export type Customer$churnContactsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the ChurnContact
+   */
+  select?: Prisma.ChurnContactSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the ChurnContact
+   */
+  omit?: Prisma.ChurnContactOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.ChurnContactInclude<ExtArgs> | null
+  where?: Prisma.ChurnContactWhereInput
+  orderBy?: Prisma.ChurnContactOrderByWithRelationInput | Prisma.ChurnContactOrderByWithRelationInput[]
+  cursor?: Prisma.ChurnContactWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.ChurnContactScalarFieldEnum | Prisma.ChurnContactScalarFieldEnum[]
 }
 
 /**

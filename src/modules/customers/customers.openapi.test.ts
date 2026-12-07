@@ -68,7 +68,15 @@ function expectCardFields(card: SchemaNode) {
     "role-cannot-order",
     null,
   ]);
-  expect(card.properties?.risk?.type).toBe("null");
+  expect(card.properties?.risk).toMatchObject({
+    type: ["object", "null"],
+    required: ["band", "mainReason", "calculatedAt"],
+    properties: {
+      band: { enum: ["HIGH", "MEDIUM", "LOW"] },
+      mainReason: { type: "string" },
+      calculatedAt: { type: "string", format: "date-time" },
+    },
+  });
 }
 
 function searchOperation() {
@@ -121,7 +129,7 @@ describe("customer card OpenAPI contract", () => {
     return createOpenApiDocument().paths?.["/api/v1/customers/{id}"]?.get;
   }
 
-  it("documents GET /api/v1/customers/{id} with the card fields and an empty risk", () => {
+  it("documents GET /api/v1/customers/{id} with calculated or null risk", () => {
     const operation = cardOperation();
 
     expect(operation).toBeDefined();

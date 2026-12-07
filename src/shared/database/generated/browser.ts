@@ -98,6 +98,11 @@ export type ChurnFeature = Prisma.ChurnFeatureModel
  */
 export type ChurnRisk = Prisma.ChurnRiskModel
 /**
+ * Model ChurnContact
+ * 
+ */
+export type ChurnContact = Prisma.ChurnContactModel
+/**
  * Model UnreadDocument
  * 
  */
