@@ -89,6 +89,16 @@ Both changes modify "Triage result of a readable PDF" and touch `triage.agent.ts
 - It writes a Markdown report (to `--out`, otherwise to the output) with: (a) a summary table with file, classification, customer outcome with the name, lines, linked, to choose, for review by reason, sums to confirm, alert codes, seconds, and an empty "Conferido" column for the owner to mark whether the items were linked correctly; (b) one section per order file, one row per line with the written description, quantity and unit, status, and the linked code or the candidates; (c) the failures per file (HTTP status and problem title), without stopping the other files.
 - The Markdown assembly is a pure function, tested without a network. HTTP goes through an injected `fetch`, and the folder reading through an injected reader, so the tests use no server, no file system, and no provider.
 
+### D11. Local server with a simulated model (local tool, approved by the owner)
+
+`pnpm triage:simulated-server <pdf-folder> <readings-folder>` starts the real API with a simulated model, so the sample table and the demonstration can be produced without calling any provider. It is a local tool in `scripts/` (a thin entry plus a testable library, as in D10), so it has no requirement in the specs and never runs in CI.
+
+- **No secret is used.** The entry never imports `dotenv`, never opens a `.env` file, never imports the `env` singleton, and never reads `ANTHROPIC_*` or the ERP key. It builds the environment itself from the shell (`DATABASE_URL`, `SERVER_PORT`, `SERVER_HOST`, and the like) and fills the ERP settings with unused placeholders (`ERP_API_URL=https://erp.invalid`, a placeholder key). The ERP synchronization is off, so no ERP request is made.
+- **Readings live outside the repository.** Each `<pdf name without extension>.json` in the readings folder holds the transcribed reading of that PDF, in the shape of the agent's final answer (`classification`, `reason`, `cnpjs`, `customerName`, `notes`, `order.lines`), validated with Zod.
+- At start, it reads each PDF, computes the SHA-256 of its bytes, and pairs it with its reading. It refuses to start, naming the file, when a PDF has no reading or a reading is invalid.
+- `createApp` receives `triageModel` set to a simulated `AgentModelClient`. It finds the `DocumentBlock` of the first user message, hashes the decoded base64, and answers one `TextBlock` with the reading as JSON, calling no tool. For an unknown document it answers `classification: "other"` with the reason "No simulated reading for this document.". It honors the abort signal.
+- Everything after the model (customer decision, catalog linking, alerts, grouping, schema validation, steps) is the real code over the real database, which is what the sample table and the demonstration need to show.
+
 ## Risks / Trade-offs
 
 - [Word rule too strict for free text, such as "fio" written for "cabo", or a size written as "2.5"] → the line becomes `not_found` and the seller adds it in the builder. The sample-report script (follow-up) measures accuracy on the 12 orders. Changing the rule is a spec change.
