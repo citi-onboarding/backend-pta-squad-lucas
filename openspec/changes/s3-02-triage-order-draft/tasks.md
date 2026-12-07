@@ -45,7 +45,8 @@ Every cycle below follows the strict Red-Green-Refactor flow of `AGENTS.md`: the
 
 ## 6. Consolidation
 
-- [ ] 6.1 Run the gates in CI order and record the output: `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`.
+- [x] 6.1 Run the gates in CI order and record the output: `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm test:integration`, and `pnpm build`.
+  - Gates evidence (2026-12-07, base `origin/develop` `d394102`, HEAD `c10676c`; `test:container` does not apply: no Dockerfile, migration, or health change; no UI): `pnpm format:check`: all files formatted. `pnpm verify`: typecheck, lint, unit tests (60 files, 881 tests), architecture test, `spec:validate` (28 passed, including `change/s3-02-triage-order-draft`), `openapi:check`, and `skills:check` all passed. `pnpm test:coverage`: 60 files, 881 tests passed; statements 97.79%, branches 95.5%, functions 98.43%, lines 97.71%, above the thresholds. `pnpm test:integration` (the whole suite): 34 files, 617 tests passed, including the 7 files of other modules that failed in an unfiltered default-config run (that run mixed integration files into the unit config and started many containers at once; they pass under the repo script). `pnpm build`: passed. No format fixes were needed.
 - [ ] 6.2 Write `docs/changes/s3-02-triage-order-draft.md` from `docs/templates/change.md` and evaluate the ADR for design D1 and D3 (`citi-close-change`).
 - [ ] 6.3 Rebase on `develop` if S3-04 merged first, following design D9, and run the gates again.
 - [ ] 6.4 Prepare the pull request (`citi-prepare-pr`) with the table of the 12 sample orders and the GIF from the web change. Push and open it only at the owner's request.
