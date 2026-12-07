@@ -29,8 +29,12 @@ repeated products grouped, and alerts for the seller to review (F19, `RN-10`,
   back with corrective feedback that names the field and repeats no content.
   `MAX_OUTPUT_TOKENS` rises from 4096 to 8192.
 - `src/modules/triage/triage-order-draft.ts` holds the pure rules:
-  `readQuantity`, `readPrintedPriceCents`, `unitsMatch`, `descriptionWords`, and
-  `buildOrderProposal(reading, catalog, customers, today)`.
+  `readQuantity`, `readPrintedPriceCents`, `unitsMatch`, `descriptionWords`,
+  `writtenDescriptionWords`, `wordMatches`, and
+  `buildOrderProposal(reading, catalog, customers, today)`. The word rule drops
+  the text in parentheses of the written description (`writtenDescriptionWords`)
+  and lets a written word match a product word that begins with it, also
+  without a final plural "es" or "s" (`wordMatches`).
 - Two new triage reads in `triage.repository.ts`: `listCatalog` (every product,
   by ERP code, capped at 1000) and `readCustomerChecks` (status, limit, and
   unpaid receivables of the decided customers, in the portfolio scope).
@@ -49,8 +53,12 @@ tools are unchanged.
   one `status`, its quantity and printed price converted by code, `priceDiffers`,
   and its candidates ordered by product code.
 - A line links by the written code (case and spaces ignored), otherwise by
-  description words (accents, case, and connecting words ignored; each word must
-  start a product word). More than 10 candidates is `not_found` with none listed.
+  description words (accents, case, and connecting words ignored; text in
+  parentheses of the written description dropped; each word must begin a product
+  word, with or without a final plural "es" or "s": "disjuntores caixa moldada
+  100A" links "Disjuntor caixa moldada 100A", and "Lâmpada LED bulbo 9W (cx)"
+  links "Lâmpada LED bulbo 9W"). More than 10 candidates is `not_found` with none
+  listed.
 - Status precedence: `not_found`, `needs_choice`, `inactive_product`,
   `unit_mismatch` (unit groups UN, M, RL, CX), `invalid_quantity`, `linked`.
   A quantity is converted only when it is a whole positive number in digits
@@ -90,13 +98,14 @@ tools are unchanged.
 
 ## Validations executed
 
-On 2026-12-07, base `origin/develop` `d394102`, HEAD `c10676c`:
+On 2026-12-07, base `origin/develop` `d394102`, HEAD `da0a134` plus the
+uncommitted review fixes (documents, OpenAPI text, one integration assertion):
 
 - `pnpm format:check`: all matched files use Prettier code style.
-- `pnpm verify`: typecheck, lint, unit tests (60 files, 881 tests passed),
-  architecture test, `spec:validate` (28 passed, 0 failed, including
+- `pnpm verify`: typecheck, lint, unit tests (62 files, 948 tests passed),
+  architecture test (3 passed), `spec:validate` (28 passed, 0 failed, including
   `change/s3-02-triage-order-draft`), `openapi:check`, and `skills:check`.
-- `pnpm test:coverage`: 60 files, 881 tests passed; statements 97.79%, branches
+- `pnpm test:coverage`: 62 files, 948 tests passed; statements 97.79%, branches
   95.5%, functions 98.43%, lines 97.71%.
 - `pnpm test:integration`: 34 files, 617 tests passed.
 - `pnpm build`: passed.
@@ -121,6 +130,20 @@ Upload an order PDF to `POST /api/v1/triage` with a seller or manager session.
 To confirm, the web creates the draft with `POST /api/v1/orders` and sends the
 reviewed items with `PUT /api/v1/orders/{id}/items`.
 
+Two local tools in `scripts/` help to check the proposal. Neither runs in CI.
+
+- `pnpm triage:sample-report <folder> [--out <file.md>]` signs in to a running
+  API (`TRIAGE_REPORT_EMAIL`, `TRIAGE_REPORT_PASSWORD`, optional
+  `TRIAGE_REPORT_BASE_URL`, never printed), sends each PDF of the folder one at a
+  time to `POST /api/v1/triage`, and writes a Markdown table with a section per
+  order. It calls the real provider only when a person runs it by hand against an
+  API that has one.
+- `pnpm triage:simulated-server <pdf-folder> <readings-folder>` starts the API
+  with a simulated model that answers readings transcribed from the PDFs (one
+  `<pdf name>.json` each, kept outside the repository). It uses no key: it loads
+  no `.env`, removes `ANTHROPIC_*`, uses placeholders for the ERP, and keeps the
+  ERP synchronization off. It needs `DATABASE_URL` in the shell.
+
 ## Implementation notes
 
 - The word rule is strict on purpose: a line that cannot be linked safely is
@@ -128,3 +151,6 @@ reviewed items with `PUT /api/v1/orders/{id}/items`.
 - The catalog read is capped at 1000 products.
 - A `needs_choice` quantity is kept so the web can use it once a candidate is
   chosen; the web repeats the grouping rule at that moment.
+- Sample result: the 12 simulated sample orders (catalog of the sample
+  spreadsheet) gave 65 of 67 lines linked and 2 legitimate lines left for review.
+  The table is kept outside the repository and goes in the pull request.

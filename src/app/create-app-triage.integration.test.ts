@@ -910,6 +910,7 @@ describe("the order proposal of a triage, from the real catalog and customers", 
     );
     const app = buildApp(true);
     const before = await snapshot();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
 
     const response = await triageAs(app, authorization);
 
@@ -952,6 +953,16 @@ describe("the order proposal of a triage, from the real catalog and customers", 
     expect(sent).not.toContain(active.description);
     expect(sent).not.toContain(active.id);
     expect(sent).not.toContain(String(customer.receivable.amountCents));
+    // The proposal never reaches the ERP.
+    const erpUrl = createTestEnvironment().ERP_API_URL;
+    const urls = fetchSpy.mock.calls.map(([input]) =>
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url,
+    );
+    expect(urls.filter((url) => url.startsWith(erpUrl))).toEqual([]);
   });
 
   it("answers null for a contract that carries order lines", async () => {

@@ -14,9 +14,9 @@ openApiRegistry.registerPath({
   path: "/api/v1/triage",
   tags: ["Document triage"],
   summary:
-    "Classify an uploaded PDF and propose its customer (sellers and managers only)",
+    "Classify an uploaded PDF, propose its customer and, for an order, a draft order proposal (sellers and managers only)",
   description:
-    "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. Nothing read from the document is saved.",
+    "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. For a purchase order it also answers `orderProposal`: the lines as written, linked to the catalog by code with a review status, the proposed items with the ERP price, and the customer alerts; it is `null` for any other document. Nothing read from the document is saved and the ERP is not called.",
   security: sessionSecurity,
   request: {
     body: {
