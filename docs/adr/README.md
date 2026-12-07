@@ -23,6 +23,7 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 | Number | Title                                                                                                                                    | Status   | Superseded by |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------- |
+| 0016   | [Triage proposes order drafts and code links lines to the catalog](0016-triage-proposes-and-code-links-the-catalog.md)                   | Proposed | —             |
 | 0015   | [Order tracking follows authorship within the current portfolio](0015-order-tracking-authorship-within-portfolio.md)                     | Proposed | —             |
 | 0013   | [Retry, classify and reconcile ERP order submissions](0013-reconcile-uncertain-erp-order-submissions.md)                                 | Proposed | —             |
 | 0014   | [Churn risk prediction model, risk-band thresholds, and weekly recalculation architecture](0014-churn-risk-model.md)                     | Proposed | —             |
