@@ -81,6 +81,14 @@ Grouping happens only over `linked` lines. The confirmation of a sum is a web ac
 
 Both changes modify "Triage result of a readable PDF" and touch `triage.agent.ts`, `triage.schemas.ts`, `triage.prompt.ts`, `triage.openapi.ts`, and the router and integration tests that compare the whole `200` body. Whichever change merges second rebases, lists both `contractProposal` and `orderProposal` in that requirement, and keeps both prompt tasks. The final-answer refinements are independent (`contract` required for a contract, `order` required for an order).
 
+### D10. Sample report script (local tool, approved after acceptance)
+
+`pnpm triage:sample-report <folder> [--out <file.md>]` is a local tool in `scripts/`, in the pattern of `scripts/erp-smoke.ts`: a thin entry script plus a testable library. It is not system behavior, so it has no requirement in the specs. It never runs in CI and calls the real provider only when a person runs it by hand against a running API.
+
+- Settings come from the environment: `TRIAGE_REPORT_EMAIL` and `TRIAGE_REPORT_PASSWORD` (never printed, logged, or written to the report) and `TRIAGE_REPORT_BASE_URL` (default `http://localhost:3000`). It signs in through `POST /api/v1/auth/login`, then sends each `.pdf` of the folder, in alphabetical order and one at a time, to `POST /api/v1/triage`, measuring each duration. Other files are ignored.
+- It writes a Markdown report (to `--out`, otherwise to the output) with: (a) a summary table with file, classification, customer outcome with the name, lines, linked, to choose, for review by reason, sums to confirm, alert codes, seconds, and an empty "Conferido" column for the owner to mark whether the items were linked correctly; (b) one section per order file, one row per line with the written description, quantity and unit, status, and the linked code or the candidates; (c) the failures per file (HTTP status and problem title), without stopping the other files.
+- The Markdown assembly is a pure function, tested without a network. HTTP goes through an injected `fetch`, and the folder reading through an injected reader, so the tests use no server, no file system, and no provider.
+
 ## Risks / Trade-offs
 
 - [Word rule too strict for free text, such as "fio" written for "cabo", or a size written as "2.5"] → the line becomes `not_found` and the seller adds it in the builder. The sample-report script (follow-up) measures accuracy on the 12 orders. Changing the rule is a spec change.

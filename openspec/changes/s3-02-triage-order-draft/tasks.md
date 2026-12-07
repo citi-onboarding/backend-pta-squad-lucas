@@ -54,4 +54,7 @@ Every cycle below follows the strict Red-Green-Refactor flow of `AGENTS.md`: the
 
 ## 7. Follow-up approved by the owner after acceptance — sample report
 
-- [ ] 7.1 After the card items are accepted, specify and build, in its own TDD cycle, a local script `pnpm triage:sample-report <folder>` that sends each PDF of a folder to a running API and writes a Markdown table (file, customer outcome, lines, linked, for review, alerts, duration). It calls the real provider only when run by hand and never in CI.
+- [ ] 7.1 Red: the developer writes `scripts/triage-sample-report-lib.test.ts` for the pure Markdown assembly (summary table, order sections, failures, the empty "Conferido" column, escaping of `|` in texts), the argument and environment reading, and the flow with a simulated `fetch` and folder reader (sign-in, alphabetical order, files that are not `.pdf` ignored, one failed file does not stop the others, the credentials never in the output). Run it and record the failing output. Design D10.
+  - Red evidence (2026-12-07): 23 tests in `scripts/triage-sample-report-lib.test.ts`. Command: `pnpm exec vitest run scripts/triage-sample-report-lib.test.ts`. Result: `Error: Cannot find module './triage-sample-report-lib.js'`, `Test Files 1 failed (1)`, `Tests no tests` (the module does not exist yet).
+- [ ] 7.2 Green: implement `scripts/triage-sample-report-lib.ts`, the entry `scripts/triage-sample-report.ts`, and the `triage:sample-report` script in `package.json`.
+- [ ] 7.3 Refactor with all tests green and record the evidence.
