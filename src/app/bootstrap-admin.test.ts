@@ -48,11 +48,19 @@ describe("bootstrapAdmin", () => {
     expect(user.create).not.toHaveBeenCalled();
   });
 
-  it("rejects a short initial password", async () => {
-    const { database } = fakeDatabase();
+  it("rejects a short initial password without creating anyone", async () => {
+    const { database, user } = fakeDatabase();
 
     await expect(
       bootstrapAdmin(database, { ...input, ADMIN_INITIAL_PASSWORD: "short" }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({
+      issues: [
+        expect.objectContaining({
+          code: "too_small",
+          path: ["ADMIN_INITIAL_PASSWORD"],
+        }),
+      ],
+    });
+    expect(user.create).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import { Role } from "../../shared/database/generated/enums.js";
 import { z } from "../../shared/http/openapi-zod.js";
+import { newPasswordSchema } from "../../shared/security/new-password-schema.js";
 
 export const registerUserRequestSchema = z
   .strictObject({
@@ -70,13 +71,7 @@ export const invitationTokenRequestSchema = z.strictObject({
 
 export const acceptInvitationRequestSchema = z.strictObject({
   token: z.string().min(1).max(200),
-  // bcrypt ignores bytes past 72, so the limit is in UTF-8 bytes.
-  password: z
-    .string()
-    .min(8)
-    .refine((value) => Buffer.byteLength(value, "utf8") <= 72, {
-      message: "Password must be at most 72 bytes in UTF-8.",
-    }),
+  password: newPasswordSchema,
 });
 
 export const invitationLookupSchema = z.strictObject({

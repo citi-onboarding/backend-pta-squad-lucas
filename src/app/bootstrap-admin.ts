@@ -1,18 +1,13 @@
 import { z } from "zod";
 
 import type { Database } from "../shared/database/create-database.js";
+import { newPasswordSchema } from "../shared/security/new-password-schema.js";
 import { hashPassword } from "../shared/security/password.js";
 
 const bootstrapAdminSchema = z.object({
   ADMIN_NAME: z.string().trim().min(1),
   ADMIN_EMAIL: z.email().max(254).toLowerCase(),
-  // Same rules as accepting an invitation: bcrypt ignores bytes past 72.
-  ADMIN_INITIAL_PASSWORD: z
-    .string()
-    .min(8)
-    .refine((value) => Buffer.byteLength(value, "utf8") <= 72, {
-      message: "ADMIN_INITIAL_PASSWORD must be at most 72 bytes in UTF-8.",
-    }),
+  ADMIN_INITIAL_PASSWORD: newPasswordSchema,
 });
 
 export type BootstrapAdminResult = "skipped" | "exists" | "created";
