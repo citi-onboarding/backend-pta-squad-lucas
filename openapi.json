@@ -6734,6 +6734,268 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "orderProposal": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "asWritten": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "quantity": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "unit": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "unitPrice": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "excerpt": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "description",
+                                  "quantity",
+                                  "unit",
+                                  "unitPrice",
+                                  "excerpt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "linked",
+                                  "needs_choice",
+                                  "not_found",
+                                  "inactive_product",
+                                  "unit_mismatch",
+                                  "invalid_quantity"
+                                ]
+                              },
+                              "quantity": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "printedUnitPriceCents": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "priceDiffers": {
+                                "type": "boolean"
+                              },
+                              "candidates": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "productId": {
+                                      "type": "string"
+                                    },
+                                    "erpId": {
+                                      "type": "string"
+                                    },
+                                    "description": {
+                                      "type": "string"
+                                    },
+                                    "unit": {
+                                      "type": "string"
+                                    },
+                                    "listPriceCents": {
+                                      "type": "integer"
+                                    },
+                                    "active": {
+                                      "type": "boolean"
+                                    },
+                                    "unitMatches": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "productId",
+                                    "erpId",
+                                    "description",
+                                    "unit",
+                                    "listPriceCents",
+                                    "active",
+                                    "unitMatches"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "asWritten",
+                              "status",
+                              "quantity",
+                              "printedUnitPriceCents",
+                              "priceDiffers",
+                              "candidates"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "productId": {
+                                "type": "string"
+                              },
+                              "erpId": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "unit": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "integer"
+                              },
+                              "listPriceCents": {
+                                "type": "integer"
+                              },
+                              "subtotalCents": {
+                                "type": "integer"
+                              },
+                              "lineIndexes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer"
+                                }
+                              },
+                              "needsSumConfirmation": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "productId",
+                              "erpId",
+                              "description",
+                              "unit",
+                              "quantity",
+                              "listPriceCents",
+                              "subtotalCents",
+                              "lineIndexes",
+                              "needsSumConfirmation"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "proposedTotalCents": {
+                          "type": "integer"
+                        },
+                        "customerChecks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "customerId": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "availableCreditCents": {
+                                "type": "integer"
+                              },
+                              "overdueCount": {
+                                "type": "integer"
+                              },
+                              "overdueTotalCents": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "customerId",
+                              "status",
+                              "availableCreditCents",
+                              "overdueCount",
+                              "overdueTotalCents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "alerts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "customer_not_active",
+                                  "over_credit_limit",
+                                  "overdue_receivables",
+                                  "inactive_product",
+                                  "price_differs"
+                                ]
+                              },
+                              "customerId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lineIndex": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "customerId",
+                              "lineIndex"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "lines",
+                        "items",
+                        "proposedTotalCents",
+                        "customerChecks",
+                        "alerts"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -6741,7 +7003,8 @@
                     "reason",
                     "customer",
                     "notes",
-                    "steps"
+                    "steps",
+                    "orderProposal"
                   ],
                   "additionalProperties": false
                 }

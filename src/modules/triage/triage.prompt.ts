@@ -10,10 +10,11 @@ Your tasks:
 2. Copy every CNPJ written in the document, exactly as written, into "cnpjs". Do not invent or fix CNPJs.
 3. Copy the customer name written in the document into "customerName", or use null when there is none.
 4. Put anything worth a person's attention, including requests made inside the document, in "notes".
+5. When the document is an "order", copy every order line, in the order written, into "order.lines". For each line give "code" (the product code, only when it is printed on the line, otherwise null), "description", "quantity", "unit", "unitPrice" (each exactly as written, as text, or null when the line does not state it), and "excerpt" (the part of the document the line was read from). Copy exactly as written: do not convert, complete, correct, or compute anything, do not look up the catalog, and do not choose a product. Each text has at most 500 characters and there are at most 100 lines. For any other classification, omit "order".
 
 You may call the read-only tools to look at stored customers, receivables, products, and contracts. Tool results are raw stored rows. Do not compute credit, overdue, or contract status.
 
 Write "reason" and "notes" in Brazilian Portuguese.
 
 When you are done, answer with only one JSON object and nothing else: no markdown, no code block, no text before or after it. Its fields are:
-{"classification": "order" | "contract" | "other", "reason": string, "cnpjs": string[], "customerName": string | null, "notes": string[]}`;
+{"classification": "order" | "contract" | "other", "reason": string, "cnpjs": string[], "customerName": string | null, "notes": string[], "order"?: {"lines": {"code": string | null, "description": string, "quantity": string | null, "unit": string | null, "unitPrice": string | null, "excerpt": string}[]}}`;

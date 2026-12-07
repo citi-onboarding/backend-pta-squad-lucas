@@ -4,8 +4,13 @@ import { TRIAGE_SYSTEM_PROMPT } from "./triage.prompt.js";
 import {
   safeToolName,
   type ToolDefinition,
+  type TriageReadRepository,
   type TriageTools,
 } from "./triage.tools.js";
+import {
+  buildOrderProposal,
+  type OrderProposal,
+} from "./triage-order-draft.js";
 import {
   decideCustomer,
   type CustomerDecision,
@@ -76,6 +81,7 @@ export interface TriageResult {
   customer: CustomerDecision;
   notes: string[];
   steps: TriageStep[];
+  orderProposal: OrderProposal | null;
 }
 
 // Thrown by a model client when the provider says the PDF itself cannot be read
@@ -99,23 +105,56 @@ export interface TriageAgentParams {
   model: AgentModelClient;
   tools: TriageTools;
   customers: CustomerLookup;
+  // The reads that build the order proposal. Their data never goes to the model.
+  orderReads: Pick<TriageReadRepository, "listCatalog" | "readCustomerChecks">;
+  now: () => Date;
   timeoutMs?: number;
 }
 
 // What the model may answer. Unknown fields are dropped. The model only reports
 // what the document says; it never states a customer decision.
-const finalAnswerSchema = z.object({
-  classification: z.enum(["order", "contract", "other"]),
-  reason: z.string().trim().min(1),
-  cnpjs: z.array(z.string()),
-  customerName: z.string().nullable(),
-  notes: z.array(z.string()),
+const MAX_LINE_TEXT = 500;
+const MAX_ORDER_LINES = 100;
+
+const lineText = z.string().max(MAX_LINE_TEXT);
+
+// Every field is text copied from the document, never a computed value.
+const orderLineReadingSchema = z.object({
+  code: lineText.nullable(),
+  description: lineText.min(1),
+  quantity: lineText.nullable(),
+  unit: lineText.nullable(),
+  unitPrice: lineText.nullable(),
+  excerpt: lineText.min(1),
 });
+
+const finalAnswerSchema = z
+  .object({
+    classification: z.enum(["order", "contract", "other"]),
+    reason: z.string().trim().min(1),
+    cnpjs: z.array(z.string()),
+    customerName: z.string().nullable(),
+    notes: z.array(z.string()),
+    order: z
+      .object({
+        lines: z.array(orderLineReadingSchema).max(MAX_ORDER_LINES),
+      })
+      .optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.classification === "order" && value.order === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["order"],
+        message: "An order needs order.lines.",
+      });
+    }
+  });
 
 type FinalAnswer = z.infer<typeof finalAnswerSchema>;
 
 const ANSWER_SHAPE =
-  "Reply with only one JSON object with the fields classification, reason, cnpjs, customerName, and notes.";
+  "Reply with only one JSON object with the fields classification, reason, cnpjs, customerName, and notes, and for an order also order.lines.";
 
 type ParsedAnswer =
   { ok: true; answer: FinalAnswer } | { ok: false; feedback: string };
@@ -165,6 +204,12 @@ function customerConclusion(decision: CustomerDecision): string {
     case "not_found":
       return "Nenhum cliente foi encontrado.";
   }
+}
+
+function orderConclusion(proposal: OrderProposal): string {
+  const read = proposal.lines.length;
+  const linked = proposal.lines.filter((line) => line.status === "linked");
+  return `Pedido com ${String(read)} linha(s) lida(s): ${String(linked.length)} ligada(s) ao catálogo e ${String(read - linked.length)} para revisão.`;
 }
 
 // Stops waiting for work that does not honor the deadline (a stuck tool or
@@ -285,6 +330,30 @@ async function runLoop(
         },
         { kind: "conclusion", description: customerConclusion(customer) },
       );
+      let orderProposal: OrderProposal | null = null;
+      if (answer.classification === "order") {
+        const customerIds =
+          customer.match === null
+            ? customer.options.map((option) => option.id)
+            : [customer.match.id];
+        const [catalog, customerChecks] = await untilAborted(
+          Promise.all([
+            params.orderReads.listCatalog(),
+            params.orderReads.readCustomerChecks(customerIds),
+          ]),
+          signal,
+        );
+        orderProposal = buildOrderProposal(
+          { lines: answer.order?.lines ?? [] },
+          catalog,
+          customerChecks,
+          params.now(),
+        );
+        steps.push({
+          kind: "conclusion",
+          description: orderConclusion(orderProposal),
+        });
+      }
       // A result that became ready only after the deadline is never returned.
       signal.throwIfAborted();
       return {
@@ -293,6 +362,7 @@ async function runLoop(
         customer,
         notes: answer.notes,
         steps,
+        orderProposal,
       };
     }
 

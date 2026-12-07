@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_UPLOAD_BYTES, uploadedFileSchema } from "./triage.schemas.js";
+import {
+  MAX_UPLOAD_BYTES,
+  triageResultSchema,
+  uploadedFileSchema,
+} from "./triage.schemas.js";
 
 function file(overrides: Record<string, unknown> = {}) {
   return {
@@ -41,5 +45,181 @@ describe("the uploaded file as read from the multipart body", () => {
   it("rejects anything that is not an object", () => {
     expect(uploadedFileSchema.safeParse(undefined).success).toBe(false);
     expect(uploadedFileSchema.safeParse("file").success).toBe(false);
+  });
+});
+
+function proposal(overrides: Record<string, unknown> = {}) {
+  return {
+    lines: [
+      {
+        asWritten: {
+          code: "P00014",
+          description: "Disjuntor DIN monopolar 16A",
+          quantity: "50",
+          unit: "UN",
+          unitPrice: "R$ 18,90",
+          excerpt: "P00014 Disjuntor 50 UN R$ 18,90",
+        },
+        status: "linked",
+        quantity: 50,
+        printedUnitPriceCents: 1890,
+        priceDiffers: false,
+        candidates: [
+          {
+            productId: "prod-14",
+            erpId: "P00014",
+            description: "Disjuntor DIN monopolar 16A",
+            unit: "UN",
+            listPriceCents: 1890,
+            active: true,
+            unitMatches: true,
+          },
+        ],
+      },
+    ],
+    items: [
+      {
+        productId: "prod-14",
+        erpId: "P00014",
+        description: "Disjuntor DIN monopolar 16A",
+        unit: "UN",
+        quantity: 50,
+        listPriceCents: 1890,
+        subtotalCents: 94500,
+        lineIndexes: [0],
+        needsSumConfirmation: false,
+      },
+    ],
+    proposedTotalCents: 94500,
+    customerChecks: [
+      {
+        customerId: "cus-1",
+        status: "ACTIVE",
+        availableCreditCents: 1000000,
+        overdueCount: 0,
+        overdueTotalCents: 0,
+      },
+    ],
+    alerts: [{ code: "price_differs", customerId: null, lineIndex: 0 }],
+    ...overrides,
+  };
+}
+
+function result(overrides: Record<string, unknown> = {}) {
+  return {
+    classification: "order",
+    reason: "Purchase order.",
+    customer: { outcome: "not_found", match: null, options: [] },
+    notes: [],
+    steps: [{ kind: "read", description: "Documento recebido." }],
+    orderProposal: proposal(),
+    ...overrides,
+  };
+}
+
+describe("the triage result and its order proposal", () => {
+  it("accepts a result with an order proposal", () => {
+    expect(triageResultSchema.safeParse(result()).success).toBe(true);
+  });
+
+  it("accepts a null proposal and an empty one", () => {
+    expect(
+      triageResultSchema.safeParse(result({ orderProposal: null })).success,
+    ).toBe(true);
+    expect(
+      triageResultSchema.safeParse(
+        result({
+          orderProposal: proposal({
+            lines: [],
+            items: [],
+            proposedTotalCents: 0,
+            customerChecks: [],
+            alerts: [],
+          }),
+        }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it("requires the orderProposal field, even when it is null", () => {
+    const withoutProposal: Record<string, unknown> = { ...result() };
+    delete withoutProposal.orderProposal;
+    expect(triageResultSchema.safeParse(withoutProposal).success).toBe(false);
+  });
+
+  it.each([
+    ["a field the contract does not know", proposal({ extra: 1 })],
+    [
+      "a line status the contract does not know",
+      proposal({
+        lines: [{ ...proposal().lines[0], status: "maybe" }],
+      }),
+    ],
+    [
+      "an alert code the contract does not know",
+      proposal({
+        alerts: [{ code: "discount", customerId: null, lineIndex: null }],
+      }),
+    ],
+    [
+      "a quantity that is not a whole number",
+      proposal({
+        lines: [{ ...proposal().lines[0], quantity: 2.5 }],
+      }),
+    ],
+    ["a missing total", proposal({ proposedTotalCents: undefined })],
+    [
+      "an item without its line indexes",
+      proposal({
+        items: [{ ...proposal().items[0], lineIndexes: undefined }],
+      }),
+    ],
+    [
+      "a line field the contract does not know",
+      proposal({
+        lines: [{ ...proposal().lines[0], discount: 10 }],
+      }),
+    ],
+  ])("rejects a proposal with %s", (_label, invalid) => {
+    expect(
+      triageResultSchema.safeParse(result({ orderProposal: invalid })).success,
+    ).toBe(false);
+  });
+
+  it.each([
+    "linked",
+    "needs_choice",
+    "not_found",
+    "inactive_product",
+    "unit_mismatch",
+    "invalid_quantity",
+  ])("accepts the line status %s", (status) => {
+    expect(
+      triageResultSchema.safeParse(
+        result({
+          orderProposal: proposal({
+            lines: [{ ...proposal().lines[0], status }],
+          }),
+        }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    "customer_not_active",
+    "over_credit_limit",
+    "overdue_receivables",
+    "inactive_product",
+    "price_differs",
+  ])("accepts the alert code %s", (code) => {
+    expect(
+      triageResultSchema.safeParse(
+        result({
+          orderProposal: proposal({
+            alerts: [{ code, customerId: null, lineIndex: null }],
+          }),
+        }),
+      ).success,
+    ).toBe(true);
   });
 });

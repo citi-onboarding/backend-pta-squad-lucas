@@ -143,6 +143,19 @@ describe("request translation", () => {
     expect(params.max_tokens).toBeGreaterThan(0);
   });
 
+  it("allows 8192 output tokens, enough for an order with many lines and excerpts", async () => {
+    const { sdk, create } = simulatedSdk();
+
+    await createAnthropicModelClient({ sdk, model: "m" }).createMessage(
+      request(),
+    );
+
+    const [params] = create.mock.calls[0] as unknown as [
+      { max_tokens: number },
+    ];
+    expect(params.max_tokens).toBe(8192);
+  });
+
   it("passes the same abort signal through and turns automatic retries off", async () => {
     const { sdk, create } = simulatedSdk();
     const controller = new AbortController();

@@ -10,7 +10,11 @@ import {
 } from "./triage.agent.js";
 import type { CustomerScope } from "./triage.repository.js";
 import { triageResultSchema, type TriageResultBody } from "./triage.schemas.js";
-import { safeToolName, type TriageTools } from "./triage.tools.js";
+import {
+  safeToolName,
+  type TriageReadRepository,
+  type TriageTools,
+} from "./triage.tools.js";
 import type { CustomerLookup } from "./triage-customer-decision.js";
 import type {
   UnreadDocumentEntry,
@@ -36,6 +40,9 @@ export interface TriageServiceOptions {
   model: AgentModelClient | null;
   tools: TriageTools;
   customers: CustomerLookup;
+  orderReads: Pick<TriageReadRepository, "listCatalog" | "readCustomerChecks">;
+  // The clock of the order proposal; tests pin it.
+  now?: () => Date;
   unreadDocuments: UnreadDocumentRecorder;
   logger: Pick<Logger, "info" | "warn">;
   timeoutMs?: number;
@@ -135,6 +142,8 @@ export function createTriageService(
             },
           },
           customers: options.customers,
+          orderReads: options.orderReads,
+          now: options.now ?? (() => new Date()),
           ...(options.timeoutMs === undefined
             ? {}
             : { timeoutMs: options.timeoutMs }),
@@ -173,7 +182,10 @@ export function createTriageService(
   };
 }
 
-type TriageReads = Pick<TriageServiceOptions, "tools" | "customers">;
+type TriageReads = Pick<
+  TriageServiceOptions,
+  "tools" | "customers" | "orderReads"
+>;
 
 export type PortfolioTriageServiceOptions = Omit<
   TriageServiceOptions,
