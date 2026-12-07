@@ -113,6 +113,32 @@ export function descriptionWords(text: string): string[] {
     .filter((word) => word !== "" && !CONNECTING_WORDS.has(word));
 }
 
+// The written description loses its notes in parentheses ("(cx)", "(azul)");
+// the product description keeps them.
+export function writtenDescriptionWords(text: string): string[] {
+  return descriptionWords(text.replace(/\([^)]*\)/g, " "));
+}
+
+// A written word matches a product word that begins with it, also without a
+// final plural "es" (more than 3 letters) or "s" (more than 2 letters).
+export function wordMatches(written: string, productWord: string): boolean {
+  if (productWord.startsWith(written)) {
+    return true;
+  }
+  if (
+    written.length > 3 &&
+    written.endsWith("es") &&
+    productWord.startsWith(written.slice(0, -2))
+  ) {
+    return true;
+  }
+  return (
+    written.length > 2 &&
+    written.endsWith("s") &&
+    productWord.startsWith(written.slice(0, -1))
+  );
+}
+
 const MAX_LINE_TEXT = 500;
 
 const lineText = z.string().max(MAX_LINE_TEXT);
@@ -230,7 +256,7 @@ function findCandidates(
   if (code !== "" && byCode.length > 0) {
     return byCode;
   }
-  const words = descriptionWords(written.description);
+  const words = writtenDescriptionWords(written.description);
   if (words.length === 0) {
     return [];
   }
@@ -238,7 +264,7 @@ function findCandidates(
     .filter((item) => {
       const productWords = descriptionWords(item.description);
       return words.every((word) =>
-        productWords.some((productWord) => productWord.startsWith(word)),
+        productWords.some((productWord) => wordMatches(word, productWord)),
       );
     })
     .sort(byErpId);

@@ -7,6 +7,8 @@ import {
   readPrintedPriceCents,
   readQuantity,
   unitsMatch,
+  wordMatches,
+  writtenDescriptionWords,
   type CatalogProduct,
   type CustomerForProposal,
   type OrderLineReading,
@@ -942,5 +944,124 @@ describe("buildOrderProposal document requests stay notes", () => {
     expect(proposal.items).toEqual([
       expect.objectContaining({ erpId: "P00014", listPriceCents: 1890 }),
     ]);
+  });
+});
+
+describe("writtenDescriptionWords (text in parentheses is dropped)", () => {
+  it("drops the text between parentheses before extracting the words", () => {
+    expect(writtenDescriptionWords("Lâmpada LED bulbo 9W (cx)")).toEqual([
+      "lampada",
+      "led",
+      "bulbo",
+      "9w",
+    ]);
+    expect(writtenDescriptionWords("cabo flex 2,5 (azul)")).toEqual([
+      "cabo",
+      "flex",
+      "2,5",
+    ]);
+  });
+
+  it("drops every parenthesized text, wherever it is", () => {
+    expect(
+      writtenDescriptionWords("(novo) fita (20m) isolante (preta)"),
+    ).toEqual(["fita", "isolante"]);
+  });
+
+  it("keeps the words of a text with no parentheses", () => {
+    expect(writtenDescriptionWords("Cabo flexível 2,5")).toEqual(
+      descriptionWords("Cabo flexível 2,5"),
+    );
+  });
+
+  it("leaves descriptionWords, used for the product, keeping the parenthesized text", () => {
+    expect(descriptionWords("Fita (isolante) 20m")).toEqual([
+      "fita",
+      "isolante",
+      "20m",
+    ]);
+  });
+});
+
+describe("wordMatches (a written word against a product word)", () => {
+  it.each([
+    ["quadro", "quadro"],
+    ["cab", "cabo"],
+    ["4", "4mm2"],
+    ["quadros", "quadro"],
+    ["disjuntores", "disjuntor"],
+    ["bipolares", "bipolar"],
+    ["alicates", "alicate"],
+    ["tues", "tu"],
+    ["xys", "xy"],
+  ])("matches %j with %j", (written, productWord) => {
+    expect(wordMatches(written, productWord)).toBe(true);
+  });
+
+  it.each([
+    ["4", "14mm2"],
+    ["quadros", "cabo"],
+    ["disjuntores", "disjuncao"],
+  ])("does not match %j with %j", (written, productWord) => {
+    expect(wordMatches(written, productWord)).toBe(false);
+  });
+
+  it("does not cut a final es from a word of 3 letters", () => {
+    expect(wordMatches("ses", "s")).toBe(false);
+  });
+
+  it("does not cut a final s from a word of 2 letters", () => {
+    expect(wordMatches("xs", "x")).toBe(false);
+  });
+});
+
+describe("buildOrderProposal with plurals and parentheses", () => {
+  const words: CatalogProduct[] = [
+    product("P00101", "Disjuntor caixa moldada 100A", "UN", 25000),
+    product("P00102", "Disjuntor caixa moldada 63A", "UN", 21000),
+    product("P00103", "Lâmpada LED bulbo 9W", "UN", 990),
+    product("P00104", "Cabo flexível 2,5mm² 750V", "RL", 29900),
+    product("P00105", "Cabo flexível 4mm² 750V", "RL", 46900),
+    product("P00106", "Fita (isolante) 20m", "UN", 700),
+  ];
+
+  function candidates(description: string): string[] {
+    const proposal = build([line({ description })], { products: words });
+    return (proposal.lines[0]?.candidates ?? []).map((item) => item.erpId);
+  }
+
+  it("links a plural to the singular product (disjuntores)", () => {
+    expect(candidates("disjuntores caixa moldada 100A")).toEqual(["P00101"]);
+  });
+
+  it("links a description with a note in parentheses (Lâmpada ... (cx))", () => {
+    expect(candidates("Lâmpada LED bulbo 9W (cx)")).toEqual(["P00103"]);
+  });
+
+  it("links a description with a word start and a note in parentheses (cabo flex ... (azul))", () => {
+    expect(candidates("cabo flex 2,5 (azul)")).toEqual(["P00104"]);
+  });
+
+  it("keeps the parenthesized text of the product description", () => {
+    expect(candidates("fita isolante 20m")).toEqual(["P00106"]);
+  });
+
+  it("does not add candidates: a plural still names one product", () => {
+    expect(candidates("disjuntores caixa moldada")).toEqual([
+      "P00101",
+      "P00102",
+    ]);
+  });
+
+  it("still leaves a line with no product as not_found", () => {
+    const proposal = build(
+      [line({ description: "Parafusos sextavados (aço) 10mm" })],
+      { products: words },
+    );
+    expect(proposal.lines[0]?.status).toBe("not_found");
+  });
+
+  it("drops a description made only of parentheses, which has no candidate", () => {
+    expect(candidates("(sem nome)")).toEqual([]);
   });
 });
