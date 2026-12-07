@@ -36,7 +36,7 @@ The final-answer schema gains `order: { lines: [...] }`, required when the class
 
 ### D3. The whole catalog is read once and matched in code
 
-A new triage read, `listCatalog`, returns every product (id, code, description, unit, ERP price, active), ordered by code, with a fixed cap of 1000. `triage-order-draft.ts` normalizes text (Unicode NFKD, marks removed, lower case, so "²" becomes "2") and applies the code rule, then the word-prefix rule of the spec.
+A new triage read, `listCatalog`, returns every product (id, code, description, unit, ERP price, active), ordered by code, with a fixed cap of 1000. `triage-order-draft.ts` normalizes text (Unicode NFKD, marks removed, lower case, so "²" becomes "2") and applies the code rule, then the word rule of the spec: the text in parentheses of the written description is dropped, and a written word matches a product word that begins with it, with or without a final plural "es" or "s" (the 12 simulated sample orders showed 7 of 67 lines left unlinked by plurals and parenthesized notes, owner decision of 2026-12-07).
 
 - Rejected: one `contains` query per line (the orders `searchActiveProducts` or the triage `listProducts`). It cannot ignore accents without a database extension, cannot express "every word starts a product word", needs one query per line, and the orders search hides inactive products, which the inactive alert needs.
 
@@ -101,7 +101,7 @@ Both changes modify "Triage result of a readable PDF" and touch `triage.agent.ts
 
 ## Risks / Trade-offs
 
-- [Word rule too strict for free text, such as "fio" written for "cabo", or a size written as "2.5"] → the line becomes `not_found` and the seller adds it in the builder. The sample-report script (follow-up) measures accuracy on the 12 orders. Changing the rule is a spec change.
+- [Word rule too strict for free text, such as "fio" written for "cabo", or a size written as "2.5"] → the line becomes `not_found` and the seller adds it in the builder. Plurals and notes in parentheses are already handled by the rule. The sample-report script (follow-up) measures accuracy on the 12 orders. Changing the rule is a spec change.
 - [Word rule too loose for short descriptions] → several candidates give `needs_choice`, never a silent wrong link.
 - [The model merges two lines, splits one, or puts the quantity in the description] → the excerpt lets the seller compare with the PDF. Nothing is created without the review.
 - [The over-limit alert uses only linked items] → it can understate the total. The builder recomputes credit (S2-04) on every save and before sending.

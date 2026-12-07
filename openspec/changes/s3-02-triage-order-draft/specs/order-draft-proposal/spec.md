@@ -63,7 +63,7 @@ Code SHALL link each line to catalog products, active or inactive. When the line
 
 ### Requirement: Catalog linking by description words
 
-Without a code link, a product SHALL be a candidate when every word of the written description, after removing accents, case, and the connecting words "a", "o", "as", "os", "de", "da", "do", "das", "dos", "e", "em", "com", "para", "por", "p", and "c", is the beginning of some word of the product description treated the same way. Superscript digits SHALL be read as digits. A description with no word left SHALL have no candidate.
+Without a code link, a product SHALL be a candidate when every word of the written description matches some word of the product description, after removing accents, case, and the connecting words "a", "o", "as", "os", "de", "da", "do", "das", "dos", "e", "em", "com", "para", "por", "p", and "c". Before its words are extracted, the written description SHALL lose every text between parentheses (a "(" up to the next ")"); the product description keeps its parenthesized text. A written word matches a product word when the product word begins with it, or begins with it without a final "es" (for a written word of more than 3 letters), or begins with it without a final "s" (for a written word of more than 2 letters), so that "quadros" matches "quadro" and "bipolares" matches "bipolar". Superscript digits SHALL be read as digits. A description with no word left SHALL have no candidate.
 
 #### Scenario: Accents, case, and connecting words are ignored
 
@@ -74,6 +74,26 @@ Without a code link, a product SHALL be a candidate when every word of the writt
 
 - **WHEN** a line's description is "cabo flexível 4" and the catalog holds "Cabo flexível 4mm² 750V" and "Cabo flexível 14mm² 750V"
 - **THEN** the only candidate is "Cabo flexível 4mm² 750V"
+
+#### Scenario: A plural written for a singular product
+
+- **WHEN** a line's description is "disjuntores caixa moldada 100A" and the catalog holds "Disjuntor caixa moldada 100A" and "Disjuntor caixa moldada 63A"
+- **THEN** the only candidate is "Disjuntor caixa moldada 100A"
+
+#### Scenario: Text in parentheses is ignored
+
+- **WHEN** a line's description is "Lâmpada LED bulbo 9W (cx)" and the catalog holds "Lâmpada LED bulbo 9W"
+- **THEN** the only candidate is "Lâmpada LED bulbo 9W"
+
+#### Scenario: Parentheses and a word start together
+
+- **WHEN** a line's description is "cabo flex 2,5 (azul)" and the catalog holds "Cabo flexível 2,5mm² 750V" and "Cabo flexível 4mm² 750V"
+- **THEN** the only candidate is "Cabo flexível 2,5mm² 750V"
+
+#### Scenario: Short words are not cut
+
+- **WHEN** a written word has 3 letters and ends in "es", or has 2 letters and ends in "s"
+- **THEN** that word is compared as written, without the final "es" or "s"
 
 #### Scenario: Several products match
 
