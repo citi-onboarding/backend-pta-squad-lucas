@@ -40,6 +40,7 @@ Expose weekly `HIGH` and `MEDIUM` churn-risk customers (`F27`, `US-027`, `US-028
 - `eslint --ignore-pattern "data/.venv/**" .` — `0` errors.
 - `vitest run src/app/create-app-churn-risk.test.ts src/modules/customers/customers.service.test.ts src/modules/customers/customers.openapi.test.ts tests/architecture/boundaries.test.ts` — `4 passed (4)`, `20 passed (20)`.
 - `vitest run --config vitest.integration.config.ts src/app/create-app-churn-risk.integration.test.ts` — `1 passed (1)`, `4 passed (4)` against PostgreSQL 17 (`Testcontainers`).
+- After merging `develop` (with S2-02 #36): `pnpm test:integration` — 34 files, 616 tests passed; `pnpm test:container` — image built, every migration applied including `20261206210000_s3_01_churn_contacts`, production container smoke test passed.
 - `openspec validate --all --strict --no-interactive` — `28 passed, 0 failed`.
 - `node --import tsx scripts/check-openapi.ts` and `node scripts/check-agent-skills.mjs` — exited `0`.
 
