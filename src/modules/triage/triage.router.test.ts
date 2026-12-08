@@ -12,7 +12,11 @@ import {
 } from "../../shared/http/problem.js";
 import { setRequestIdentity } from "../../shared/http/request-identity.js";
 import { createLogger } from "../../shared/logging/logger.js";
-import type { AgentRunEntry } from "./triage.agent-runs.repository.js";
+import type {
+  AgentRunEntry,
+  StoredAgentRun,
+} from "./triage.agent-runs.repository.js";
+import type { AgentRunHistory } from "./triage.agent-runs.service.js";
 import {
   DocumentRejectedError,
   type AgentModelClient,
@@ -1012,5 +1016,92 @@ describe("recording the runs of the agent, over HTTP", () => {
     ]);
     expect(warnings[0]).toMatchObject({ status: 200 });
     expect(broken.logLines.join("")).not.toContain("SENTINEL");
+  });
+});
+
+describe("GET /api/v1/triage/runs checks what it sends", () => {
+  const storedRun: StoredAgentRun = {
+    id: "run-1",
+    startedAt: new Date("2026-12-08T13:05:00.000Z"),
+    documentType: "contract",
+    result: "success",
+    toolsCalled: ["find_customer"],
+    toolsRefused: ["drop_all"],
+    durationMs: 2_000,
+    inputTokens: 3_700,
+    outputTokens: 450,
+    estimatedCostMicrocents: 1_785_000,
+  };
+
+  // The guard is not under test here: the integration tests cover it.
+  function historyApp(history: AgentRunHistory) {
+    const read = vi.fn(() => Promise.resolve(history));
+    const app = express();
+    app.use(
+      "/api/v1/triage",
+      createTriageRouter({
+        service: { triage: vi.fn() },
+        accessGuard,
+        history: {
+          adminGuard: (_incoming, _response, next) => {
+            next();
+          },
+          service: { read },
+        },
+      }),
+    );
+    app.use(notFoundHandler);
+    app.use(problemHandler);
+    return { app, read };
+  }
+
+  it("sends a history that matches the published schema", async () => {
+    const { app, read } = historyApp({
+      averageCostPerDocumentMicrocents: 1_785_000,
+      runs: [storedRun],
+    });
+
+    const response = await request(app).get("/api/v1/triage/runs");
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      averageCostPerDocumentMicrocents: 1_785_000,
+      runs: [{ ...storedRun, startedAt: "2026-12-08T13:05:00.000Z" }],
+    });
+    expect(read).toHaveBeenCalledWith(50);
+  });
+
+  it("answers a safe 500 instead of sending a run that breaks the schema", async () => {
+    const { app } = historyApp({
+      averageCostPerDocumentMicrocents: null,
+      runs: [
+        {
+          ...storedRun,
+          result: "SENTINEL-NOT-A-RESULT" as StoredAgentRun["result"],
+        },
+      ],
+    });
+
+    const response = await request(app).get("/api/v1/triage/runs");
+
+    expect(response.status).toBe(500);
+    expect(response.type).toBe("application/problem+json");
+    expect(response.body).toMatchObject({
+      detail: "An unexpected error occurred.",
+    });
+    expect(response.text).not.toContain("SENTINEL-NOT-A-RESULT");
+    expect(response.text).not.toContain("drop_all");
+  });
+
+  it("refuses a query parameter other than limit, without reading", async () => {
+    const { app, read } = historyApp({
+      averageCostPerDocumentMicrocents: null,
+      runs: [],
+    });
+
+    const response = await request(app).get("/api/v1/triage/runs?page=2");
+
+    expect(response.status).toBe(400);
+    expect(read).not.toHaveBeenCalled();
   });
 });

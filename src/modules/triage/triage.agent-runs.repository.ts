@@ -34,6 +34,8 @@ export interface StoredAgentRun extends AgentRunEntry {
 export interface AgentRunRepository extends AgentRunRecorder {
   // Newest first, at most the given number.
   list(limit: number): Promise<StoredAgentRun[]>;
+  // Over every run that has a cost.
+  costTotals(): Promise<{ sum: bigint; count: number }>;
 }
 
 // The model chose the refused names, and PostgreSQL refuses a null character,
@@ -73,6 +75,17 @@ export function createAgentRunRepository(
             ? null
             : Number(estimatedCostMicrocents),
       }));
+    },
+    async costTotals() {
+      // Both aggregates leave out the runs without a cost.
+      const { _sum, _count } = await database.agentRun.aggregate({
+        _sum: { estimatedCostMicrocents: true },
+        _count: { estimatedCostMicrocents: true },
+      });
+      return {
+        sum: _sum.estimatedCostMicrocents ?? 0n,
+        count: _count.estimatedCostMicrocents,
+      };
     },
   };
 }

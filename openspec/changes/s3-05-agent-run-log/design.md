@@ -86,7 +86,7 @@ The adapter already reduces every provider failure to a fixed `Error("The model 
 
 ### D8: History route and response
 
-- **Choice:** `GET /api/v1/triage/runs` in `triage.router.ts`, guarded by an `adminGuard` injected from `src/app/create-app.ts` (`requireRole("ADMIN")`), registered next to `POST /` (which keeps `accessGuard` for `SELLER` and `MANAGER`). The guard runs before Zod parses the query: `limit` is `z.coerce.number().int().min(1).max(100).default(50)`, as in the sync run list. The service method (or a small `triage.agent-runs.service.ts`) reads through the repository:
+- **Choice:** `GET /api/v1/triage/runs` in `triage.router.ts`, guarded by an `adminGuard` injected from `src/app/create-app.ts` (`requireRole("ADMIN")`), registered next to `POST /` (which keeps `accessGuard` for `SELLER` and `MANAGER`). The guard runs before Zod parses the query: `limit` is `z.coerce.number().int().min(1).max(100).default(50)`, as in the sync run list, and, as there, the query object is strict: any other query parameter is also answered with `400`. The service method (or a small `triage.agent-runs.service.ts`) reads through the repository:
   - runs: `findMany` ordered by `startedAt desc, id desc`, `take: limit`, served by a composite index on `(started_at DESC, id DESC)`;
   - average: `aggregate` of `_sum` and `_count` of `estimatedCostMicrocents` where it is not null, over all rows. It is rounded exactly with `BigInt` as `(2 × sum + count) / (2 × count)` (halves up, costs are never negative), and is `null` when the count is 0.
     The body is validated with the Zod schema registered in OpenAPI before it is sent:

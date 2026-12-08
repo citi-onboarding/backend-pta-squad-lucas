@@ -137,3 +137,115 @@ describe("document triage OpenAPI contract", () => {
     },
   );
 });
+
+function runsOperation() {
+  const operation = createOpenApiDocument().paths?.["/api/v1/triage/runs"]?.get;
+  if (operation === undefined) {
+    throw new Error("GET /api/v1/triage/runs is not documented.");
+  }
+  return operation;
+}
+
+describe("triage run history OpenAPI contract", () => {
+  it("Contract lists the route and its statuses: 200, 400, 401, and 403", () => {
+    expect(Object.keys(runsOperation().responses ?? {}).sort()).toEqual([
+      "200",
+      "400",
+      "401",
+      "403",
+    ]);
+  });
+
+  it("documents the operation with bearer or cookie credentials", () => {
+    expect(runsOperation().security).toEqual([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+  });
+
+  it("ends the summary with (administrators only)", () => {
+    expect(runsOperation().summary).toMatch(/\(administrators only\)$/);
+  });
+
+  it.each([
+    ["401", "Administrator credentials are required"],
+    ["403", "Administrator role is required"],
+  ])("describes the %s response as '%s'", (status, description) => {
+    expect(runsOperation().responses?.[status]).toMatchObject({ description });
+  });
+
+  it.each(["400", "401", "403"])(
+    "documents the %s response as Problem Details",
+    (status) => {
+      const response = runsOperation().responses?.[status] as {
+        content?: Record<string, unknown>;
+      };
+
+      expect(response.content?.["application/problem+json"]).toBeDefined();
+    },
+  );
+
+  it("documents the optional limit parameter, from 1 to 100 and 50 by default", () => {
+    expect(runsOperation().parameters).toEqual([
+      expect.objectContaining({
+        name: "limit",
+        in: "query",
+        required: false,
+        schema: { type: "integer", minimum: 1, maximum: 100, default: 50 },
+      }),
+    ]);
+  });
+
+  it("documents the average and the exact fields of a run in the 200 response", () => {
+    const success = runsOperation().responses?.["200"] as {
+      content: Record<
+        string,
+        {
+          schema: {
+            properties: {
+              runs: { items: { properties: Record<string, unknown> } };
+            };
+          };
+        }
+      >;
+    };
+
+    const schema = success.content["application/json"]?.schema;
+
+    expect(Object.keys(schema?.properties ?? {})).toEqual([
+      "averageCostPerDocumentMicrocents",
+      "runs",
+    ]);
+    expect(
+      Object.keys(schema?.properties.runs.items.properties ?? {}).sort(),
+    ).toEqual([
+      "documentType",
+      "durationMs",
+      "estimatedCostMicrocents",
+      "id",
+      "inputTokens",
+      "outputTokens",
+      "result",
+      "startedAt",
+      "toolsCalled",
+      "toolsRefused",
+    ]);
+  });
+
+  it("is in the committed openapi.json, with every documented status", () => {
+    const committed = JSON.parse(
+      readFileSync(new URL("../../../openapi.json", import.meta.url), "utf8"),
+    ) as {
+      paths: Record<string, { get?: { responses: Record<string, unknown> } }>;
+    };
+
+    const operation = committed.paths["/api/v1/triage/runs"]?.get;
+
+    expect(Object.keys(operation?.responses ?? {}).sort()).toEqual([
+      "200",
+      "400",
+      "401",
+      "403",
+    ]);
+  });
+});
