@@ -35,7 +35,8 @@ export interface CustomersRepository {
   // The scope is applied before the limit.
   searchCustomers: (
     scope: CustomerScope,
-    criteria: SearchCriteria,
+    // Null matches every customer of the scope.
+    criteria: SearchCriteria | null,
     limit: number,
   ) => Promise<CustomerSummary[]>;
   // Null when the customer does not exist or is outside the scope.
@@ -153,11 +154,18 @@ export class CustomersService {
     private readonly now: () => Date,
   ) {}
 
-  // The text arrives already trimmed.
+  // The text arrives already trimmed. An empty one lists the caller's scope.
   async search(
     reader: CustomerReader,
     text: string,
   ): Promise<CustomerSummary[]> {
+    if (text.length === 0) {
+      return this.repository.searchCustomers(
+        scopeFor(reader),
+        null,
+        SEARCH_RULES.maxListResults,
+      );
+    }
     if (text.length < SEARCH_RULES.minQueryLength) {
       return [];
     }
