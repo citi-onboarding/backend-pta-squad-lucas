@@ -725,7 +725,7 @@ describe("failures answer a safe problem and save nothing", () => {
     expect(entries).toHaveLength(0);
   });
 
-  it("answers 502 when the turns run out", async () => {
+  it("answers 502 when the model gives two invalid answers in a row (invalid_answer)", async () => {
     const invalid: ModelResponse = { content: [{ type: "text", text: "no" }] };
     const { app, entries } = createTestApp({ model: modelReturning(invalid) });
 

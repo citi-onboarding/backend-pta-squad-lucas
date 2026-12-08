@@ -190,6 +190,7 @@ describe("response translation", () => {
           input: { search: "x" },
         },
       ],
+      usage: { inputTokens: 0, outputTokens: 0 },
     });
   });
 });
@@ -264,7 +265,10 @@ describe("a response that breaks the expected shape is a provider failure", () =
       model: "m",
     }).createMessage(request());
 
-    expect(response).toEqual({ content: [{ type: "text", text: "ok" }] });
+    expect(response).toEqual({
+      content: [{ type: "text", text: "ok" }],
+      usage: { inputTokens: 0, outputTokens: 0 },
+    });
   });
 });
 
@@ -342,5 +346,96 @@ describe("nothing from the provider leaks through the thrown error", () => {
       expect(text).not.toContain("sk-ant");
     }
     expect(failure.cause).toBeUndefined();
+  });
+});
+
+describe("token count of each answer", () => {
+  // The provider response is given as unknown data, as it arrives at runtime.
+  function clientAnswering(...providerResponses: unknown[]) {
+    const create = vi.fn(() => Promise.resolve(providerResponses.shift()));
+    return createAnthropicModelClient({
+      sdk: { messages: { create } } as never,
+      model: "m",
+    });
+  }
+
+  const validAnswer = [{ type: "text", text: "ok" }];
+
+  it("Tokens of several calls are summed: reports the input and output tokens of each answer", async () => {
+    const counts = [
+      [1_000, 100],
+      [1_200, 50],
+      [1_500, 300],
+    ];
+    const client = clientAnswering(
+      ...counts.map(([input, output]) => ({
+        content: validAnswer,
+        usage: { input_tokens: input, output_tokens: output },
+      })),
+    );
+
+    for (const [inputTokens, outputTokens] of counts) {
+      await expect(client.createMessage(request())).resolves.toMatchObject({
+        usage: { inputTokens, outputTokens },
+      });
+    }
+  });
+
+  it.each([
+    ["no usage at all", undefined],
+    ["a null usage", null],
+    ["counts that are text", { input_tokens: "10", output_tokens: "5" }],
+    ["negative counts", { input_tokens: -1, output_tokens: -1 }],
+    ["fractional counts", { input_tokens: 1.5, output_tokens: 2.5 }],
+    ["only one of the two counts", { input_tokens: 10 }],
+  ])(
+    "Answer without a token count: counts zero and keeps the answer (%s)",
+    async (_label, usage) => {
+      const client = clientAnswering({ content: validAnswer, usage });
+
+      await expect(client.createMessage(request())).resolves.toMatchObject({
+        content: validAnswer,
+        usage: { inputTokens: 0, outputTokens: 0 },
+      });
+    },
+  );
+});
+
+describe("a provider failure has its own type", () => {
+  const typedFailure = {
+    name: "ProviderFailedError",
+    message: "The model provider failed.",
+  };
+
+  it.each([
+    ["a server error", providerError(500, "SECRET-PROVIDER-TEXT")],
+    ["a rate limit", providerError(429, "SECRET-PROVIDER-TEXT")],
+    ["an authentication error", providerError(401, "SECRET-PROVIDER-TEXT")],
+    [
+      "an unreachable network",
+      providerError(undefined, "SECRET-PROVIDER-TEXT"),
+    ],
+  ])(
+    "Provider failure is recorded: %s is thrown as a ProviderFailedError without the provider message",
+    async (_label, failure) => {
+      const { sdk } = simulatedSdk(failure);
+
+      await expect(
+        createAnthropicModelClient({ sdk, model: "m" }).createMessage(
+          request(),
+        ),
+      ).rejects.toMatchObject(typedFailure);
+    },
+  );
+
+  it("Provider failure is recorded: a response of an unexpected shape is a ProviderFailedError too", async () => {
+    const create = vi.fn(() => Promise.resolve({ content: "text" }));
+
+    await expect(
+      createAnthropicModelClient({
+        sdk: { messages: { create } } as never,
+        model: "m",
+      }).createMessage(request()),
+    ).rejects.toMatchObject(typedFailure);
   });
 });

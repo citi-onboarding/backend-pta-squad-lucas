@@ -44,9 +44,9 @@ See `proposal.md` for the motivation. The current state that shapes the approach
 
 ### D3: Token usage from the provider
 
-- **Choice:** `ModelResponse` gains `usage: { inputTokens: number; outputTokens: number }`. The adapter reads `usage.input_tokens` and `usage.output_tokens` with a Zod schema of non-negative integers. When `usage` is missing or invalid, the adapter returns zeros and does not fail: the answer itself is still valid. A call that throws, is aborted, or times out contributes nothing, because no answer was received. Prompt-cache token fields are not read: the agent sends no `cache_control`, so they are always zero.
+- **Choice:** `ModelResponse` gains an optional `usage?: { inputTokens: number; outputTokens: number }`. The Anthropic adapter always fills it: it reads `usage.input_tokens` and `usage.output_tokens` with a Zod schema of non-negative integers, and when the provider's `usage` is missing or invalid it returns zeros for both and does not fail: the answer itself is still valid. Whoever sums the tokens treats an absent `usage` (a model client that reports none) as zero. A call that throws, is aborted, or times out contributes nothing, because no answer was received. Prompt-cache token fields are not read: the agent sends no `cache_control`, so they are always zero.
 - **Rationale:** The provider reports the tokens it bills, including the PDF read as input. Failing a triage because of a missing metric would put a monitoring detail above the user's answer.
-- **Alternatives rejected:** Counting tokens locally (inexact for PDFs and images); failing on missing usage (see rationale).
+- **Alternatives rejected:** Counting tokens locally (inexact for PDFs and images); failing on missing usage (see rationale); a required `usage` field (every model client and every scripted test answer would have to state a count that only the real provider knows).
 
 ### D4: Cost unit and column type
 

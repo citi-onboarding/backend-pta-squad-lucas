@@ -165,8 +165,8 @@ export function createTriageService(
             "Triage exceeded the 60-second limit. Try again.",
           );
         }
-        // Provider, database, and exhausted-turn failures all look the same to
-        // the client; their messages are never passed on.
+        // Provider, database, invalid-answer, and exhausted-turn failures all
+        // look the same to the client; their messages are never passed on.
         throw refuse(502, "Bad Gateway", NOT_COMPLETED_DETAIL);
       }
     },
