@@ -78,6 +78,14 @@ Run on 2026-12-06 on a Windows checkout (Node v26.14.0, pnpm 12.5.1; the reposit
 
 Earlier, per cycle: the shared, contract, and triage unit tests gave identical results under `TZ=UTC`, `TZ=America/Recife`, and `TZ=Asia/Tokyo`. The 15 new integration tests (two in `create-app-triage.integration.test.ts`, the repository and real-session tests of cycle 4) were written in the Red phases but Docker was not available then, so they first ran after Green.
 
+### Review fixes (2026-12-08)
+
+- The minimum volume is read from the amount right after "R$", or from the only amount in digits; a scale word ("mil", "milhão"), another number format, two different amounts, or more than 2.147.483.647 cents give `not_converted`. Before, "Cláusula 5ª - R$ 35.000,00" proposed R$ 5,00 and "R$ 35 mil" proposed R$ 35,00, with no warning.
+- A term above 1200 months or a notice above 3650 days gives `not_converted`, so an absurd value in the document no longer raises a `RangeError` that turned the whole triage into a `502`.
+- `autoRenew` also requires the renewal clause text.
+- The time zone scenario runs in CI: `triage-contract-proposal.time-zone.test.ts` builds the six sample proposals in child processes under `UTC`, `America/Recife` and `Asia/Tokyo`.
+- Red: 19 tests failed on the review findings (the time zone test passed from the start: it covers in CI what was checked by hand). Green: `triage-contract-proposal` and time zone 117 of 117; triage, contracts and shared unit tests 645 of 645; `create-app-triage.integration.test.ts` 38 of 38; `pnpm verify` 909 unit tests, `openspec validate --all --strict` 28 of 28 (`openapi:check` stops on the CRLF working copy only; the regenerated document equals the committed one).
+
 ## Related artifacts
 
 - Proposal: `openspec/changes/s3-04-triage-contract-proposal/proposal.md`

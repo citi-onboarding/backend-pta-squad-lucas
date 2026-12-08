@@ -152,3 +152,10 @@ Each has a proposed default that the specs already follow; the owner confirms or
 - **Q8. Notice periods in months and amounts only in words?** Default: not converted, with a warning. None of the samples needs them.
 - **Q9. Can a contract be registered for an inactive or blocked customer?** Default: yes; the registration does not look at the customer status.
 - **Q10. Should a stated start date or the signing date anchor a term counted "da assinatura" when both exist?** Default: the stated start date; the signing date is used only when no start is stated.
+
+## Review fixes (2026-12-08)
+
+- The minimum volume is the amount right after "R$", or the only amount in digits; a scale word ("mil", "milhão"), another number format, two different amounts, or more than 2.147.483.647 cents (the `Int` column of `contracts.min_volume_cents`) give `not_converted` instead of a wrong value. Before, the first number of the text was taken, so "Cláusula 5ª - R$ 35.000,00" proposed R$ 5,00.
+- A term above 1200 months or a notice above 3650 days gives `not_converted`, so an absurd value in the document no longer raises a `RangeError` that turned the whole triage into a `502`.
+- `autoRenew` also requires the renewal clause text, as the requirement says for a contract without a renewal clause.
+- The time zone scenario runs the six sample proposals in child processes under `UTC`, `America/Recife` and `Asia/Tokyo`, so CI checks it instead of a manual run.

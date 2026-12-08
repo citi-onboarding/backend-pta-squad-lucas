@@ -146,6 +146,17 @@ describe("parseTermMonths", () => {
     expect(parseTermMonths(text)).toBe(months);
   });
 
+  it("reads up to 1200 months", () => {
+    expect(parseTermMonths("1200 meses")).toBe(1200);
+  });
+
+  it.each(["1201 meses", "99999999 meses", "101 anos"])(
+    "does not read a term out of range: %j",
+    (text) => {
+      expect(parseTermMonths(text)).toBeNull();
+    },
+  );
+
   it.each(["365 dias", "prazo indeterminado", "", "12 meses e 2 anos"])(
     "does not read %j",
     (text) => {
@@ -164,6 +175,17 @@ describe("parseNoticeDays", () => {
     expect(parseNoticeDays(text)).toBe(days);
   });
 
+  it("reads up to 3650 days", () => {
+    expect(parseNoticeDays("3650 dias")).toBe(3650);
+  });
+
+  it.each(["3651 dias", "99999999 dias"])(
+    "does not read a notice out of range: %j",
+    (text) => {
+      expect(parseNoticeDays(text)).toBeNull();
+    },
+  );
+
   it.each(["1 (um) mês", "com antecedência", ""])(
     "does not read %j",
     (text) => {
@@ -179,11 +201,26 @@ describe("parseAmountCents", () => {
     ["R$ 1.234.567,89", 123_456_789],
     ["R$ 500", 50_000],
     ["R$500,50", 50_050],
+    ["Cláusula 5ª - R$ 35.000,00", 3_500_000],
+    ["1.500 caixas ou R$ 35.000,00", 3_500_000],
+    ["R$ 35.000,00, ou seja, R$ 35.000,00", 3_500_000],
+    ["R$ 21.474.836,47", 2_147_483_647],
   ])("reads %j as %i cents", (text, cents) => {
     expect(parseAmountCents(text)).toBe(cents);
   });
 
-  it.each(["trinta e cinco mil reais", ""])("does not read %j", (text) => {
+  it.each([
+    "trinta e cinco mil reais",
+    "",
+    "R$ 35 mil",
+    "R$ 1,5 milhão",
+    "R$ 2 milhões",
+    "R$ 35,000.00",
+    "R$ 35.000,5",
+    "R$ 35.000,00 ou R$ 40.000,00",
+    "Cláusula 5ª - 35.000,00",
+    "R$ 21.474.836,48",
+  ])("does not read %j", (text) => {
     expect(parseAmountCents(text)).toBeNull();
   });
 });
@@ -435,6 +472,58 @@ describe("buildContractProposal — reading and customer", () => {
   it("proposes no automatic renewal when there is no renewal clause", () => {
     const proposal = buildContractProposal(
       reading({ renewal: null, statesAutomaticRenewal: false }),
+      CONFIRMED,
+    );
+
+    expect(proposal.proposed.autoRenew).toBe(false);
+  });
+});
+
+describe("buildContractProposal — review fixes", () => {
+  it("does not convert a term of millions of months and still answers", () => {
+    const proposal = buildContractProposal(
+      reading({ end: null, term: "99999999 meses" }),
+      CONFIRMED,
+    );
+
+    expect(proposal.proposed.endDate).toBeNull();
+    expect(proposal.proposed.noticeDeadline).toBeNull();
+    expect(proposal.warnings).toContainEqual({
+      code: "not_converted",
+      field: "endDate",
+    });
+  });
+
+  it("does not convert a notice of millions of days and still answers", () => {
+    const proposal = buildContractProposal(
+      reading({ noticePeriod: "99999999 dias" }),
+      CONFIRMED,
+    );
+
+    expect(proposal.proposed.noticeDays).toBeNull();
+    expect(proposal.proposed.noticeDeadline).toBeNull();
+    expect(proposal.warnings).toContainEqual({
+      code: "not_converted",
+      field: "noticeDays",
+    });
+  });
+
+  it("warns instead of proposing a wrong minimum volume", () => {
+    const proposal = buildContractProposal(
+      reading({ minMonthlyVolume: "R$ 35 mil" }),
+      CONFIRMED,
+    );
+
+    expect(proposal.proposed.minVolumeCents).toBeNull();
+    expect(proposal.warnings).toContainEqual({
+      code: "not_converted",
+      field: "minVolumeCents",
+    });
+  });
+
+  it("proposes no automatic renewal when the clause text is missing", () => {
+    const proposal = buildContractProposal(
+      reading({ renewal: null, statesAutomaticRenewal: true }),
       CONFIRMED,
     );
 

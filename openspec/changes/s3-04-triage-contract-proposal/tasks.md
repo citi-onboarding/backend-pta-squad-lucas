@@ -57,3 +57,9 @@ The owner asked on 2026-12-06 to run the pure functions of `triage-contract-prop
 - [x] 6.3 Complete `docs/changes/s3-04-triage-contract-proposal.md` from `docs/templates/change.md` with the real validation output, and update `docs/changes/README.md`. Done; the index row lists ADR-0007, ADR-0012, and ADR-0016.
 - [x] 6.4 Record for the pull request description: the corrected automatic-renewal assumption (Palmares), the open questions and their defaults, and that the six samples are already seeded (saving them answers `409`). Recorded in the pull request description (`pr-s3-04-back.md`), together with the risks the owner named: a customer deleted between the check and the insert gives `500`; the `404` and `409` problem types differ from orders; Palmares has automatic renewal while the other five need an amendment; the DistriLux CNPJ on the samples fails its check digits; and the 15 new integration tests first ran after Green.
 - [x] 6.5 Run `pnpm exec openspec validate s3-04-triage-contract-proposal --strict --no-interactive`. Archive only after explicit owner confirmation given immediately before archiving. Result on 2026-12-06: `Change 's3-04-triage-contract-proposal' is valid`. The change is not archived.
+
+## 7. Review fixes (spec: contract-proposal)
+
+- [x] 7.1 Red: tests for the minimum volume (clause number before "R$", scale word, other format, two amounts, above the `Int` range), for a term and a notice out of range, for automatic renewal without a clause, and the time zone scenario in child processes.
+- [x] 7.2 Green: the minimum volume parser, the range limits, and the renewal rule.
+- [x] 7.3 Refactor and gates.

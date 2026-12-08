@@ -89,8 +89,8 @@ The system SHALL convert a date text into a calendar date `YYYY-MM-DD` when the 
 
 #### Scenario: Server time zone does not move a day
 
-- **WHEN** the same proposal is built with the process time zone set to `UTC` and to `America/Recife`
-- **THEN** every proposed date is identical
+- **WHEN** the proposals of the six sample contracts are built in separate processes with the time zone set to `UTC`, `America/Recife` and `Asia/Tokyo`
+- **THEN** every proposed date is identical in the three processes
 
 ### Requirement: End date of a term in months
 
@@ -176,7 +176,7 @@ The system SHALL read the notice days from the notice period text, from digits o
 
 ### Requirement: Automatic renewal
 
-The proposed `autoRenew` SHALL be `true` only when the agent reports that the renewal clause states automatic renewal (`statesAutomaticRenewal` true), and `false` otherwise, including when the contract has no renewal clause or says that renewal depends on an amendment.
+The proposed `autoRenew` SHALL be `true` only when the agent reports that the renewal clause states automatic renewal (`statesAutomaticRenewal` true) and the reading holds the text of that clause, and `false` otherwise, including when the contract has no renewal clause or says that renewal depends on an amendment.
 
 #### Scenario: Renewal depends on an amendment
 
@@ -188,9 +188,14 @@ The proposed `autoRenew` SHALL be `true` only when the agent reports that the re
 - **WHEN** the renewal clause says "O presente contrato será renovado automaticamente por igual período, salvo manifestação em contrário" and `statesAutomaticRenewal` is true
 - **THEN** the proposed `autoRenew` is `true`
 
+#### Scenario: Automatic renewal reported without a clause
+
+- **WHEN** the reading has no renewal clause text and `statesAutomaticRenewal` is true
+- **THEN** the proposed `autoRenew` is `false`
+
 ### Requirement: Number, payment terms, and minimum volume
 
-The proposed `number` SHALL be the number text with surrounding spaces removed. The proposed `paymentTerms` SHALL be the payment terms text with surrounding spaces removed and inner runs of spaces collapsed, never normalized further. The proposed `minVolumeCents` SHALL be the first amount written in digits in the Brazilian format (`.` for thousands, `,` for cents, with or without "R$"), in cents. An amount written only in words SHALL NOT be converted.
+The proposed `number` SHALL be the number text with surrounding spaces removed. The proposed `paymentTerms` SHALL be the payment terms text with surrounding spaces removed and inner runs of spaces collapsed, never normalized further. The proposed `minVolumeCents` SHALL be, in cents, the amount written in digits in the Brazilian format (`.` for thousands, `,` and two digits for cents): the amount right after "R$" when the text has one, or the only amount written in digits otherwise. The amount SHALL NOT be converted, and `warnings` SHALL hold `not_converted`, when it is written only in words, when a scale word follows it ("mil", "milhão", "milhões", "bilhão", "bilhões"), when it is not in the Brazilian format (such as "35,000.00" or "1,5"), when the text holds two different amounts, or when it is above 2.147.483.647 cents.
 
 #### Scenario: Amount with words in parentheses
 
@@ -202,10 +207,44 @@ The proposed `number` SHALL be the number text with surrounding spaces removed. 
 - **WHEN** the minimum volume text is "trinta e cinco mil reais"
 - **THEN** `minVolumeCents` is `null` and `warnings` holds `{ code: "not_converted", field: "minVolumeCents" }`
 
+#### Scenario: A clause number before the amount is ignored
+
+- **WHEN** the minimum volume text is "Cláusula 5ª - R$ 35.000,00"
+- **THEN** `minVolumeCents` is 3500000
+
+#### Scenario: Amount with a scale word is not converted
+
+- **WHEN** the minimum volume text is "R$ 35 mil"
+- **THEN** `minVolumeCents` is `null` and `warnings` holds `{ code: "not_converted", field: "minVolumeCents" }`
+
+#### Scenario: Amount in another format is not converted
+
+- **WHEN** the minimum volume text is "R$ 35,000.00"
+- **THEN** `minVolumeCents` is `null` and `warnings` holds `{ code: "not_converted", field: "minVolumeCents" }`
+
+#### Scenario: Two different amounts are not converted
+
+- **WHEN** the minimum volume text is "R$ 35.000,00 ou R$ 40.000,00"
+- **THEN** `minVolumeCents` is `null` and `warnings` holds `{ code: "not_converted", field: "minVolumeCents" }`
+
 #### Scenario: Payment terms kept as written
 
 - **WHEN** the payment terms text is "boleto bancário em 30 e 60 dias, contados da emissão da nota fiscal"
 - **THEN** `paymentTerms` is that same text
+
+### Requirement: Quantities out of range are not converted
+
+A term above 1200 months, a notice period above 3650 days, or a date that cannot be represented SHALL NOT be converted: the value SHALL be `null`, `warnings` SHALL hold `not_converted` for its field, and the triage SHALL still answer with the proposal.
+
+#### Scenario: A term of millions of months
+
+- **WHEN** the start is "1º de novembro de 2025", there is no stated end, and the term text is "99999999 meses"
+- **THEN** the proposed end date is `null`, `warnings` holds `{ code: "not_converted", field: "endDate" }`, and no error is raised
+
+#### Scenario: A notice period of millions of days
+
+- **WHEN** the notice period text is "99999999 dias"
+- **THEN** `noticeDays` and `noticeDeadline` are `null`, `warnings` holds `{ code: "not_converted", field: "noticeDays" }`, and no error is raised
 
 ### Requirement: Customer of the proposal
 

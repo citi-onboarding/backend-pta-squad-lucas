@@ -277,22 +277,55 @@ function quantityBefore(
   return words === null ? null : words * factor;
 }
 
+// Above these, a quantity is a misreading, and the dates it would give cannot
+// be represented.
+const MAX_TERM_MONTHS = 1200;
+const MAX_NOTICE_DAYS = 3650;
+
+function withinLimit(quantity: number | null, limit: number): number | null {
+  return quantity !== null && quantity <= limit ? quantity : null;
+}
+
 export function parseTermMonths(text: string): number | null {
-  return quantityBefore(text, { mes: 1, meses: 1, ano: 12, anos: 12 });
+  return withinLimit(
+    quantityBefore(text, { mes: 1, meses: 1, ano: 12, anos: 12 }),
+    MAX_TERM_MONTHS,
+  );
 }
 
 export function parseNoticeDays(text: string): number | null {
-  return quantityBefore(text, { dia: 1, dias: 1 });
+  return withinLimit(
+    quantityBefore(text, { dia: 1, dias: 1 }),
+    MAX_NOTICE_DAYS,
+  );
 }
 
-const AMOUNT = /(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2}))?/;
+// The `Int` column of `contracts.min_volume_cents`.
+const MAX_CENTS = 2_147_483_647;
+const BRAZILIAN_AMOUNT = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2}))?$/;
+const SCALE_WORD = /^\s*(?:mil|milh(?:ão|ao|ões|oes)|bilh(?:ão|ao|ões|oes))\b/;
+const AMOUNT_AFTER_REAIS = /r\$\s*([\d.,]*\d)/g;
+const ANY_NUMBER = /\d[\d.,]*\d|\d/g;
 
-// The first amount written in digits in the Brazilian format, in cents.
+// The amount in digits in the Brazilian format, in cents: the one right after
+// "R$", or the only number of a text without "R$". A scale word, another
+// format, or two different amounts leave it unconverted rather than wrong.
 export function parseAmountCents(text: string): number | null {
-  const match = AMOUNT.exec(text.toLowerCase());
-  if (match === null) return null;
-  const units = Number((match[1] ?? "").replace(/\./g, ""));
-  return units * 100 + Number(match[2] ?? "0");
+  const lower = text.toLowerCase();
+  const pattern = lower.includes("r$") ? AMOUNT_AFTER_REAIS : ANY_NUMBER;
+  const amounts = new Set<number>();
+  for (const match of lower.matchAll(pattern)) {
+    const written = match[1] ?? match[0];
+    const amount = BRAZILIAN_AMOUNT.exec(written);
+    const after = lower.slice(match.index + match[0].length);
+    if (amount === null || SCALE_WORD.test(after)) return null;
+    const units = Number((amount[1] ?? "").replace(/\./g, ""));
+    amounts.add(units * 100 + Number(amount[2] ?? "0"));
+  }
+  const [cents] = amounts;
+  return amounts.size === 1 && cents !== undefined && cents <= MAX_CENTS
+    ? cents
+    : null;
 }
 
 function clean(text: string | null): string | null {
@@ -493,7 +526,9 @@ export function buildContractProposal(
         endDate === null || noticeDays === null
           ? null
           : formatDay(noticeDeadline(endDate, noticeDays)),
-      autoRenew: reading.statesAutomaticRenewal,
+      // Reported automatic renewal counts only with the clause that states it.
+      autoRenew:
+        reading.statesAutomaticRenewal && clean(reading.renewal) !== null,
       hasAmendment: reading.amendments.length > 0,
       paymentTerms,
       minVolumeCents,
