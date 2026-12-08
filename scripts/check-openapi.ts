@@ -5,6 +5,7 @@ import "../src/modules/authentication/authentication.openapi.js";
 // <example-item-openapi>
 import "../src/modules/example-items/example-item.openapi.js";
 // </example-item-openapi>
+import "../src/modules/churn-risk/churn-risk.openapi.js";
 import "../src/modules/contracts/contracts.openapi.js";
 import "../src/modules/customers/customers.openapi.js";
 import "../src/modules/dashboard/dashboard.openapi.js";
