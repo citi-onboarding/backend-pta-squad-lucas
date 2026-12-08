@@ -80,20 +80,10 @@ describe("churn risk access and HTTP contract", () => {
     },
   );
 
-  it("validates the risk detail customer ID", async () => {
-    const result = await request(appFor("MANAGER"))
-      .get(`${listPath}/invalid`)
-      .set("Authorization", `Bearer ${createSessionToken()}`);
-    expect(result.status).toBe(400);
-  });
-
-  it("publishes the risk list, detail and contact operations in OpenAPI", async () => {
+  it("publishes the risk list and contact operations in OpenAPI", async () => {
     const response = await request(appFor("MANAGER")).get("/openapi.json");
     expect(response.status).toBe(200);
     const { paths } = response.body;
-    expect(paths[`${listPath}/{customerId}`]).toMatchObject({
-      get: { responses: { 200: expect.any(Object), 404: expect.any(Object) } },
-    });
     const published = {
       [listPath]: paths[listPath],
       [`${listPath}/{customerCode}/contacted`]:

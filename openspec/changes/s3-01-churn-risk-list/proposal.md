@@ -44,6 +44,6 @@ Weekly churn risk scores (`ChurnRisk`, `S2-05`) are now stored in PostgreSQL, bu
 - **Observability:** Uses existing structured HTTP logging (`pino-http`) without logging customer payloads, credentials, or personal data.
 - **Documentation:** Adds OpenSpec artifacts under `openspec/changes/s3-01-churn-risk-list/` and (at closure) `docs/changes/s3-01-churn-risk-list.md`.
 
-## Risk detail extension
+## Customer card navigation
 
-Add `GET /api/v1/churn-risk/:customerId` to supply the latest purchase date and authorized portal order summaries for the prototype customer detail. The web combines this read with the existing customer card. The extension uses existing tables.
+The risk list opens the existing customer card at `/clientes/:id`, backed by the existing customer endpoint.

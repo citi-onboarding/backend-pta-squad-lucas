@@ -63,6 +63,6 @@ On `develop`:
 1. Add `ChurnContact` to `prisma/schema.prisma` and create additive migration `prisma/migrations/20261206210000_s3_01_churn_contacts/migration.sql`.
 2. Deploy migration via `prisma migrate deploy`; rollback is safe by reverting the application code (table is purely additive).
 
-## Risk detail extension
+## Customer card navigation
 
-Keep customer identity, credit, overdue receivables and calculated risk in the existing customer-card contract. The companion risk detail endpoint reads a single high- or medium-risk customer with the list's portfolio rule and eligible purchase logic. It returns the newest portal orders first, using their stored status, total and creation date. For sellers, the order summary applies current portfolio and effective authorship from ADR-0015. Managers can see all orders for the authorized customer, including those created by sellers. Finance receives a null order section, preserving the existing order access boundary. Order summaries do not link into authorship-scoped order tracking.
+Use the existing customer endpoint and its authorization rules to load the card from the risk list.

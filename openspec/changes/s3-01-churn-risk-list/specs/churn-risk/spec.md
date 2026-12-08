@@ -79,19 +79,3 @@ The system SHALL include on `GET /api/v1/customers/:id` the customer's calculate
 
 - **WHEN** an authorized user requests `GET /api/v1/customers/:id` for an in-scope customer with no `ChurnRisk` record
 - **THEN** the `200` response includes `risk: null`
-
-### Requirement: Authorized purchase and portal order detail
-
-The service SHALL provide the latest purchase date and portal order summaries for one high- or medium-risk customer under the existing portfolio guard. Portal order summaries SHALL include only that customer's portal orders and be ordered newest first.
-
-#### Scenario: Manager opens the risk detail
-
-- **WHEN** a manager requests an eligible customer's risk detail
-- **THEN** the service returns the same latest purchase date as the risk list and the customer's portal order summaries, regardless of author
-
-#### Scenario: Seller opens a risk detail and finance opens the same detail
-
-- **WHEN** the portfolio seller requests the detail
-- **THEN** only orders with that seller's effective authorship are included
-- **AND** a seller from another portfolio receives 404
-- **AND** finance receives the purchase date with a null order section

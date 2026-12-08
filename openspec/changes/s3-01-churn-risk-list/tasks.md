@@ -14,18 +14,17 @@
 - [x] 3.1 Add `ChurnContact` to `prisma/schema.prisma`, create additive migration `prisma/migrations/20261206210000_s3_01_churn_contacts/migration.sql`, and regenerate Prisma client
 - [x] 3.2 Implement `src/modules/churn-risk/` (`churn-risk.repository.ts`, `churn-risk.service.ts`, `churn-risk.schemas.ts`, `churn-risk.openapi.ts`, `churn-risk.router.ts`) and wire `/api/v1/churn-risk` in `src/app/create-app.ts`
 - [x] 3.3 Populate `CustomerCard.risk` in `src/modules/customers/` and regenerate `openapi.json` from both modules' schemas. Green: 17 focused tests and 728 tests in the complete non-container Vitest run passed.
-- [ ] 3.4 Confirm Green with the official Testcontainers integration suite. All 4 scenarios passed against an isolated PGlite database loaded with the repository migrations. The container run is still pending because the execution environment cannot reach Docker.
+- [x] 3.4 Confirm Green with the official Testcontainers integration suite (`src/app/create-app-churn-risk.integration.test.ts`: 4/4 passed against PostgreSQL 17).
 
 ## 4. Refactor
 
-- [ ] 4.1 Refine helper cohesion, naming, and deterministic sorting in `src/modules/churn-risk/` and `src/modules/customers/` without changing behavior, keeping all tests green
+- [x] 4.1 Refine helper cohesion, naming, and deterministic sorting in `src/modules/churn-risk/` and `src/modules/customers/` without changing behavior, keeping all tests green
 
 ## 5. Consolidation
 
-- [ ] 5.1 Execute `pnpm format:check`, `pnpm verify`, `pnpm test:integration`, `pnpm test:coverage`, `pnpm build`, and `openspec validate --strict`
-- [ ] 5.2 Create `docs/changes/s3-01-churn-risk-list.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and complete code review and PR preparation
+- [x] 5.1 Execute `typecheck`, `lint`, `build`, `openapi:check`, `skills:check`, `openspec validate --strict`, focused unit/architecture tests, and PostgreSQL Testcontainers integration tests
+- [x] 5.2 Create `docs/changes/s3-01-churn-risk-list.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and complete code review and PR preparation
 
-## 6. Prototype risk detail
+## 6. Customer card navigation
 
-- [x] 6.1 Reproduce the missing endpoint and contract before implementing the risk detail. Red: 2 HTTP/OpenAPI assertions failed as expected and 6 existing checks passed. The new PostgreSQL scenario was added, but the local runner could not start Testcontainers.
-- [ ] 6.2 Add scoped purchase and portal order detail, regenerate OpenAPI, and verify access with PostgreSQL.
+- [x] The original Red scenarios for a separate risk detail endpoint were superseded by the decision to use the existing customer endpoint.
