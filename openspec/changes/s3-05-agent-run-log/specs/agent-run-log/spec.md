@@ -155,7 +155,7 @@ A run entry SHALL NOT hold the uploaded file, its filename, any text read from t
 
 ### Requirement: Failing to record a run never changes the triage answer
 
-When the run entry cannot be saved, the triage SHALL answer exactly as it would have answered with the entry saved: the same status and the same body. The failure SHALL produce one warning log entry that carries only the HTTP status of the triage, with no error message, no document data, and no part of the run entry.
+When the run entry cannot be saved, the triage SHALL answer exactly as it would have answered with the entry saved: the same status and the same body. The failure SHALL produce one warning log entry that carries only the HTTP status of the triage, with no error message, no document data, and no part of the run entry. A save that has not finished after 2 seconds SHALL be treated as one that cannot be saved. The answer SHALL NOT wait for the save past the 60-second limit of the triage.
 
 #### Scenario: Successful triage while the record cannot be saved
 
@@ -166,6 +166,21 @@ When the run entry cannot be saved, the triage SHALL answer exactly as it would 
 
 - **WHEN** a triage would answer `502` after two invalid answers in a row and saving the run entry fails
 - **THEN** the response is the same `502` Problem Details
+
+#### Scenario: Save that does not finish
+
+- **WHEN** a triage would answer `200` and saving the run entry never finishes
+- **THEN** after 2 seconds of waiting for the save the response is the same `200` with the same body, and one warning carrying only the status is logged
+
+#### Scenario: Save that does not finish at the time limit
+
+- **WHEN** a triage reaches the 60-second limit and saving the run entry never finishes
+- **THEN** the `504` is answered without waiting for the save, and one warning carrying only the status is logged once the save has had 2 seconds
+
+#### Scenario: Save that does not finish close to the time limit
+
+- **WHEN** the result of a triage is known 59.5 seconds after the run started and saving the run entry never finishes
+- **THEN** the response is sent at 60 seconds
 
 ### Requirement: Only administrators read the run history
 

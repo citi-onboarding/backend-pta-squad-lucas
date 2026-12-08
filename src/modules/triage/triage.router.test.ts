@@ -12,6 +12,7 @@ import {
 } from "../../shared/http/problem.js";
 import { setRequestIdentity } from "../../shared/http/request-identity.js";
 import { createLogger } from "../../shared/logging/logger.js";
+import type { AgentRunEntry } from "./triage.agent-runs.repository.js";
 import {
   DocumentRejectedError,
   type AgentModelClient,
@@ -879,5 +880,137 @@ describe("logs hold no document content or personal data", () => {
     const everything = logLines.join(" ");
     expect(everything).not.toContain("SECRET");
     expect(everything).toContain("find_customer");
+  });
+});
+
+describe("recording the runs of the agent, over HTTP", () => {
+  function createRecordingApp(
+    options: { model?: AgentModelClient | null; saveFails?: boolean } = {},
+  ) {
+    const runs: AgentRunEntry[] = [];
+    const logLines: string[] = [];
+    const record = vi.fn((entry: AgentRunEntry) => {
+      if (options.saveFails === true) {
+        return Promise.reject(new Error("SENTINEL-DATABASE-MESSAGE"));
+      }
+      runs.push(entry);
+      return Promise.resolve();
+    });
+    const service = createTriageService({
+      model:
+        options.model === undefined
+          ? modelReturning(answerWith())
+          : options.model,
+      tools: createTriageTools(fakeRepository()),
+      customers: directory([alfa]),
+      unreadDocuments: { record: () => Promise.resolve() },
+      logger: createLogger(
+        { LOG_LEVEL: "debug" },
+        {
+          write(line: string) {
+            logLines.push(line);
+          },
+        },
+      ),
+      agentRuns: { record },
+    });
+
+    const app = express();
+    app.use("/api/v1/triage", createTriageRouter({ service, accessGuard }));
+    app.use(notFoundHandler);
+    app.use(problemHandler);
+
+    return { app, runs, record, logLines };
+  }
+
+  it("Exhausted turns are recorded: answers 502 when the turns run out", async () => {
+    const callsTool: ModelResponse = {
+      content: [
+        {
+          type: "tool_use",
+          id: "t1",
+          name: "list_products",
+          input: { search: "rice" },
+        },
+      ],
+    };
+    const model = modelReturning(callsTool);
+    const { app, runs } = createRecordingApp({ model });
+
+    const response = await upload(app, { content: validPdf });
+
+    expectProblem(response, 502, NOT_COMPLETED);
+    expect(model.createMessage).toHaveBeenCalledTimes(6);
+    expect(runs).toMatchObject([{ result: "turns_exhausted" }]);
+  });
+
+  type App = ReturnType<typeof createRecordingApp>["app"];
+
+  it.each([
+    [
+      "401 without a session",
+      401,
+      (app: App) => request(app).post("/api/v1/triage"),
+    ],
+    [
+      "403 for another role",
+      403,
+      (app: App) => upload(app, { content: validPdf }, "ADMIN"),
+    ],
+    ["400 without a file", 400, (app: App) => upload(app)],
+    [
+      "413 over the size limit",
+      413,
+      (app: App) => upload(app, { content: pdfOfSize(10 * MIB + 1) }),
+    ],
+    [
+      "422 for a file that is not a PDF",
+      422,
+      (app: App) => upload(app, { content: Buffer.from("plain text") }),
+    ],
+  ])(
+    "Requests that never reach the agent are not recorded: %s",
+    async (_label, status, send) => {
+      const { app, record } = createRecordingApp();
+
+      const response = await send(app);
+
+      expect(response.status).toBe(status);
+      expect(record).not.toHaveBeenCalled();
+    },
+  );
+
+  it("Requests that never reach the agent are not recorded: 503 without a configured model", async () => {
+    const { app, record } = createRecordingApp({ model: null });
+
+    const response = await upload(app, { content: validPdf });
+
+    expect(response.status).toBe(503);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("Successful triage while the record cannot be saved: same status and body, one warning with only the status", async () => {
+    const healthy = createRecordingApp();
+    const broken = createRecordingApp({ saveFails: true });
+
+    const expected = await upload(healthy.app, { content: validPdf });
+    const response = await upload(broken.app, { content: validPdf });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(expected.body);
+    const warnings = broken.logLines
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((entry) => entry.level === 40);
+    expect(warnings).toHaveLength(1);
+    expect(Object.keys(warnings[0] ?? {}).sort()).toEqual([
+      "hostname",
+      "level",
+      "msg",
+      "pid",
+      "status",
+      "time",
+    ]);
+    expect(warnings[0]).toMatchObject({ status: 200 });
+    expect(broken.logLines.join("")).not.toContain("SENTINEL");
   });
 });

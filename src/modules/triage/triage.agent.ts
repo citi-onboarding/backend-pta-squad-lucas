@@ -13,7 +13,7 @@ import {
 } from "./triage-customer-decision.js";
 
 const MAX_TURNS = 6;
-const DEFAULT_TIMEOUT_MS = 60_000;
+export const DEFAULT_TIMEOUT_MS = 60_000;
 
 export interface TextBlock {
   type: "text";
