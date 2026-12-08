@@ -96,13 +96,16 @@ describe("customers OpenAPI contract", () => {
     );
   });
 
-  it("documents the limit of the list and of a search", () => {
-    const response = searchOperation()?.responses?.["200"] as {
-      description: string;
-    };
+  it("documents a search of at most 20 customers, with no list for an empty q", () => {
+    const operation = searchOperation();
+    const response = operation?.responses?.["200"] as { description: string };
 
-    expect(response.description).toContain("at most 100 for an empty q");
-    expect(response.description).toContain("at most 20 for a search");
+    expect(operation?.summary).toBe(
+      "Search customers by name, customer code or CNPJ",
+    );
+    expect(response.description).toBe(
+      "At most 20 customers of the caller's portfolio, ordered by name and customer code",
+    );
   });
 
   it("documents 400, 401 and 403 Problem Details responses", () => {

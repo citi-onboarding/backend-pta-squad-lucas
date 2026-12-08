@@ -31,7 +31,7 @@ Sellers, the commercial manager, and finance need to find a customer quickly and
 
 - Without a valid session both routes answer `401`; `ADMIN` gets `403`.
 - A seller finds and reads only the customers of their portfolio. A customer outside it, or without a seller, answers `404` like a customer that does not exist. `MANAGER` and `FINANCE` reach every customer.
-- The search trims `q`. An empty text lists the caller's scope (at most 100), 1 character answers an empty list, and more than 100 characters, or a NUL character, answer `400`. An unknown query parameter answers `400`.
+- The search trims `q`. Fewer than 2 characters answer an empty list and more than 100, or a NUL character, answer `400`. An unknown query parameter answers `400`.
 - Results are ordered by name and then customer code, at most 20, each customer once. Customers of every status appear.
 - On the card, any receivable that is not `PAID` is unpaid. It is overdue when its due day is before today in Recife, and open when it is due today or later. The available credit may be negative.
 - The overdue list is ordered by days overdue, largest first, then by receivable number.
@@ -84,6 +84,24 @@ The `/correcao-pr` review found no blocker. Its fixes:
 - `design.md` now states that `GET /api/v1/sync/status` is readable by every role, so the web can show the last synchronization time next to the search and the card.
 - Checks after the fixes: format, verify (705 unit tests, 3 architecture tests, 26 strict OpenSpec items, `openapi:check`, `skills:check`), coverage (97.79% statements), build and the 66 customers integration tests passed.
 
+## Squad lead correction (2026-12-08)
+
+A follow-up merged on 2026-12-08 (`ac7fc97`, PR #36) made an empty `q` list up to 100 customers of the caller's scope, so the Clientes screen opened with a list. The squad lead then confirmed that no customer is shown before 2 characters are typed, so that follow-up was undone: the A4 rule is back, and the specs, design, `openapi.json` and this document match it again. The test of a search by the full code or CNPJ added by the follow-up was kept.
+
+- Red: 4 unit tests (`""` for `SELLER`, `MANAGER` and `FINANCE`, and the OpenAPI summary and description) and 6 integration tests (an empty query for the three roles, and a missing, empty or blank query) failed with customers in the answer. The list step of the 5,000-customer response-time test was found only in Green and removed.
+- Green: `src/modules/customers` returned to the code before the follow-up; `maxListResults` was removed.
+- Refactor: not done; the production code is the code already reviewed before the follow-up.
+
+Run on 2026-12-08, Linux, Node v22.22.1, branch `S2-02-search-min-length`:
+
+| Command                 | Result                                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm format:check`     | exit 0                                                                                                                       |
+| `pnpm verify`           | exit 0: `Tests 730 passed (730)` in 60 files, 3 architecture tests, `Totals: 28 passed, 0 failed`, OpenAPI and skills checks |
+| `pnpm test:coverage`    | exit 0: `All files` 97.81% statements, 95.5% branches, 98.46% functions, 97.73% lines                                        |
+| `pnpm build`            | exit 0                                                                                                                       |
+| `pnpm test:integration` | `Test Files 33 passed (33)`, `Tests 611 passed (611)`                                                                        |
+
 ## Process deviations
 
 - The STOP checkpoints of tasks 3.5, 4.3, 4.5 and 4.7 were not done as the repository rules describe.
@@ -100,7 +118,7 @@ The `/correcao-pr` review found no blocker. Its fixes:
 ## Usage
 
 - Sign in as a seller, sales manager, or finance user, with the Bearer access token or the session cookie.
-- `GET /api/v1/customers?q=<text>` answers `{ "customers": [...] }`. When 20 results come back, refine the text. Without `q`, or with an empty one, it lists the caller's customers, at most 100.
+- `GET /api/v1/customers?q=<text>` answers `{ "customers": [...] }`. When 20 results come back, refine the text.
 - `GET /api/v1/customers/<id>` answers the card of one customer, with the `id` taken from the search.
 
 ## Implementation notes

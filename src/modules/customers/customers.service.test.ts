@@ -88,36 +88,20 @@ describe("customer rules by role", () => {
 
 describe("customer search text", () => {
   it.each([
-    ["SELLER", { sellerId: READER_ID }],
-    ["MANAGER", "all"],
-    ["FINANCE", "all"],
+    ["SELLER", ""],
+    ["MANAGER", ""],
+    ["FINANCE", ""],
+    ["MANAGER", "a"],
   ] as const)(
-    "lists the scope of a %s, up to 100, for an empty text",
-    async (role, expected) => {
-      const { service, scopes, searches } = startService();
+    "reads nothing for a %s text shorter than 2 characters: %j",
+    async (role, text) => {
+      const { service, scopes } = startService();
 
-      await service.search(reader(role), "");
+      await expect(service.search(reader(role), text)).resolves.toEqual([]);
 
-      expect(scopes).toEqual([expected]);
-      expect(searches).toEqual([{ criteria: null, limit: 100 }]);
+      expect(scopes).toEqual([]);
     },
   );
-
-  it("refuses the list to a role outside the three reading roles", async () => {
-    const { service, scopes } = startService();
-
-    await expectForbidden(service.search(reader("ADMIN"), ""));
-
-    expect(scopes).toEqual([]);
-  });
-
-  it("reads nothing for a text of one character", async () => {
-    const { service, scopes } = startService();
-
-    await expect(service.search(reader("MANAGER"), "a")).resolves.toEqual([]);
-
-    expect(scopes).toEqual([]);
-  });
 
   it("keeps the limit of 20 for a search", async () => {
     const { service, searches } = startService();

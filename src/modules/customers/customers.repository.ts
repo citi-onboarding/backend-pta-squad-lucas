@@ -60,14 +60,11 @@ export class PrismaCustomersRepository implements CustomersRepository {
 
   searchCustomers(
     scope: CustomerScope,
-    criteria: SearchCriteria | null,
+    criteria: SearchCriteria,
     limit: number,
   ) {
     return this.database.customer.findMany({
-      where: {
-        ...portfolioFilter(scope),
-        ...(criteria && { OR: matchingAny(criteria) }),
-      },
+      where: { ...portfolioFilter(scope), OR: matchingAny(criteria) },
       orderBy: [{ name: "asc" }, { erpId: "asc" }],
       take: limit,
       select: summarySelect,

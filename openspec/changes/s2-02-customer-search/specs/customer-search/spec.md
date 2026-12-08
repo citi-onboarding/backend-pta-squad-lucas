@@ -1,6 +1,6 @@
 ## Purpose
 
-Lets sellers, the commercial manager and finance list their customers and find one by name, customer code or CNPJ, seeing only the customers their role and portfolio allow.
+Lets sellers, the commercial manager and finance find a customer by name, customer code or CNPJ, seeing only the customers their role and portfolio allow.
 
 ## ADDED Requirements
 
@@ -60,7 +60,7 @@ The search text `q` SHALL be trimmed before use. A customer SHALL match when any
 - its customer code equals the text, ignoring case;
 - the text has at least 4 digits, and the customer's CNPJ digits contain the digits of the text, every character that is not a digit being ignored on both sides.
 
-The characters `%`, `_` and `\` SHALL be plain text in the name and code criteria: each matches only itself. A text with fewer than 4 digits SHALL NOT be compared with CNPJs. An empty trimmed text, `q` missing included, SHALL match every customer of the caller's scope. A trimmed text of exactly 1 character SHALL return `200` with an empty list. A text longer than 100 characters SHALL be rejected with `400` Problem Details. A text containing a NUL character (`%00`) SHALL be rejected with `400` Problem Details.
+The characters `%`, `_` and `\` SHALL be plain text in the name and code criteria: each matches only itself. A text with fewer than 4 digits SHALL NOT be compared with CNPJs. A trimmed text shorter than 2 characters SHALL return `200` with an empty list. A text longer than 100 characters SHALL be rejected with `400` Problem Details. A text containing a NUL character (`%00`) SHALL be rejected with `400` Problem Details.
 
 #### Scenario: Match a part of the name in any case
 
@@ -107,19 +107,9 @@ The characters `%`, `_` and `\` SHALL be plain text in the name and code criteri
 - **WHEN** a manager searches for "a\s" and a customer is named "Delta\Sul"
 - **THEN** that customer is returned
 
-#### Scenario: An empty query lists the scope
+#### Scenario: A query shorter than 2 characters returns nothing
 
-- **WHEN** a manager searches with `q` missing, empty or made of spaces
-- **THEN** the response is `200` with the customers of every portfolio, ordered by name
-
-#### Scenario: An empty query keeps a seller inside their portfolio
-
-- **WHEN** a seller searches with an empty `q`
-- **THEN** only the customers of their own portfolio are returned
-
-#### Scenario: A one-character query returns nothing
-
-- **WHEN** a manager searches with one character after trimming
+- **WHEN** a manager searches with `q` missing, empty, made of spaces, or with one character after trimming
 - **THEN** the response is `200` with an empty list
 
 #### Scenario: A query that is too long is rejected
@@ -134,17 +124,12 @@ The characters `%`, `_` and `\` SHALL be plain text in the name and code criteri
 
 ### Requirement: Search result content, order and limit
 
-Each result SHALL carry the customer ID, customer code, name, CNPJ (14 digits), city, state, segment, status and the portfolio seller (ID and name) or `null` when there is none. Results SHALL be ordered by name, then by customer code. A search SHALL contain at most 20 customers, and the list of an empty query at most 100. A customer SHALL appear at most once even when it matches more than one criterion.
+Each result SHALL carry the customer ID, customer code, name, CNPJ (14 digits), city, state, segment, status and the portfolio seller (ID and name) or `null` when there is none. Results SHALL be ordered by name, then by customer code, and SHALL contain at most 20 customers. A customer SHALL appear at most once even when it matches more than one criterion.
 
 #### Scenario: Results are ordered and limited
 
 - **WHEN** 25 customers of the manager's scope match the query
 - **THEN** 20 customers are returned, ordered by name and then by customer code
-
-#### Scenario: The list is limited to 100
-
-- **WHEN** 101 customers are in the manager's scope and the query is empty
-- **THEN** the first 100 by name and customer code are returned
 
 #### Scenario: A customer matching several criteria appears once
 
@@ -162,5 +147,5 @@ The search SHALL answer in under 2 seconds for a database holding at least 5,000
 
 #### Scenario: Search a large customer base
 
-- **WHEN** the database holds 5,000 customers with receivables and a manager lists them with an empty query, and searches by a part of a name, by a code and by part of a CNPJ
+- **WHEN** the database holds 5,000 customers with receivables and a manager searches by a part of a name, by a code and by part of a CNPJ
 - **THEN** each response arrives in under 2 seconds
