@@ -6,6 +6,8 @@ export const SEARCH_RULES = {
   // Below this, a number in a name or code would match too many CNPJs.
   minCnpjDigits: 4,
   maxResults: 20,
+  // The list of an empty text, which has no search to narrow it.
+  maxListResults: 100,
 } as const;
 
 // Strict: no query parameter can choose a portfolio (RN-08).

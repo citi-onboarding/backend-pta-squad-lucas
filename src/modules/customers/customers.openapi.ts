@@ -48,12 +48,12 @@ openApiRegistry.registerPath({
   method: "get",
   path: "/api/v1/customers",
   tags: ["Customers"],
-  summary: "Search customers by name, customer code or CNPJ",
+  summary: "List customers, or search them by name, customer code or CNPJ",
   security,
   request: { query: customerSearchQuerySchema },
   responses: {
     200: {
-      description: `At most ${String(SEARCH_RULES.maxResults)} customers of the caller's portfolio, ordered by name and customer code`,
+      description: `Customers of the caller's portfolio, ordered by name and customer code: at most ${String(SEARCH_RULES.maxListResults)} for an empty q, at most ${String(SEARCH_RULES.maxResults)} for a search, and none for a q shorter than ${String(SEARCH_RULES.minQueryLength)} characters`,
       content: {
         "application/json": { schema: customerSearchResultSchema },
       },
