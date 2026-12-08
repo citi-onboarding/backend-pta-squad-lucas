@@ -91,6 +91,40 @@ describe("document triage OpenAPI contract", () => {
     }
   });
 
+  it("documents the contract proposal with its fields and warning codes", () => {
+    const success = JSON.stringify(responseOf("200"));
+
+    for (const value of [
+      "contractProposal",
+      "asWritten",
+      "proposed",
+      "warnings",
+      "statesAutomaticRenewal",
+      "amendments",
+      "noticeDeadline",
+      "minVolumeCents",
+      "missing",
+      "not_converted",
+      "end_date_from_term",
+      "start_date_from_signing",
+      "amendment_applied",
+      "amendment_order_uncertain",
+      "end_before_start",
+    ]) {
+      expect(success).toContain(`"${value}"`);
+    }
+  });
+
+  it("has the contract proposal in the committed openapi.json", () => {
+    const committed = readFileSync(
+      new URL("../../../openapi.json", import.meta.url),
+      "utf8",
+    );
+
+    expect(committed).toContain('"contractProposal"');
+    expect(committed).toContain('"amendment_order_uncertain"');
+  });
+
   it("documents no credit, overdue, or contract status in the result", () => {
     const success = JSON.stringify(responseOf("200"));
 
