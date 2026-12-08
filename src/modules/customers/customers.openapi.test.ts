@@ -96,6 +96,15 @@ describe("customers OpenAPI contract", () => {
     );
   });
 
+  it("documents the limit of the list and of a search", () => {
+    const response = searchOperation()?.responses?.["200"] as {
+      description: string;
+    };
+
+    expect(response.description).toContain("at most 100 for an empty q");
+    expect(response.description).toContain("at most 20 for a search");
+  });
+
   it("documents 400, 401 and 403 Problem Details responses", () => {
     const operation = searchOperation();
     const problem = {

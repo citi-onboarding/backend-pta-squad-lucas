@@ -182,6 +182,56 @@ describe("customer search portfolio scope (RN-08)", () => {
     },
   );
 
+  it("lists only the seller's own portfolio for an empty query", async () => {
+    const sellerA = await createUser("SELLER");
+    const sellerB = await createUser("SELLER");
+    const second = await createCustomer("Beta Own Ltda", sellerA.id);
+    const first = await createCustomer("Alfa Own Ltda", sellerA.id);
+    await createCustomer("Alfa Other Ltda", sellerB.id);
+    await createCustomer("Alfa Unlinked Ltda", null);
+
+    const response = await search(sellerA.authorization, { q: "" });
+
+    expect(response.status).toBe(200);
+    expect(customerIds(response.body)).toEqual([first.id, second.id]);
+  });
+
+  it.each(["MANAGER", "FINANCE"] as const)(
+    "lists every portfolio for an empty query to %s",
+    async (role) => {
+      const user = await createUser(role);
+      const seller = await createUser("SELLER");
+      const linked = await createCustomer("Alfa Ltda", seller.id);
+      const unlinked = await createCustomer("Beta Ltda", null);
+
+      const response = await search(user.authorization, { q: "" });
+
+      expect(response.status).toBe(200);
+      expect(customerIds(response.body)).toEqual([linked.id, unlinked.id]);
+    },
+  );
+
+  it("cuts the list of an empty query at 100", async () => {
+    const manager = await createUser("MANAGER");
+    await testDatabase.database.customer.createMany({
+      data: Array.from({ length: 101 }, (_, index) =>
+        customerData({
+          erpId: `M${String(index).padStart(3, "0")}`,
+          name: `Cliente ${String(index).padStart(3, "0")}`,
+        }),
+      ),
+    });
+
+    const response = await search(manager.authorization, { q: "" });
+
+    expect(response.status).toBe(200);
+    const codes = (
+      response.body as { customers: { erpId: string }[] }
+    ).customers.map((customer) => customer.erpId);
+    expect(codes).toHaveLength(100);
+    expect(codes.at(-1)).toBe("M099");
+  });
+
   it("rejects a seller's attempt to pick another portfolio through the query", async () => {
     const sellerA = await createUser("SELLER");
     const sellerB = await createUser("SELLER");
@@ -359,6 +409,19 @@ describe("customer search criteria", () => {
     await expectFound("61.636.375/0001-37", [match]);
   });
 
+  it.each(["C0094", "10.774.614/0001-84", "10774614000184"])(
+    "finds a customer by the code or the complete CNPJ: %s",
+    async (q) => {
+      const match = await createSearchable({
+        erpId: "C0094",
+        cnpj: "10774614000184",
+      });
+      await createSearchable({});
+
+      await expectFound(q, [match]);
+    },
+  );
+
   it("matches part of a CNPJ", async () => {
     const match = await createSearchable({ cnpj: "61636375000137" });
     await createSearchable({});
@@ -385,18 +448,27 @@ describe("customer search criteria", () => {
     ["missing", {}],
     ["empty", { q: "" }],
     ["blank", { q: "   " }],
-    ["one-character", { q: "a" }],
   ] as [string, Record<string, string>][])(
-    "returns an empty list for a %s query",
+    "lists the customers by name for a %s query",
     async (_label, query) => {
-      await createSearchable({ name: "Alfa" });
+      const beta = await createSearchable({ name: "Beta" });
+      const alfa = await createSearchable({ name: "Alfa" });
 
       const response = await searchAsManager(query);
 
       expect(response.status).toBe(200);
-      expect(response.body).toEqual({ customers: [] });
+      expect(customerIds(response.body)).toEqual([alfa.id, beta.id]);
     },
   );
+
+  it("returns an empty list for a one-character query", async () => {
+    await createSearchable({ name: "Alfa" });
+
+    const response = await searchAsManager({ q: "a" });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ customers: [] });
+  });
 
   it("rejects a query longer than 100 characters", async () => {
     const response = await searchAsManager({ q: "a".repeat(101) });
@@ -633,6 +705,12 @@ describe("customer search criteria", () => {
       expect(customerIds(response.body)).toEqual([expectedId]);
       expect(elapsedMs).toBeLessThan(2_000);
     }
+
+    const listStartedAt = performance.now();
+    const list = await search(manager.authorization, { q: "" });
+
+    expect(performance.now() - listStartedAt).toBeLessThan(2_000);
+    expect(customerIds(list.body)).toHaveLength(100);
   });
 });
 

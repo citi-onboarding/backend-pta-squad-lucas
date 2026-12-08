@@ -2704,7 +2704,7 @@
         "tags": [
           "Customers"
         ],
-        "summary": "Search customers by name, customer code or CNPJ",
+        "summary": "List customers, or search them by name, customer code or CNPJ",
         "security": [
           {
             "bearerAuth": []
@@ -2727,7 +2727,7 @@
         ],
         "responses": {
           "200": {
-            "description": "At most 20 customers of the caller's portfolio, ordered by name and customer code",
+            "description": "Customers of the caller's portfolio, ordered by name and customer code: at most 100 for an empty q, at most 20 for a search, and none for a q shorter than 2 characters",
             "content": {
               "application/json": {
                 "schema": {
