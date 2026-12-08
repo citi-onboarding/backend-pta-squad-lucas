@@ -68,6 +68,7 @@ export const ModelName = {
   ChurnFeature: 'ChurnFeature',
   ChurnRisk: 'ChurnRisk',
   UnreadDocument: 'UnreadDocument',
+  AgentRun: 'AgentRun',
   ExampleItem: 'ExampleItem'
 } as const
 
@@ -361,6 +362,22 @@ export const UnreadDocumentScalarFieldEnum = {
 } as const
 
 export type UnreadDocumentScalarFieldEnum = (typeof UnreadDocumentScalarFieldEnum)[keyof typeof UnreadDocumentScalarFieldEnum]
+
+
+export const AgentRunScalarFieldEnum = {
+  id: 'id',
+  startedAt: 'startedAt',
+  documentType: 'documentType',
+  result: 'result',
+  toolsCalled: 'toolsCalled',
+  toolsRefused: 'toolsRefused',
+  durationMs: 'durationMs',
+  inputTokens: 'inputTokens',
+  outputTokens: 'outputTokens',
+  estimatedCostMicrocents: 'estimatedCostMicrocents'
+} as const
+
+export type AgentRunScalarFieldEnum = (typeof AgentRunScalarFieldEnum)[keyof typeof AgentRunScalarFieldEnum]
 
 
 export const ExampleItemScalarFieldEnum = {

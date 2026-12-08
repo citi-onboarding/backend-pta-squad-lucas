@@ -45,6 +45,7 @@ import {
   createTriageReadRepository,
 } from "../modules/triage/triage.repository.js";
 import { createTriageRouter } from "../modules/triage/triage.router.js";
+import { createAgentRunRepository } from "../modules/triage/triage.agent-runs.repository.js";
 import { createPortfolioTriageService } from "../modules/triage/triage.service.js";
 import { createTriageTools } from "../modules/triage/triage.tools.js";
 import { createUnreadDocumentRepository } from "../modules/triage/triage.unread-documents.repository.js";
@@ -325,6 +326,13 @@ export function createApp(options: CreateAppOptions): Express {
           customers: createCustomerLookup(database, scope),
         }),
         unreadDocuments: createUnreadDocumentRepository(database),
+        agentRuns: createAgentRunRepository(database),
+        prices: {
+          inputCentsPerMillionTokens:
+            environment.ANTHROPIC_INPUT_CENTS_PER_MILLION_TOKENS,
+          outputCentsPerMillionTokens:
+            environment.ANTHROPIC_OUTPUT_CENTS_PER_MILLION_TOKENS,
+        },
         logger,
       }),
     }),

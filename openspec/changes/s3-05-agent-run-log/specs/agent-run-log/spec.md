@@ -69,7 +69,7 @@ A run entry SHALL hold exactly: a unique identifier, the date and time the run s
 
 ### Requirement: Tools called and tools refused are recorded
 
-The run entry SHALL list, in the order of the calls, the name of every call the model made to one of the offered tools, including a call whose arguments were invalid; a tool called twice SHALL appear twice. The run entry SHALL list separately, in the order of the calls, the name of every call to a tool that is not offered. Such a call SHALL still be refused: the model SHALL receive an error result for it and the triage SHALL continue. Because the name of a refused tool comes from the model, only its first 64 characters SHALL be stored, and nothing else of the call (no arguments) SHALL be stored. A run in which the model calls no tool SHALL have both lists empty.
+The run entry SHALL list, in the order of the calls, the name of every call the model made to one of the offered tools, including a call whose arguments were invalid; a tool called twice SHALL appear twice. The run entry SHALL list separately, in the order of the calls, the name of every call to a tool that is not offered. Such a call SHALL still be refused: the model SHALL receive an error result for it and the triage SHALL continue. Because the name of a refused tool comes from the model, only its first 64 characters SHALL be kept, and nothing else of the call (no arguments) SHALL be stored. Control characters, including the null character, SHALL be removed from those 64 characters before the name is stored, so that no name can keep the run entry from being saved. A name made only of control characters SHALL be stored as an empty text, so that the refusal is still counted. A run in which the model calls no tool SHALL have both lists empty.
 
 #### Scenario: Tools called in order
 
@@ -90,6 +90,11 @@ The run entry SHALL list, in the order of the calls, the name of every call the 
 
 - **WHEN** the model asks for a tool whose name has 200 characters
 - **THEN** the tools refused hold only the first 64 characters of that name
+
+#### Scenario: Refused name with control characters
+
+- **WHEN** the model asks for a tool whose name holds a null character and other control characters, and for one whose name is made only of them
+- **THEN** the run entry is saved with every other field unchanged, and the tools refused hold the first name without its control characters and an empty text for the second
 
 #### Scenario: Run without tool calls
 

@@ -127,6 +127,11 @@ export type ChurnRisk = Prisma.ChurnRiskModel
  */
 export type UnreadDocument = Prisma.UnreadDocumentModel
 /**
+ * Model AgentRun
+ * 
+ */
+export type AgentRun = Prisma.AgentRunModel
+/**
  * Model ExampleItem
  * 
  */
