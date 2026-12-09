@@ -1,9 +1,14 @@
+import {
+  CSV_EXPORT_READ_LIMIT,
+  cutAtExportLimit,
+} from "../../shared/csv/csv.js";
 import { notFound } from "./not-found.js";
 import { encodeCursor } from "./order-cursor.js";
 import type { CursorPosition } from "./order-cursor.js";
 import type { OrderStatus } from "./order-send.schemas.js";
 import { ORDER_PAGE_SIZE } from "./order-tracking.schemas.js";
 import type {
+  OrderExportQuery,
   OrderHistoryEntry,
   OrderTrackingQuery,
   TrackedOrder,
@@ -47,6 +52,14 @@ export interface OrderTrackingRepository {
   ) => Promise<TrackedOrderDetailRow | null>;
 }
 
+// The rows of an order export, at most the export limit.
+export interface OrderExport {
+  orders: TrackedOrderSummary[];
+  // More orders matched than the file holds.
+  truncated: boolean;
+  generatedAt: Date;
+}
+
 // The ERP total is the final amount of an order it accepted.
 function toSummary({
   createdAt,
@@ -81,7 +94,10 @@ function toDetail({
 }
 
 export class OrderTrackingService {
-  constructor(private readonly repository: OrderTrackingRepository) {}
+  constructor(
+    private readonly repository: OrderTrackingRepository,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
 
   async list(
     actor: OrderActor,
@@ -103,6 +119,23 @@ export class OrderTrackingService {
           ? encodeCursor({ createdAt: last.createdAt, id: last.id })
           : null,
     };
+  }
+
+  // The same list with the export limit and no cursor, so the file follows
+  // the screen.
+  async exportList(
+    actor: OrderActor,
+    { customerId, status }: OrderExportQuery,
+  ): Promise<OrderExport> {
+    const generatedAt = this.now();
+    const { rows, truncated } = cutAtExportLimit(
+      await this.repository.list(actor, {
+        customerId,
+        status,
+        take: CSV_EXPORT_READ_LIMIT,
+      }),
+    );
+    return { orders: rows.map(toSummary), truncated, generatedAt };
   }
 
   // Another user's order answers like a missing one.

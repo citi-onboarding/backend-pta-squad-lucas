@@ -2,9 +2,13 @@ import { Router } from "express";
 import type { RequestHandler, Router as ExpressRouter } from "express";
 import type { ZodType } from "zod";
 
+import { csvFileName } from "../../shared/csv/csv.js";
+import { sendCsv } from "../../shared/http/csv-response.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import { getRequestIdentity } from "../../shared/http/request-identity.js";
+import { ordersCsv } from "./order-export.js";
 import {
+  orderExportQuerySchema,
   orderTrackingQuerySchema,
   trackedOrderListSchema,
   trackedOrderSchema,
@@ -85,6 +89,24 @@ export function createOrdersRouter(
       query,
     );
     response.json(serialize(trackedOrderListSchema, page));
+  });
+
+  // Before "/mine/:id", which would read "export" as an order ID.
+  router.get("/mine/export", async (request, response) => {
+    const query = orderExportQuerySchema.parse(request.query);
+    const result = await trackingService.exportList(
+      getRequestIdentity(response),
+      query,
+    );
+    const { orders } = serialize(trackedOrderListSchema, {
+      orders: result.orders,
+      nextCursor: null,
+    });
+    sendCsv(
+      response,
+      csvFileName("pedidos", result.generatedAt, result.truncated),
+      ordersCsv(orders),
+    );
   });
 
   router.get("/mine/:id", async (request, response) => {

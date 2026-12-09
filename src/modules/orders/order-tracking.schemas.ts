@@ -12,6 +12,11 @@ export const orderTrackingQuerySchema = z.strictObject({
   cursor: cursorSchema.optional(),
 });
 
+// The list filters without the cursor: an export has no pages.
+export const orderExportQuerySchema = orderTrackingQuerySchema.omit({
+  cursor: true,
+});
+
 export const trackedCustomerSchema = z.strictObject({
   id: z.uuid(),
   erpId: z.string(),
@@ -51,6 +56,7 @@ export const trackedOrderSchema = z.strictObject({
 });
 
 export type OrderTrackingQuery = z.infer<typeof orderTrackingQuerySchema>;
+export type OrderExportQuery = z.infer<typeof orderExportQuerySchema>;
 export type TrackedOrderSummary = z.infer<typeof trackedOrderSummarySchema>;
 export type TrackedOrderList = z.infer<typeof trackedOrderListSchema>;
 export type TrackedOrder = z.infer<typeof trackedOrderSchema>;

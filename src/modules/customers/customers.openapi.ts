@@ -1,3 +1,5 @@
+import { CSV_EXPORT_MAX_ROWS } from "../../shared/csv/csv.js";
+import { csvFileResponse } from "../../shared/http/csv-openapi.js";
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import { problemContent } from "../../shared/http/problem-openapi.js";
 import {
@@ -21,6 +23,21 @@ const accessResponses = {
     content: problemContent,
   },
 };
+
+openApiRegistry.registerPath({
+  method: "get",
+  path: "/api/v1/customers/export",
+  tags: ["Customers"],
+  summary: "Download the customer search result as a CSV file",
+  description: `The customers GET /api/v1/customers returns for the same q and caller, in the same order, without pagination and at most ${String(CSV_EXPORT_MAX_ROWS)} rows. A cut file is named clientes-AAAA-MM-DD-incompleto.csv. UTF-8 with a byte order mark, ";" separated, columns Código, Nome, CNPJ, Situação and Vendedor.`,
+  security,
+  request: { query: customerSearchQuerySchema },
+  responses: {
+    200: csvFileResponse("The customers as a CSV attachment"),
+    400: { description: "Invalid query parameters", content: problemContent },
+    ...accessResponses,
+  },
+});
 
 openApiRegistry.registerPath({
   method: "get",

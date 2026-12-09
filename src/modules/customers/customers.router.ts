@@ -2,6 +2,8 @@ import { Router } from "express";
 import type { RequestHandler, Router as ExpressRouter } from "express";
 import type { ZodType } from "zod";
 
+import { csvFileName } from "../../shared/csv/csv.js";
+import { sendCsv } from "../../shared/http/csv-response.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import { getRequestIdentity } from "../../shared/http/request-identity.js";
 import {
@@ -10,6 +12,7 @@ import {
   customerSearchQuerySchema,
   customerSearchResultSchema,
 } from "./customers.schemas.js";
+import { customersCsv } from "./customers.export.js";
 import type { CustomersService } from "./customers.service.js";
 import "./customers.openapi.js";
 
@@ -44,6 +47,20 @@ export function createCustomersRouter(
     const { q } = customerSearchQuerySchema.parse(request.query);
     const customers = await service.search(getRequestIdentity(response), q);
     response.json(serialize(customerSearchResultSchema, { customers }));
+  });
+
+  // Before "/:id", which would read "export" as a customer ID.
+  router.get("/export", async (request, response) => {
+    const { q } = customerSearchQuerySchema.parse(request.query);
+    const result = await service.exportList(getRequestIdentity(response), q);
+    const { customers } = serialize(customerSearchResultSchema, {
+      customers: result.customers,
+    });
+    sendCsv(
+      response,
+      csvFileName("clientes", result.generatedAt, result.truncated),
+      customersCsv(customers),
+    );
   });
 
   router.get("/:id", async (request, response) => {

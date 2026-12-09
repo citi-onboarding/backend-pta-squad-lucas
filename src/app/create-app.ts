@@ -316,6 +316,7 @@ export function createApp(options: CreateAppOptions): Express {
     ),
     trackingService: new OrderTrackingService(
       new PrismaOrderTrackingRepository(database),
+      options.now ?? (() => new Date()),
     ),
     service: new OrdersService(
       new PrismaOrdersRepository(database),
