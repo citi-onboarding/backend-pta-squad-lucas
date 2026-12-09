@@ -3441,17 +3441,17 @@
               "type": "string",
               "maxLength": 100,
               "default": "",
-              "description": "Search text. Matches a customer whose name contains it, whose customer code starts with it (any case), or, when it is made only of digits and the CNPJ punctuation . / - and spaces, whose CNPJ digits start with its digits (at least 2). Empty lists the portfolio."
+              "description": "Search text. Matches a customer whose name contains it, whose customer code starts with it (any case), or, when it is made only of digits and the CNPJ punctuation . / - and spaces, whose CNPJ digits start with its digits (at least 1). Empty lists the portfolio."
             },
             "required": false,
-            "description": "Search text. Matches a customer whose name contains it, whose customer code starts with it (any case), or, when it is made only of digits and the CNPJ punctuation . / - and spaces, whose CNPJ digits start with its digits (at least 2). Empty lists the portfolio.",
+            "description": "Search text. Matches a customer whose name contains it, whose customer code starts with it (any case), or, when it is made only of digits and the CNPJ punctuation . / - and spaces, whose CNPJ digits start with its digits (at least 1). Empty lists the portfolio.",
             "name": "q",
             "in": "query"
           }
         ],
         "responses": {
           "200": {
-            "description": "Customers of the caller's portfolio, ordered by name and customer code: at most 100 for an empty q, at most 20 for a search, and none for a q shorter than 2 characters",
+            "description": "Customers of the caller's portfolio, ordered by name and customer code: at most 100 for an empty q (a missing q is empty), and at most 20 for a search",
             "content": {
               "application/json": {
                 "schema": {

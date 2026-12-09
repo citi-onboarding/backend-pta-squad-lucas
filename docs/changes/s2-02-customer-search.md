@@ -19,7 +19,7 @@ Sellers, the commercial manager, and finance need to find a customer quickly and
 ## Change made
 
 - **New module `src/modules/customers`** (schemas, OpenAPI, router, service, repository, and date helpers), wired in `src/app/create-app.ts` behind `requireRole("SELLER", "MANAGER", "FINANCE")`.
-- **`GET /api/v1/customers?q=`** searches by part of the name (any case), by the start of the customer code (any case), or by the start of the stored CNPJ digits when the text is made only of digits and CNPJ punctuation and has at least 2 digits. `%`, `_`, and `\` are escaped, so they are plain text. These code and CNPJ rules were changed after this change by [s2-02-search-by-prefix](s2-02-search-by-prefix.md); before it, the code was an exact match and the CNPJ a "contains" match from 4 digits.
+- **`GET /api/v1/customers?q=`** searches by part of the name (any case), by the start of the customer code (any case), or by the start of the stored CNPJ digits when the text is made only of digits and CNPJ punctuation and has at least 1 digit. `%`, `_`, and `\` are escaped, so they are plain text. These code and CNPJ rules were changed after this change by [s2-02-search-by-prefix](s2-02-search-by-prefix.md); before it, the code was an exact match and the CNPJ a "contains" match from 4 digits.
 - **`GET /api/v1/customers/:id`** returns the card: identity, seller, credit amounts, overdue receivables, new order availability, and a reserved `risk` field.
 - **Portfolio scope (`RN-08`).** Built from the session and part of every database query of the module, before the result limit. Only `SELLER` is scoped, by `customers.seller_id` (ADR-0008).
 - **Available credit (`RN-01`)** comes from the shared `getAvailableCreditCents`. Amounts are integer cents (`RN-13`, ADR-0001).
@@ -31,7 +31,7 @@ Sellers, the commercial manager, and finance need to find a customer quickly and
 
 - Without a valid session both routes answer `401`; `ADMIN` gets `403`.
 - A seller finds and reads only the customers of their portfolio. A customer outside it, or without a seller, answers `404` like a customer that does not exist. `MANAGER` and `FINANCE` reach every customer.
-- The search trims `q`. An empty text lists the caller's scope (at most 100), 1 character answers an empty list, and more than 100 characters, or a NUL character, answer `400`. An unknown query parameter answers `400`.
+- The search trims `q`. An empty text lists the caller's scope (at most 100), a text of 1 character is searched like any other (it answered an empty list until [s2-02-search-by-prefix](s2-02-search-by-prefix.md) lowered the minimum to 1), and more than 100 characters, or a NUL character, answer `400`. An unknown query parameter answers `400`.
 - Results are ordered by name and then customer code, at most 20, each customer once. Customers of every status appear.
 - On the card, any receivable that is not `PAID` is unpaid. It is overdue when its due day is before today in Recife, and open when it is due today or later. The available credit may be negative.
 - The overdue list is ordered by days overdue, largest first, then by receivable number.
@@ -112,7 +112,7 @@ The `/correcao-pr` review found no blocker. Its fixes:
   - **L2.** Receivables issued before 2026-10-01 are missing, so the available credit can be overstated.
   - **L3.** The name search does not fold accents: "eletrica" does not find "Elétrica Suape ME".
   - **L4.** A text made only of digits can match by name, code, and CNPJ at once, and the result is the union. With more than 20 matches, the customer the user meant may be left out, so the text must be refined. A text with letters, such as "C0091", is never compared with CNPJs (rules changed by [s2-02-search-by-prefix](s2-02-search-by-prefix.md)).
-- **Not covered by a test:** a query under 2 characters is not proven to skip the database; the use of `getAvailableCreditCents` is confirmed by reading the service; zero and negative receivable amounts are summed as received (open question in `design.md`).
+- **Not covered by a test:** the use of `getAvailableCreditCents` is confirmed by reading the service; zero and negative receivable amounts are summed as received (open question in `design.md`).
 - **Possible follow-ups outside this change:** the `orders` product search and the `triage` name lookup probably treat `%` and `_` as wildcards and fail on a NUL byte (not tested); an explicit role allow-list in the service, since today only the route guard keeps `ADMIN` out (`design.md`, D1).
 - The card reads the last ERP synchronization, not the live ERP.
 - The change is not archived. Archiving needs its own explicit confirmation.

@@ -65,9 +65,9 @@ The search text `q` SHALL be trimmed before use. A customer SHALL match when any
 - its customer code starts with the text, ignoring case;
 - the text is a CNPJ text, and the customer's CNPJ digits start with the digits of the text.
 
-A CNPJ text SHALL be a text made only of digits and the characters `.`, `/`, `-` and space, with at least 2 digits. Its digits SHALL be the digits of the text, every other character being dropped. A text with any other character, such as a letter, a comma or an underscore, SHALL NOT be a CNPJ text: it SHALL NOT be compared with CNPJs, and its digits SHALL NOT be extracted. The minimum of 2 digits SHALL be the same value as the minimum length of the text. A text may match by more than one criterion; the customers returned SHALL be the union of the matches of every criterion that applies.
+A CNPJ text SHALL be a text made only of digits and the characters `.`, `/`, `-` and space, with at least 1 digit. Its digits SHALL be the digits of the text, every other character being dropped. A text with any other character, such as a letter, a comma or an underscore, SHALL NOT be a CNPJ text: it SHALL NOT be compared with CNPJs, and its digits SHALL NOT be extracted. The minimum of digits SHALL be the same value as the minimum length of the text, which is 1 character. A text may match by more than one criterion; the customers returned SHALL be the union of the matches of every criterion that applies.
 
-The characters `%`, `_` and `\` SHALL be plain text in the name and code criteria: each matches only itself. An empty trimmed text, `q` missing included, SHALL match every customer of the caller's scope. A trimmed text of exactly 1 character SHALL return `200` with an empty list. A text longer than 100 characters SHALL be rejected with `400` Problem Details. A text containing a NUL character (`%00`) SHALL be rejected with `400` Problem Details.
+The characters `%`, `_` and `\` SHALL be plain text in the name and code criteria: each matches only itself. An empty trimmed text, `q` missing included, SHALL match every customer of the caller's scope. A trimmed text of exactly 1 character SHALL be searched like any other text; only an empty trimmed text lists the scope. A text longer than 100 characters SHALL be rejected with `400` Problem Details. A text containing a NUL character (`%00`) SHALL be rejected with `400` Problem Details.
 
 #### Scenario: Match a part of the name in any case
 
@@ -104,10 +104,15 @@ The characters `%`, `_` and `\` SHALL be plain text in the name and code criteri
 - **WHEN** a manager searches for "794", "7941", "00100" or "120/0001" and a customer's CNPJ is "55794120000100", and no name or code matches
 - **THEN** the list is empty
 
-#### Scenario: Fewer than 2 digits do not search CNPJs
+#### Scenario: A text without digits does not search CNPJs
 
-- **WHEN** a manager searches for "5." or "5/" and the only customer whose data starts with 5 has it in its CNPJ
+- **WHEN** a manager searches for ".", "/" or "-" and a customer has CNPJ "55794120000100" and no name or code holding that character
 - **THEN** the list is empty
+
+#### Scenario: A single digit searches the start of CNPJs
+
+- **WHEN** a manager searches for "5" or for "5." and a customer's CNPJ is "55794120000100", and a customer's CNPJ is "66794120000100"
+- **THEN** only the customer whose CNPJ starts with 5 is returned
 
 #### Scenario: A text with letters is not turned into digits
 
@@ -164,10 +169,25 @@ The characters `%`, `_` and `\` SHALL be plain text in the name and code criteri
 - **WHEN** a seller searches with an empty `q`
 - **THEN** only the customers of their own portfolio are returned
 
-#### Scenario: A one-character query returns nothing
+#### Scenario: A one-letter query matches the name and the start of the code
 
-- **WHEN** a manager searches with one character after trimming
-- **THEN** the response is `200` with an empty list
+- **WHEN** a manager searches for "a" or "A", a customer is named "Maracatu", another has code "A100" and a name without "a", and a third has a name and a code without "a"
+- **THEN** the first two are returned and the third is not
+
+#### Scenario: A one-digit query matches by name, code and CNPJ
+
+- **WHEN** a manager searches for "5", one customer is named "Loja 5", another has code "5X", a third has CNPJ "55794120000100", and a fourth matches none of them
+- **THEN** the first three are returned, ordered by name, and the fourth is not
+
+#### Scenario: A text that is empty after trimming lists the scope
+
+- **WHEN** a manager searches with a single space, or with spaces only
+- **THEN** the response is `200` with the customers of the scope, as for an empty query
+
+#### Scenario: A single pattern character is plain text
+
+- **WHEN** a manager searches for "%", "_" or "\", a customer is named "100% Ferro", another has code "_X1", a third has a name with a backslash, and other customers have none of them
+- **THEN** only the customers that hold that character in the name, or at the start of the code, are returned
 
 #### Scenario: A query that is too long is rejected
 
