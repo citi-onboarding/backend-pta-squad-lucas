@@ -276,6 +276,7 @@ export function createApp(options: CreateAppOptions): Express {
     "/api/v1/dashboard",
     createDashboardRouter({
       accessGuard: requireRole("MANAGER", "FINANCE"),
+      managerGuard: requireRole("MANAGER"),
       service: createDashboardService({
         repository: new PrismaDashboardRepository(database),
         now: options.now ?? (() => new Date()),

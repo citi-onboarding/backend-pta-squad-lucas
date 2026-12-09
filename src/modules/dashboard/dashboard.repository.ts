@@ -1,9 +1,13 @@
 import type { Database } from "../../shared/database/create-database.js";
 import type {
+  ChurnRiskCounts,
+  DashboardRepository,
+  UnpaidReceivableSummaryRecord,
+} from "./dashboard.service.js";
+import type {
   ErpReceivableRecord,
   HistoricalReceivableRecord,
   IssuedCustomerSummary,
-  IssuedReceivablesRepository,
 } from "./issued-receivables.js";
 
 function toUtcDayStart(day: Date): Date {
@@ -18,7 +22,7 @@ function toUtcDayEnd(day: Date): Date {
   );
 }
 
-export class PrismaDashboardRepository implements IssuedReceivablesRepository {
+export class PrismaDashboardRepository implements DashboardRepository {
   constructor(private readonly database: Database) {}
 
   async listErpReceivablesInPeriod(
@@ -113,5 +117,35 @@ export class PrismaDashboardRepository implements IssuedReceivablesRepository {
       },
     });
     return new Map(rows.map((customer) => [customer.erpId, customer]));
+  }
+
+  async listUnpaidReceivables(): Promise<UnpaidReceivableSummaryRecord[]> {
+    return this.database.receivable.findMany({
+      where: { paidAt: null },
+      select: {
+        customerId: true,
+        amountCents: true,
+        dueDate: true,
+      },
+    });
+  }
+
+  async countChurnRiskByBand(): Promise<ChurnRiskCounts> {
+    const groups = await this.database.churnRisk.groupBy({
+      by: ["band"],
+      _count: { _all: true },
+    });
+
+    let highCount = 0;
+    let mediumCount = 0;
+    for (const group of groups) {
+      if (group.band === "HIGH") {
+        highCount = group._count._all;
+      } else if (group.band === "MEDIUM") {
+        mediumCount = group._count._all;
+      }
+    }
+
+    return { highCount, mediumCount };
   }
 }
