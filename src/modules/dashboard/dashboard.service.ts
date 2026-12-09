@@ -2,6 +2,7 @@ import { format, subWeeks } from "date-fns";
 
 import {
   computeWeekBounds,
+  formatStoredUtcDay,
   parseIsoCalendarDay,
   recifeCalendarDay,
 } from "./dashboard-dates.js";
@@ -41,14 +42,47 @@ export interface WeeklyRevenueResponse {
   byState: WeeklyStateBreakdown[];
 }
 
+export interface UnpaidReceivableSummaryRecord {
+  customerId: string;
+  amountCents: number;
+  dueDate: Date;
+}
+
+export interface ChurnRiskCounts {
+  highCount: number;
+  mediumCount: number;
+}
+
+export interface DashboardRepository extends IssuedReceivablesRepository {
+  listUnpaidReceivables: () => Promise<UnpaidReceivableSummaryRecord[]>;
+  countChurnRiskByBand: () => Promise<ChurnRiskCounts>;
+}
+
+export interface DashboardSummaryResponse {
+  revenue: {
+    weekStart: string;
+    weekEnd: string;
+    totalCents: number;
+    previousWeekCents: number;
+    changePct: number | null;
+    bySeller: WeeklySellerBreakdown[];
+  };
+  overdue: {
+    customerCount: number;
+    totalOverdueCents: number;
+  };
+  churnRisk: ChurnRiskCounts;
+}
+
 export interface DashboardService {
   getWeeklyRevenue: (filter: {
     weekStart?: string;
   }) => Promise<WeeklyRevenueResponse>;
+  getSummary: () => Promise<DashboardSummaryResponse>;
 }
 
 export interface DashboardServiceDependencies {
-  repository: IssuedReceivablesRepository;
+  repository: DashboardRepository;
   now: () => Date;
 }
 
@@ -122,53 +156,98 @@ function groupByState(
     );
 }
 
+function summarizeOverdue(
+  items: UnpaidReceivableSummaryRecord[],
+  todayKey: string,
+): { customerCount: number; totalOverdueCents: number } {
+  const overdueCustomers = new Set<string>();
+  let totalOverdueCents = 0;
+
+  for (const item of items) {
+    if (formatStoredUtcDay(item.dueDate) < todayKey) {
+      overdueCustomers.add(item.customerId);
+      totalOverdueCents += item.amountCents;
+    }
+  }
+
+  return {
+    customerCount: overdueCustomers.size,
+    totalOverdueCents,
+  };
+}
+
 export function createDashboardService(
   dependencies: DashboardServiceDependencies,
 ): DashboardService {
   const { repository, now } = dependencies;
 
+  async function getWeeklyRevenue(filter: {
+    weekStart?: string;
+  }): Promise<WeeklyRevenueResponse> {
+    const today = recifeCalendarDay(now());
+    const currentBounds = getWeekBounds(today);
+    const selectedBounds =
+      filter.weekStart === undefined
+        ? currentBounds
+        : getWeekBounds(parseIsoCalendarDay(filter.weekStart));
+
+    const previousWeekStart = subWeeks(selectedBounds.weekStart, 1);
+    const previousWeekEnd = subWeeks(selectedBounds.weekEnd, 1);
+
+    const [current, previous] = await Promise.all([
+      getIssuedReceivables(
+        repository,
+        selectedBounds.weekStart,
+        selectedBounds.weekEnd,
+      ),
+      getIssuedReceivables(repository, previousWeekStart, previousWeekEnd),
+    ]);
+
+    const totalCents = sumCents(current);
+    const previousWeekCents = sumCents(previous);
+    const changePct =
+      previousWeekCents === 0
+        ? null
+        : ((totalCents - previousWeekCents) / previousWeekCents) * 100;
+
+    const selectedStartKey = format(selectedBounds.weekStart, DAY_FORMAT);
+    const currentStartKey = format(currentBounds.weekStart, DAY_FORMAT);
+
+    return {
+      weekStart: selectedStartKey,
+      weekEnd: format(selectedBounds.weekEnd, DAY_FORMAT),
+      previousWeekStart: format(previousWeekStart, DAY_FORMAT),
+      previousWeekEnd: format(previousWeekEnd, DAY_FORMAT),
+      isCurrentWeek: selectedStartKey === currentStartKey,
+      totalCents,
+      previousWeekCents,
+      changePct,
+      bySeller: groupBySeller(current, totalCents),
+      byState: groupByState(current, totalCents),
+    };
+  }
+
   return {
-    async getWeeklyRevenue(filter) {
-      const today = recifeCalendarDay(now());
-      const currentBounds = getWeekBounds(today);
-      const selectedBounds =
-        filter.weekStart === undefined
-          ? currentBounds
-          : getWeekBounds(parseIsoCalendarDay(filter.weekStart));
-
-      const previousWeekStart = subWeeks(selectedBounds.weekStart, 1);
-      const previousWeekEnd = subWeeks(selectedBounds.weekEnd, 1);
-
-      const [current, previous] = await Promise.all([
-        getIssuedReceivables(
-          repository,
-          selectedBounds.weekStart,
-          selectedBounds.weekEnd,
-        ),
-        getIssuedReceivables(repository, previousWeekStart, previousWeekEnd),
+    getWeeklyRevenue,
+    async getSummary() {
+      const todayKey = format(recifeCalendarDay(now()), DAY_FORMAT);
+      const [weekly, unpaid, churnRisk] = await Promise.all([
+        getWeeklyRevenue({}),
+        repository.listUnpaidReceivables(),
+        repository.countChurnRiskByBand(),
       ]);
 
-      const totalCents = sumCents(current);
-      const previousWeekCents = sumCents(previous);
-      const changePct =
-        previousWeekCents === 0
-          ? null
-          : ((totalCents - previousWeekCents) / previousWeekCents) * 100;
-
-      const selectedStartKey = format(selectedBounds.weekStart, DAY_FORMAT);
-      const currentStartKey = format(currentBounds.weekStart, DAY_FORMAT);
-
       return {
-        weekStart: selectedStartKey,
-        weekEnd: format(selectedBounds.weekEnd, DAY_FORMAT),
-        previousWeekStart: format(previousWeekStart, DAY_FORMAT),
-        previousWeekEnd: format(previousWeekEnd, DAY_FORMAT),
-        isCurrentWeek: selectedStartKey === currentStartKey,
-        totalCents,
-        previousWeekCents,
-        changePct,
-        bySeller: groupBySeller(current, totalCents),
-        byState: groupByState(current, totalCents),
+        revenue: {
+          weekStart: weekly.weekStart,
+          weekEnd: weekly.weekEnd,
+          totalCents: weekly.totalCents,
+          previousWeekCents: weekly.previousWeekCents,
+          changePct: weekly.changePct,
+          bySeller: weekly.bySeller,
+        },
+        overdue: summarizeOverdue(unpaid, todayKey),
+        churnRisk,
       };
     },
   };

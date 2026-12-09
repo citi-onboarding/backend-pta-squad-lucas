@@ -4,6 +4,7 @@ import type { ZodType } from "zod";
 
 import { HttpProblem } from "../../shared/http/problem.js";
 import {
+  dashboardSummaryResponseSchema,
   weeklyRevenueQuerySchema,
   weeklyRevenueResponseSchema,
 } from "./dashboard.schemas.js";
@@ -13,6 +14,7 @@ import "./dashboard.openapi.js";
 export interface DashboardRouterOptions {
   service: DashboardService;
   accessGuard: RequestHandler;
+  managerGuard: RequestHandler;
 }
 
 function serialize<T>(schema: ZodType<T>, value: unknown): T {
@@ -30,17 +32,20 @@ function serialize<T>(schema: ZodType<T>, value: unknown): T {
 export function createDashboardRouter(
   options: DashboardRouterOptions,
 ): ExpressRouter {
-  const { service, accessGuard } = options;
+  const { service, accessGuard, managerGuard } = options;
   const router = Router();
 
-  router.use(accessGuard);
-
-  router.get("/weekly-revenue", async (request, response) => {
+  router.get("/weekly-revenue", accessGuard, async (request, response) => {
     const query = weeklyRevenueQuerySchema.parse(request.query);
     const result = await service.getWeeklyRevenue(
       query.weekStart === undefined ? {} : { weekStart: query.weekStart },
     );
     response.json(serialize(weeklyRevenueResponseSchema, result));
+  });
+
+  router.get("/summary", managerGuard, async (_request, response) => {
+    const result = await service.getSummary();
+    response.json(serialize(dashboardSummaryResponseSchema, result));
   });
 
   return router;

@@ -46,4 +46,38 @@ describe("dashboard weekly revenue OpenAPI contract", () => {
       403: { content: problem },
     });
   });
+
+  it("documents GET /api/v1/dashboard/summary with revenue, overdue, churnRisk, and 401/403 security responses", () => {
+    const document = createOpenApiDocument();
+    const operation = document.paths?.["/api/v1/dashboard/summary"]?.get;
+    const problem = {
+      "application/problem+json": {
+        schema: { $ref: "#/components/schemas/Problem" },
+      },
+    };
+
+    expect(operation).toBeDefined();
+    expect(operation?.security).toEqual([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+    expect(operation?.responses).toMatchObject({
+      200: expect.any(Object),
+      401: { content: problem },
+      403: { content: problem },
+    });
+
+    const serialized = JSON.stringify(document);
+    for (const field of [
+      "revenue",
+      "overdue",
+      "churnRisk",
+      "customerCount",
+      "totalOverdueCents",
+      "highCount",
+      "mediumCount",
+    ]) {
+      expect(serialized).toContain(`"${field}"`);
+    }
+  });
 });

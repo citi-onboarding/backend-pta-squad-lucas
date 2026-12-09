@@ -1,9 +1,13 @@
 import type { Database } from "../../shared/database/create-database.js";
 import type {
+  ChurnRiskCounts,
+  DashboardRepository,
+  UnpaidReceivableSummaryRecord,
+} from "./dashboard.service.js";
+import type {
   ErpReceivableRecord,
   HistoricalReceivableRecord,
   IssuedCustomerSummary,
-  IssuedReceivablesRepository,
 } from "./issued-receivables.js";
 
 function toUtcDayStart(day: Date): Date {
@@ -18,7 +22,7 @@ function toUtcDayEnd(day: Date): Date {
   );
 }
 
-export class PrismaDashboardRepository implements IssuedReceivablesRepository {
+export class PrismaDashboardRepository implements DashboardRepository {
   constructor(private readonly database: Database) {}
 
   async listErpReceivablesInPeriod(
@@ -113,5 +117,32 @@ export class PrismaDashboardRepository implements IssuedReceivablesRepository {
       },
     });
     return new Map(rows.map((customer) => [customer.erpId, customer]));
+  }
+
+  async listUnpaidReceivables(): Promise<UnpaidReceivableSummaryRecord[]> {
+    return this.database.receivable.findMany({
+      where: { paidAt: null },
+      select: {
+        customerId: true,
+        amountCents: true,
+        dueDate: true,
+      },
+    });
+  }
+
+  // Same scope as the churn risk list: only risks of customers in the portal.
+  async countChurnRiskByBand(): Promise<ChurnRiskCounts> {
+    const [row] = await this.database.$queryRaw<
+      { highCount: number; mediumCount: number }[]
+    >`
+      SELECT COUNT(*) FILTER (WHERE r.band = 'HIGH')::int AS "highCount",
+             COUNT(*) FILTER (WHERE r.band = 'MEDIUM')::int AS "mediumCount"
+      FROM churn_risks r
+      JOIN customers c ON c.erp_id = r.customer_code
+    `;
+    return {
+      highCount: row?.highCount ?? 0,
+      mediumCount: row?.mediumCount ?? 0,
+    };
   }
 }
