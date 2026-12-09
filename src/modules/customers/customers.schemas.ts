@@ -6,6 +6,8 @@ export const SEARCH_RULES = {
   // Below this, a number in a name or code would match too many CNPJs.
   minCnpjDigits: 4,
   maxResults: 20,
+  // The list of an empty text, which has no search to narrow it.
+  maxListResults: 100,
 } as const;
 
 // Strict: no query parameter can choose a portfolio (RN-08).
@@ -73,8 +75,13 @@ export const customerCardSchema = z.strictObject({
     allowed: z.boolean(),
     reason: z.enum(NEW_ORDER_BLOCKS).nullable(),
   }),
-  // Reserved for the churn risk band and its main reason (F27).
-  risk: z.null(),
+  risk: z
+    .strictObject({
+      band: z.enum(["HIGH", "MEDIUM", "LOW"]),
+      mainReason: z.string(),
+      calculatedAt: z.iso.datetime(),
+    })
+    .nullable(),
 });
 
 export type CustomerSummary = z.infer<typeof customerSummarySchema>;

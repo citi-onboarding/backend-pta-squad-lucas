@@ -22,12 +22,176 @@ export const triageStepSchema = z.strictObject({
   description: z.string().min(1),
 });
 
+const orderLineAsWrittenSchema = z.strictObject({
+  code: z.string().nullable(),
+  description: z.string(),
+  quantity: z.string().nullable(),
+  unit: z.string().nullable(),
+  unitPrice: z.string().nullable(),
+  excerpt: z.string(),
+});
+
+const orderCandidateSchema = z.strictObject({
+  productId: z.string(),
+  erpId: z.string(),
+  description: z.string(),
+  unit: z.string(),
+  listPriceCents: z.number().int(),
+  active: z.boolean(),
+  unitMatches: z.boolean(),
+});
+
+const orderLineSchema = z.strictObject({
+  asWritten: orderLineAsWrittenSchema,
+  status: z.enum([
+    "linked",
+    "needs_choice",
+    "not_found",
+    "inactive_product",
+    "unit_mismatch",
+    "invalid_quantity",
+  ]),
+  quantity: z.number().int().nullable(),
+  printedUnitPriceCents: z.number().int().nullable(),
+  priceDiffers: z.boolean(),
+  candidates: z.array(orderCandidateSchema),
+});
+
+const orderItemSchema = z.strictObject({
+  productId: z.string(),
+  erpId: z.string(),
+  description: z.string(),
+  unit: z.string(),
+  quantity: z.number().int(),
+  listPriceCents: z.number().int(),
+  subtotalCents: z.number().int(),
+  lineIndexes: z.array(z.number().int()),
+  needsSumConfirmation: z.boolean(),
+});
+
+const orderCustomerCheckSchema = z.strictObject({
+  customerId: z.string(),
+  status: z.string(),
+  availableCreditCents: z.number().int(),
+  overdueCount: z.number().int(),
+  overdueTotalCents: z.number().int(),
+});
+
+const orderAlertSchema = z.strictObject({
+  code: z.enum([
+    "customer_not_active",
+    "over_credit_limit",
+    "overdue_receivables",
+    "inactive_product",
+    "price_differs",
+    "too_many_items",
+    "catalog_incomplete",
+  ]),
+  customerId: z.string().nullable(),
+  lineIndex: z.number().int().nullable(),
+});
+
+export const orderProposalSchema = z.strictObject({
+  lines: z.array(orderLineSchema),
+  items: z.array(orderItemSchema),
+  proposedTotalCents: z.number().int(),
+  customerChecks: z.array(orderCustomerCheckSchema),
+  alerts: z.array(orderAlertSchema),
+});
+
+// A contract value copied exactly as written: untrusted text, never converted.
+const writtenText = z.string().max(500).nullable();
+
+export const MAX_AMENDMENTS = 10;
+
+const amendmentReadingFields = {
+  signingDate: writtenText,
+  end: writtenText,
+  minMonthlyVolume: writtenText,
+};
+
+const contractReadingFields = {
+  number: writtenText,
+  customerName: writtenText,
+  customerCnpj: writtenText,
+  signingDate: writtenText,
+  start: writtenText,
+  end: writtenText,
+  term: writtenText,
+  noticePeriod: writtenText,
+  paymentTerms: writtenText,
+  minMonthlyVolume: writtenText,
+  renewal: writtenText,
+  statesAutomaticRenewal: z.boolean(),
+};
+
+// What the model may answer as its contract reading. Unknown fields are dropped.
+export const contractReadingAnswerSchema = z.object({
+  ...contractReadingFields,
+  amendments: z.array(z.object(amendmentReadingFields)).max(MAX_AMENDMENTS),
+});
+
+const contractReadingSchema = z.strictObject({
+  ...contractReadingFields,
+  amendments: z
+    .array(z.strictObject(amendmentReadingFields))
+    .max(MAX_AMENDMENTS),
+});
+
+export const proposalFieldSchema = z.enum([
+  "number",
+  "customer",
+  "startDate",
+  "endDate",
+  "noticeDays",
+  "paymentTerms",
+  "minVolumeCents",
+]);
+
+export const proposalWarningCodeSchema = z.enum([
+  "missing",
+  "not_converted",
+  "end_date_from_term",
+  "start_date_from_signing",
+  "amendment_applied",
+  "amendment_order_uncertain",
+  "end_before_start",
+]);
+
+export const contractProposalSchema = z.strictObject({
+  asWritten: contractReadingSchema,
+  proposed: z.strictObject({
+    number: z.string().nullable(),
+    customer: triageCustomerDecisionSchema,
+    startDate: z.iso.date().nullable(),
+    endDate: z.iso.date().nullable(),
+    noticeDays: z.int().nonnegative().nullable(),
+    noticeDeadline: z.iso.date().nullable(),
+    autoRenew: z.boolean(),
+    hasAmendment: z.boolean(),
+    paymentTerms: z.string().nullable(),
+    minVolumeCents: z.int().nonnegative().nullable(),
+  }),
+  warnings: z.array(
+    z.strictObject({
+      code: proposalWarningCodeSchema,
+      field: proposalFieldSchema.nullable(),
+    }),
+  ),
+});
+
 export const triageResultSchema = z.strictObject({
   classification: z.enum(["order", "contract", "other"]),
   reason: z.string().min(1),
   customer: triageCustomerDecisionSchema,
   notes: z.array(z.string()),
   steps: z.array(triageStepSchema),
+  // Null unless the classification is contract. The only part of the result
+  // with dates and amounts, all computed by code (RN-19).
+  contractProposal: contractProposalSchema.nullable(),
+  // Null unless the classification is order. Lines as written, linked to the
+  // catalog by code; nothing is saved (S3-02).
+  orderProposal: orderProposalSchema.nullable(),
 });
 
 export type TriageResultBody = z.infer<typeof triageResultSchema>;

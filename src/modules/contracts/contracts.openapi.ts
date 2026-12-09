@@ -3,9 +3,13 @@ import { problemContent } from "../../shared/http/problem-openapi.js";
 import {
   contractListItemSchema,
   contractListSchema,
+  createContractBodySchema,
 } from "./contracts.schemas.js";
 
-openApiRegistry.register("ContractListItem", contractListItemSchema);
+const contractListItemComponent = openApiRegistry.register(
+  "ContractListItem",
+  contractListItemSchema,
+);
 
 openApiRegistry.registerPath({
   method: "get",
@@ -25,6 +29,40 @@ openApiRegistry.registerPath({
     },
     403: {
       description: "Manager role is required",
+      content: problemContent,
+    },
+  },
+});
+
+openApiRegistry.registerPath({
+  method: "post",
+  path: "/api/v1/contracts",
+  tags: ["Contracts"],
+  summary:
+    "Register a supply contract, usually after reviewing a triage proposal (managers only)",
+  description:
+    "The manager's explicit save. Calendar days are YYYY-MM-DD. Answers the stored contract as a list entry, with its notice deadline and status.",
+  security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: createContractBodySchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: "The stored contract as a list entry",
+      content: { "application/json": { schema: contractListItemComponent } },
+    },
+    400: { description: "Invalid request", content: problemContent },
+    401: {
+      description: "Manager credentials are required",
+      content: problemContent,
+    },
+    403: { description: "Manager role is required", content: problemContent },
+    404: { description: "Customer not found", content: problemContent },
+    409: {
+      description: "A contract with this number already exists",
       content: problemContent,
     },
   },

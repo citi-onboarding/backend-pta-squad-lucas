@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import type {
+  CatalogProduct,
+  CustomerForProposal,
+} from "./triage-order-draft.js";
+
 export const MAX_TOOL_RECORDS = 20;
 
 export interface CustomerRow {
@@ -60,6 +65,8 @@ export interface TriageReadRepository {
   listReceivables(customerId: string, limit: number): Promise<ReceivableRow[]>;
   listProducts(search: string, limit: number): Promise<ProductRow[]>;
   listContracts(customerId: string, limit: number): Promise<ContractRow[]>;
+  listCatalog(): Promise<CatalogProduct[]>;
+  readCustomerChecks(customerIds: string[]): Promise<CustomerForProposal[]>;
 }
 
 export interface ToolDefinition {

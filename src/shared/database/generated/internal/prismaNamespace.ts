@@ -413,6 +413,7 @@ export const ModelName = {
   LoadIssue: 'LoadIssue',
   ChurnFeature: 'ChurnFeature',
   ChurnRisk: 'ChurnRisk',
+  ChurnContact: 'ChurnContact',
   UnreadDocument: 'UnreadDocument',
   ExampleItem: 'ExampleItem'
 } as const
@@ -430,7 +431,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderStatusHistory" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "churnFeature" | "churnRisk" | "unreadDocument" | "exampleItem"
+    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderStatusHistory" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "churnFeature" | "churnRisk" | "churnContact" | "unreadDocument" | "exampleItem"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1618,6 +1619,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    ChurnContact: {
+      payload: Prisma.$ChurnContactPayload<ExtArgs>
+      fields: Prisma.ChurnContactFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ChurnContactFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnContactPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ChurnContactFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnContactPayload>
+        }
+        findFirst: {
+          args: Prisma.ChurnContactFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnContactPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ChurnContactFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnContactPayload>
+        }
+        findMany: {
+          args: Prisma.ChurnContactFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnContactPayload>[]
+        }
+        create: {
+          args: Prisma.ChurnContactCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnContactPayload>
+        }
+        createMany: {
+          args: Prisma.ChurnContactCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ChurnContactCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnContactPayload>[]
+        }
+        delete: {
+          args: Prisma.ChurnContactDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnContactPayload>
+        }
+        update: {
+          args: Prisma.ChurnContactUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnContactPayload>
+        }
+        deleteMany: {
+          args: Prisma.ChurnContactDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ChurnContactUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ChurnContactUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnContactPayload>[]
+        }
+        upsert: {
+          args: Prisma.ChurnContactUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ChurnContactPayload>
+        }
+        aggregate: {
+          args: Prisma.ChurnContactAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateChurnContact>
+        }
+        groupBy: {
+          args: Prisma.ChurnContactGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ChurnContactGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ChurnContactCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ChurnContactCountAggregateOutputType> | number
+        }
+      }
+    }
     UnreadDocument: {
       payload: Prisma.$UnreadDocumentPayload<ExtArgs>
       fields: Prisma.UnreadDocumentFieldRefs
@@ -2067,6 +2142,16 @@ export const ChurnRiskScalarFieldEnum = {
 } as const
 
 export type ChurnRiskScalarFieldEnum = (typeof ChurnRiskScalarFieldEnum)[keyof typeof ChurnRiskScalarFieldEnum]
+
+
+export const ChurnContactScalarFieldEnum = {
+  id: 'id',
+  customerId: 'customerId',
+  recordedById: 'recordedById',
+  contactedAt: 'contactedAt'
+} as const
+
+export type ChurnContactScalarFieldEnum = (typeof ChurnContactScalarFieldEnum)[keyof typeof ChurnContactScalarFieldEnum]
 
 
 export const UnreadDocumentScalarFieldEnum = {
@@ -2522,6 +2607,7 @@ export type GlobalOmitConfig = {
   loadIssue?: Prisma.LoadIssueOmit
   churnFeature?: Prisma.ChurnFeatureOmit
   churnRisk?: Prisma.ChurnRiskOmit
+  churnContact?: Prisma.ChurnContactOmit
   unreadDocument?: Prisma.UnreadDocumentOmit
   exampleItem?: Prisma.ExampleItemOmit
 }
