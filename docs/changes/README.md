@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                                 | Title                                         | Status      | Related ADRs                                               |
 | ----------------------------------------- | --------------------------------------------- | ----------- | ---------------------------------------------------------- |
+| churn-weekly-railway-cron                 | Weekly churn recalculation as a Railway cron  | in-progress | ADR-0019, ADR-0014                                         |
 | s3-05-agent-run-log                       | Record every run of the document triage agent | in-progress | ADR-0018, ADR-0012                                         |
 | s3-03-app-home-numbers                    | Manager home summary endpoint                 | in-progress | ADR-0001, ADR-0004, ADR-0006, ADR-0007                     |
 | s3-01-churn-risk-list                     | Churn risk list, outreach contacts, and card  | in-progress | ADR-0001, ADR-0004, ADR-0007, ADR-0008, ADR-0014           |
