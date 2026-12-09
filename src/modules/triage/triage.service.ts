@@ -17,7 +17,11 @@ import {
 } from "./triage.agent.js";
 import type { CustomerScope } from "./triage.repository.js";
 import { triageResultSchema, type TriageResultBody } from "./triage.schemas.js";
-import { safeToolName, type TriageTools } from "./triage.tools.js";
+import {
+  safeToolName,
+  type TriageReadRepository,
+  type TriageTools,
+} from "./triage.tools.js";
 import type { CustomerLookup } from "./triage-customer-decision.js";
 import type {
   UnreadDocumentEntry,
@@ -43,13 +47,16 @@ export interface TriageServiceOptions {
   model: AgentModelClient | null;
   tools: TriageTools;
   customers: CustomerLookup;
+  orderReads: Pick<TriageReadRepository, "listCatalog" | "readCustomerChecks">;
+  // The clock of the order proposal; tests pin it.
+  now?: () => Date;
   unreadDocuments: UnreadDocumentRecorder;
   logger: Pick<Logger, "info" | "warn">;
   timeoutMs?: number;
   agentRuns?: AgentRunRecorder;
   prices?: TokenPrices;
   // Clock of the run records, in milliseconds.
-  now?: () => number;
+  clockMs?: () => number;
 }
 
 // Taken from the session, never from the request or the document.
@@ -72,7 +79,7 @@ function isPdf(content: Buffer): boolean {
 export function createTriageService(
   options: TriageServiceOptions,
 ): TriageService {
-  const { model, logger, now = Date.now } = options;
+  const { model, logger, clockMs = Date.now } = options;
 
   // Only the refused file's facts are kept. A failure to save must not change
   // the answer the person gets.
@@ -133,7 +140,7 @@ export function createTriageService(
         agentRuns: options.agentRuns,
         prices: options.prices,
         logger,
-        now,
+        now: clockMs,
         timeLimitMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       });
 
@@ -160,6 +167,8 @@ export function createTriageService(
             },
           },
           customers: options.customers,
+          orderReads: options.orderReads,
+          now: options.now ?? (() => new Date()),
           ...(options.timeoutMs === undefined
             ? {}
             : { timeoutMs: options.timeoutMs }),
@@ -170,12 +179,12 @@ export function createTriageService(
         if (!body.success) {
           throw refuse(502, "Bad Gateway", NOT_COMPLETED_DETAIL);
         }
-        const endedAt = now();
+        const endedAt = clockMs();
         finish(200);
         await runLog.record(200, "success", endedAt, body.data.classification);
         return body.data;
       } catch (error) {
-        const endedAt = now();
+        const endedAt = clockMs();
         let problem: HttpProblem;
         if (error instanceof HttpProblem) {
           // The result broke the contract: already logged by refuse.
@@ -204,7 +213,10 @@ export function createTriageService(
   };
 }
 
-type TriageReads = Pick<TriageServiceOptions, "tools" | "customers">;
+type TriageReads = Pick<
+  TriageServiceOptions,
+  "tools" | "customers" | "orderReads"
+>;
 
 export type PortfolioTriageServiceOptions = Omit<
   TriageServiceOptions,

@@ -30,6 +30,10 @@ import {
 } from "./triage.service.js";
 import { createTriageTools } from "./triage.tools.js";
 import type {
+  CatalogProduct,
+  CustomerForProposal,
+} from "./triage-order-draft.js";
+import type {
   CustomerLookup,
   CustomerRecord,
 } from "./triage-customer-decision.js";
@@ -67,6 +71,22 @@ const accessGuard: RequestHandler = (incoming, response, next) => {
 
 // ---- the simulated model ----
 
+const emptyContract = {
+  number: null,
+  customerName: null,
+  customerCnpj: null,
+  signingDate: null,
+  start: null,
+  end: null,
+  term: null,
+  noticePeriod: null,
+  paymentTerms: null,
+  minMonthlyVolume: null,
+  renewal: null,
+  statesAutomaticRenewal: false,
+  amendments: [],
+};
+
 function answerWith(overrides: Record<string, unknown> = {}): ModelResponse {
   return {
     content: [
@@ -78,6 +98,7 @@ function answerWith(overrides: Record<string, unknown> = {}): ModelResponse {
           cnpjs: ["12.345.678/0001-95"],
           customerName: null,
           notes: [],
+          order: { lines: [] },
           ...overrides,
         }),
       },
@@ -122,6 +143,10 @@ function fakeRepository() {
     listReceivables: vi.fn(() => Promise.resolve([])),
     listProducts: vi.fn(() => Promise.resolve([])),
     listContracts: vi.fn(() => Promise.resolve([])),
+    listCatalog: vi.fn((): Promise<CatalogProduct[]> => Promise.resolve([])),
+    readCustomerChecks: vi.fn((): Promise<CustomerForProposal[]> =>
+      Promise.resolve([]),
+    ),
   };
 }
 
@@ -140,15 +165,22 @@ function createTestApp(
     repository?: ReturnType<typeof fakeRepository>;
     saveFails?: boolean;
     timeoutMs?: number;
+    now?: Date;
   } = {},
 ) {
   const entries: UnreadDocumentEntry[] = [];
   const logLines: string[] = [];
   const model =
     options.model === undefined ? modelReturning(answerWith()) : options.model;
+  const repository = options.repository ?? fakeRepository();
   const service = createTriageService({
     model,
-    tools: createTriageTools(options.repository ?? fakeRepository()),
+    tools: createTriageTools(repository),
+    orderReads: {
+      listCatalog: repository.listCatalog,
+      readCustomerChecks: repository.readCustomerChecks,
+    },
+    now: () => options.now ?? new Date("2026-12-07T15:00:00Z"),
     customers: options.customers ?? directory([alfa]),
     unreadDocuments: {
       record: vi.fn((entry: UnreadDocumentEntry) => {
@@ -228,7 +260,7 @@ const NOT_COMPLETED = "The triage could not be completed. Try again.";
 // ---- tests ----
 
 describe("a readable PDF is triaged", () => {
-  it("answers 200 with the five documented fields and the confirmed customer", async () => {
+  it("answers 200 with the six documented fields, the confirmed customer, no contract proposal, and an empty order proposal", async () => {
     const { app, entries } = createTestApp();
 
     const response = await upload(app, { content: validPdf });
@@ -241,6 +273,14 @@ describe("a readable PDF is triaged", () => {
       customer: { outcome: "confirmed", match: alfa, options: [] },
       notes: [],
       steps: expect.any(Array) as unknown,
+      contractProposal: null,
+      orderProposal: {
+        lines: [],
+        items: [],
+        proposedTotalCents: 0,
+        customerChecks: [],
+        alerts: [],
+      },
     });
     expect(entries).toHaveLength(0);
   });
@@ -312,6 +352,173 @@ ${pages.join("")}%%EOF`,
     expect(response.body).toMatchObject({
       customer: { outcome: "needs_choice", match: null, options: [alfa] },
     });
+  });
+});
+
+describe("the order proposal in the response", () => {
+  const catalogProduct = {
+    id: "prod-14",
+    erpId: "P00014",
+    description: "Disjuntor DIN monopolar 16A",
+    unit: "UN",
+    listPriceCents: 1890,
+    active: true,
+  };
+  const line = {
+    code: "P00014",
+    description: "Disjuntor DIN monopolar 16A",
+    quantity: "50",
+    unit: "UN",
+    unitPrice: "R$ 18,90",
+    excerpt: "P00014 Disjuntor DIN monopolar 16A 50 UN R$ 18,90",
+  };
+
+  it("answers the proposal built from the lines, the catalog, and the customer checks", async () => {
+    const repository = fakeRepository();
+    repository.listCatalog.mockResolvedValue([catalogProduct]);
+    repository.readCustomerChecks.mockResolvedValue([
+      {
+        id: "cus-1",
+        status: "BLOCKED",
+        creditLimitCents: 1000,
+        receivables: [],
+      },
+    ]);
+    const { app } = createTestApp({
+      repository,
+      model: modelReturning(answerWith({ order: { lines: [line] } })),
+    });
+
+    const response = await upload(app, { content: validPdf });
+
+    expect(response.status).toBe(200);
+    const proposal = (response.body as { orderProposal: unknown })
+      .orderProposal;
+    expect(proposal).toMatchObject({
+      lines: [{ asWritten: line, status: "linked", quantity: 50 }],
+      items: [{ erpId: "P00014", quantity: 50, subtotalCents: 94500 }],
+      proposedTotalCents: 94500,
+      customerChecks: [
+        { customerId: "cus-1", status: "BLOCKED", availableCreditCents: 1000 },
+      ],
+      alerts: [
+        { code: "customer_not_active", customerId: "cus-1", lineIndex: null },
+        { code: "over_credit_limit", customerId: "cus-1", lineIndex: null },
+      ],
+    });
+  });
+
+  it.each(["contract", "other"])(
+    "answers null for a %s, even when the model sent lines",
+    async (classification) => {
+      const { app } = createTestApp({
+        model: modelReturning(
+          answerWith({
+            classification,
+            order: { lines: [line] },
+            // A contract answer must carry its reading since S3-04.
+            ...(classification === "contract"
+              ? { contract: emptyContract }
+              : {}),
+          }),
+        ),
+      });
+
+      const response = await upload(app, { content: validPdf });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ orderProposal: null });
+      expect(response.body).not.toHaveProperty("order");
+    },
+  );
+
+  it("answers 502 without a message when the catalog read fails", async () => {
+    const repository = fakeRepository();
+    repository.listCatalog.mockRejectedValue(
+      new Error("connection refused for postgresql://u:SECRET-DB-PASSWORD@db"),
+    );
+    const { app, entries } = createTestApp({
+      repository,
+      model: modelReturning(answerWith({ order: { lines: [line] } })),
+    });
+
+    const response = await upload(app, { content: validPdf });
+
+    expectProblem(response, 502, NOT_COMPLETED);
+    expect(JSON.stringify(response.body)).not.toContain("SECRET-DB-PASSWORD");
+    expect(entries).toHaveLength(0);
+  });
+
+  it("answers 502 when the customer checks read fails", async () => {
+    const repository = fakeRepository();
+    repository.readCustomerChecks.mockRejectedValue(new Error("down"));
+    const { app } = createTestApp({
+      repository,
+      model: modelReturning(answerWith({ order: { lines: [line] } })),
+    });
+
+    const response = await upload(app, { content: validPdf });
+
+    expectProblem(response, 502, NOT_COMPLETED);
+  });
+
+  it("answers 502 when an order answer never carries valid lines", async () => {
+    const { app } = createTestApp({
+      model: modelReturning(answerWith({ order: undefined })),
+    });
+
+    const response = await upload(app, { content: validPdf });
+
+    expectProblem(response, 502, NOT_COMPLETED);
+  });
+
+  it("logs no line text, price, quantity, or alert of the proposal", async () => {
+    const repository = fakeRepository();
+    repository.listCatalog.mockResolvedValue([
+      { ...catalogProduct, description: "SECRET-CATALOG-TEXT" },
+    ]);
+    repository.readCustomerChecks.mockResolvedValue([
+      {
+        id: "cus-1",
+        status: "BLOCKED",
+        creditLimitCents: 1000,
+        receivables: [],
+      },
+    ]);
+    const { app, logLines } = createTestApp({
+      repository,
+      model: modelReturning(
+        answerWith({
+          order: {
+            lines: [
+              {
+                ...line,
+                description: "SECRET-LINE-TEXT",
+                quantity: "98765",
+                unitPrice: "R$ 4321,09",
+                excerpt: "SECRET-EXCERPT",
+              },
+            ],
+          },
+        }),
+      ),
+    });
+
+    const response = await upload(app, { content: validPdf });
+
+    expect(response.status).toBe(200);
+    const everything = logLines.join("\n");
+    for (const secret of [
+      "SECRET",
+      "98765",
+      "4321,09",
+      "price_differs",
+      "customer_not_active",
+      "over_credit_limit",
+      "orderProposal",
+    ]) {
+      expect(everything).not.toContain(secret);
+    }
   });
 });
 
@@ -906,6 +1113,10 @@ describe("recording the runs of the agent, over HTTP", () => {
           ? modelReturning(answerWith())
           : options.model,
       tools: createTriageTools(fakeRepository()),
+      orderReads: {
+        listCatalog: () => Promise.resolve([]),
+        readCustomerChecks: () => Promise.resolve([]),
+      },
       customers: directory([alfa]),
       unreadDocuments: { record: () => Promise.resolve() },
       logger: createLogger(
@@ -1103,5 +1314,98 @@ describe("GET /api/v1/triage/runs checks what it sends", () => {
 
     expect(response.status).toBe(400);
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe("a contract is triaged with a registration proposal", () => {
+  const ipojuca: CustomerRecord = {
+    id: "cus-3",
+    erpId: "C0093",
+    name: "Construções Ipojuca S.A.",
+    cnpj: "39098671000172",
+  };
+  const reading = {
+    number: "CF-2025-019",
+    customerName: "CONSTRUÇÕES IPOJUCA S.A.",
+    customerCnpj: "39.098.671/0001-72",
+    signingDate: "Recife, 10 de dezembro de 2025.",
+    start: null,
+    end: null,
+    term: "12 (doze) meses, contados da data de sua assinatura",
+    noticePeriod: "15 (quinze) dias",
+    paymentTerms:
+      "boleto bancário em 28 dias, contados da emissão da nota fiscal",
+    minMonthlyVolume: "R$ 35.000,00 (trinta e cinco mil reais)",
+    renewal: "A renovação deste contrato dependerá de termo aditivo",
+    statesAutomaticRenewal: false,
+    amendments: [],
+  };
+  const contractAnswer = answerWith({
+    classification: "contract",
+    reason: "Supply contract.",
+    cnpjs: ["39.098.671/0001-72"],
+    customerName: "CONSTRUÇÕES IPOJUCA S.A.",
+    contract: reading,
+  });
+
+  it("answers 200 with the proposal and records nothing", async () => {
+    const { app, entries } = createTestApp({
+      model: modelReturning(contractAnswer),
+      customers: directory([ipojuca]),
+    });
+
+    const response = await upload(app, { content: validPdf });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      classification: "contract",
+      contractProposal: {
+        asWritten: reading,
+        proposed: {
+          number: "CF-2025-019",
+          customer: { outcome: "confirmed", match: ipojuca, options: [] },
+          startDate: "2025-12-10",
+          endDate: "2026-12-09",
+          noticeDays: 15,
+          noticeDeadline: "2026-11-24",
+          autoRenew: false,
+          hasAmendment: false,
+          minVolumeCents: 3_500_000,
+        },
+        warnings: [
+          { code: "start_date_from_signing", field: "startDate" },
+          { code: "end_date_from_term", field: "endDate" },
+        ],
+      },
+    });
+    expect(entries).toHaveLength(0);
+  });
+
+  it("logs no value of the proposal", async () => {
+    const { app, logLines } = createTestApp({
+      model: modelReturning(contractAnswer),
+      customers: directory([ipojuca]),
+    });
+
+    const response = await upload(app, { content: validPdf });
+
+    expect(response.status).toBe(200);
+    const everything = logLines.join("\n");
+    for (const value of [
+      "CF-2025-019",
+      "IPOJUCA",
+      "Ipojuca",
+      "39098671000172",
+      "39.098.671/0001-72",
+      "dezembro",
+      "2025-12-10",
+      "2026-12-09",
+      "2026-11-24",
+      "boleto",
+      "35.000",
+      "3500000",
+    ]) {
+      expect(everything).not.toContain(value);
+    }
   });
 });

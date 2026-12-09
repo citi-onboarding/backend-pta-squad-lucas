@@ -512,6 +512,7 @@ describe("the run history holds nothing read from a document", () => {
               cnpjs: [customer.cnpj],
               customerName: customer.name,
               notes: [text],
+              order: { lines: [] },
             }),
           },
         ],

@@ -1,5 +1,5 @@
 ---
-title: ADR-0016
+title: ADR-0018
 status: proposed
 date: 2026-12-08
 owners: [Benjamim Bahia]
@@ -8,7 +8,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# 0016: Record each triage agent run, without document content, and estimate its cost
+# 0018: Record each triage agent run, without document content, and estimate its cost
 
 ## Context
 

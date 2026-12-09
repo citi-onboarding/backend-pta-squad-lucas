@@ -148,7 +148,7 @@ The adapter already reduces every provider failure to a fixed `Error("The model 
 
 ### D11: Module boundaries and ADR
 
-- **Choice:** Everything lives in `src/modules/triage` plus wiring in `src/app/create-app.ts` and the two settings in `src/shared/config/env.ts`. No module imports another. The ADR is evaluated at consolidation (`citi-close-change`). Expected outcome: a short ADR (`0016`) is warranted. It would record that a triage now keeps a run entry, including the classification and the untrusted refused tool names, which ADR 0012 did not allow ("nothing is stored"), and that agent cost uses a sub-cent integer unit, an exception to RN-13's cents.
+- **Choice:** Everything lives in `src/modules/triage` plus wiring in `src/app/create-app.ts` and the two settings in `src/shared/config/env.ts`. No module imports another. The ADR is evaluated at consolidation (`citi-close-change`). Expected outcome: a short ADR (`0018`) is warranted. It would record that a triage now keeps a run entry, including the classification and the untrusted refused tool names, which ADR 0012 did not allow ("nothing is stored"), and that agent cost uses a sub-cent integer unit, an exception to RN-13's cents.
 
 ## Assumptions
 

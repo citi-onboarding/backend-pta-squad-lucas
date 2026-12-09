@@ -60,19 +60,22 @@ export class PrismaCustomersRepository implements CustomersRepository {
 
   searchCustomers(
     scope: CustomerScope,
-    criteria: SearchCriteria,
+    criteria: SearchCriteria | null,
     limit: number,
   ) {
     return this.database.customer.findMany({
-      where: { ...portfolioFilter(scope), OR: matchingAny(criteria) },
+      where: {
+        ...portfolioFilter(scope),
+        ...(criteria && { OR: matchingAny(criteria) }),
+      },
       orderBy: [{ name: "asc" }, { erpId: "asc" }],
       take: limit,
       select: summarySelect,
     });
   }
 
-  findCustomer(scope: CustomerScope, customerId: string) {
-    return this.database.customer.findFirst({
+  async findCustomer(scope: CustomerScope, customerId: string) {
+    const customer = await this.database.customer.findFirst({
       where: { ...portfolioFilter(scope), id: customerId },
       select: {
         ...summarySelect,
@@ -81,5 +84,11 @@ export class PrismaCustomersRepository implements CustomersRepository {
         receivables: unpaidReceivables,
       },
     });
+    if (!customer) return null;
+    const risk = await this.database.churnRisk.findUnique({
+      where: { customerCode: customer.erpId },
+      select: { band: true, mainReason: true, calculatedAt: true },
+    });
+    return { ...customer, risk };
   }
 }

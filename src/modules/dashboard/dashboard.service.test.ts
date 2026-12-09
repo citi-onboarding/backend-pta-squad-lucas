@@ -1,12 +1,15 @@
 import { format } from "date-fns";
 import { describe, expect, it } from "vitest";
 
-import { createDashboardService, getWeekBounds } from "./dashboard.service.js";
+import {
+  createDashboardService,
+  getWeekBounds,
+  type DashboardRepository,
+} from "./dashboard.service.js";
 import type {
   ErpReceivableRecord,
   HistoricalReceivableRecord,
   IssuedCustomerSummary,
-  IssuedReceivablesRepository,
 } from "./issued-receivables.js";
 
 function utcDay(isoDay: string): Date {
@@ -24,9 +27,13 @@ function createInMemoryRepository(fixture: {
   erp?: ErpReceivableRecord[];
   historical?: HistoricalReceivableRecord[];
   customers?: IssuedCustomerSummary[];
-}): IssuedReceivablesRepository {
+  unpaid?: { customerId: string; amountCents: number; dueDate: Date }[];
+  churnRisk?: { highCount: number; mediumCount: number };
+}): DashboardRepository {
   const erpRows = fixture.erp ?? [];
   const historicalRows = fixture.historical ?? [];
+  const unpaidRows = fixture.unpaid ?? [];
+  const churnRisk = fixture.churnRisk ?? { highCount: 0, mediumCount: 0 };
   const customers = new Map(
     (fixture.customers ?? []).map((entry) => [entry.erpId, entry]),
   );
@@ -35,7 +42,7 @@ function createInMemoryRepository(fixture: {
   }
 
   return {
-    listErpReceivablesInPeriod(fromDay, toDay) {
+    listErpReceivablesInPeriod(fromDay: Date, toDay: Date) {
       const fromKey = format(fromDay, "yyyy-MM-dd");
       const toKey = format(toDay, "yyyy-MM-dd");
       return Promise.resolve(
@@ -45,7 +52,7 @@ function createInMemoryRepository(fixture: {
         }),
       );
     },
-    listHistoricalReceivablesInPeriod(fromDay, toDay) {
+    listHistoricalReceivablesInPeriod(fromDay: Date, toDay: Date) {
       const fromKey = format(fromDay, "yyyy-MM-dd");
       const toKey = format(toDay, "yyyy-MM-dd");
       return Promise.resolve(
@@ -55,19 +62,25 @@ function createInMemoryRepository(fixture: {
         }),
       );
     },
-    findExistingErpTitleIds(titleIds) {
+    findExistingErpTitleIds(titleIds: number[]) {
       const set = new Set(titleIds);
       return Promise.resolve(
         new Set(erpRows.filter((r) => set.has(r.erpId)).map((r) => r.erpId)),
       );
     },
-    findCustomersByErpIds(erpIds) {
+    findCustomersByErpIds(erpIds: string[]) {
       const map = new Map<string, IssuedCustomerSummary>();
       for (const id of erpIds) {
         const customer = customers.get(id);
         if (customer) map.set(id, customer);
       }
       return Promise.resolve(map);
+    },
+    listUnpaidReceivables() {
+      return Promise.resolve(unpaidRows);
+    },
+    countChurnRiskByBand() {
+      return Promise.resolve(churnRisk);
     },
   };
 }
@@ -224,5 +237,128 @@ describe("createDashboardService", () => {
     expect(result.totalCents).toBe(300_000);
     expect(result.previousWeekCents).toBe(0);
     expect(result.changePct).toBeNull();
+  });
+
+  it("summarizes current-week revenue, distinct overdue customers and cents in America/Recife, and churn risk counts", async () => {
+    // 2026-11-23T01:30:00Z is 2026-11-22 22:30 in America/Recife
+    const service = createDashboardService({
+      now: () => new Date("2026-11-23T01:30:00.000Z"),
+      repository: createInMemoryRepository({
+        erp: [
+          {
+            erpId: 9201,
+            amountCents: 500_000,
+            issuedAt: utcDay("2026-11-10"),
+            customer: patriciaPe,
+          },
+          {
+            erpId: 9202,
+            amountCents: 300_000,
+            issuedAt: utcDay("2026-11-18"),
+            customer: patriciaPe,
+          },
+          {
+            erpId: 9203,
+            amountCents: 100_000,
+            issuedAt: utcDay("2026-11-20"),
+            customer: julianaCe,
+          },
+        ],
+        unpaid: [
+          // Strictly before 2026-11-22 -> overdue (customer A, two titles)
+          {
+            customerId: "cust-a",
+            amountCents: 120_000,
+            dueDate: utcDay("2026-11-15"),
+          },
+          {
+            customerId: "cust-a",
+            amountCents: 80_000,
+            dueDate: utcDay("2026-11-21"),
+          },
+          // Strictly before 2026-11-22 -> overdue (customer B)
+          {
+            customerId: "cust-b",
+            amountCents: 50_000,
+            dueDate: utcDay("2026-11-10"),
+          },
+          // Due on today (2026-11-22 in Recife) -> NOT overdue yet
+          {
+            customerId: "cust-c",
+            amountCents: 999_000,
+            dueDate: utcDay("2026-11-22"),
+          },
+          // Due in future -> NOT overdue
+          {
+            customerId: "cust-d",
+            amountCents: 444_000,
+            dueDate: utcDay("2026-11-25"),
+          },
+        ],
+        churnRisk: { highCount: 3, mediumCount: 4 },
+      }),
+    });
+
+    const summary = await service.getSummary();
+
+    expect(summary).toEqual({
+      revenue: {
+        weekStart: "2026-11-16",
+        weekEnd: "2026-11-22",
+        totalCents: 400_000,
+        previousWeekCents: 500_000,
+        changePct: -20,
+        bySeller: [
+          {
+            sellerId: "seller-patricia",
+            sellerName: "Patrícia Lins",
+            revenueCents: 300_000,
+            sharePct: 75,
+          },
+          {
+            sellerId: "seller-juliana",
+            sellerName: "Juliana Freitas",
+            revenueCents: 100_000,
+            sharePct: 25,
+          },
+        ],
+      },
+      overdue: {
+        customerCount: 2,
+        totalOverdueCents: 250_000,
+      },
+      churnRisk: {
+        highCount: 3,
+        mediumCount: 4,
+      },
+    });
+  });
+
+  it("returns zeroed summary and null changePct when there is no revenue, overdue, or churn risk data", async () => {
+    const service = createDashboardService({
+      now: () => new Date("2026-11-19T15:00:00.000Z"),
+      repository: createInMemoryRepository({}),
+    });
+
+    const summary = await service.getSummary();
+
+    expect(summary).toEqual({
+      revenue: {
+        weekStart: "2026-11-16",
+        weekEnd: "2026-11-22",
+        totalCents: 0,
+        previousWeekCents: 0,
+        changePct: null,
+        bySeller: [],
+      },
+      overdue: {
+        customerCount: 0,
+        totalOverdueCents: 0,
+      },
+      churnRisk: {
+        highCount: 0,
+        mediumCount: 0,
+      },
+    });
   });
 });

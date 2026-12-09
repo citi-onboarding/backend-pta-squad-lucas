@@ -10,7 +10,7 @@ openspec_change: openspec/changes/archive/2026-12-04-add-document-triage-agent/
 
 # Document triage agent
 
-> **Changed later by `s3-05-agent-run-log`** ([summary](s3-05-agent-run-log.md), [ADR-0016](../adr/0016-record-triage-agent-runs.md)): a triage that reaches the agent now saves a run record without document content, and two invalid final answers in a row answer `502`. Where this document says otherwise, the later one applies.
+> **Changed later by `s3-05-agent-run-log`** ([summary](s3-05-agent-run-log.md), [ADR-0018](../adr/0018-record-triage-agent-runs.md)): a triage that reaches the agent now saves a run record without document content, and two invalid final answers in a row answer `502`. Where this document says otherwise, the later one applies.
 
 ## Objective
 

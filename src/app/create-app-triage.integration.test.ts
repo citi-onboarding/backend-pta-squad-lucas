@@ -17,6 +17,7 @@ import {
 import {
   contractData,
   customerData,
+  productData,
   receivableData,
   userData,
 } from "../../tests/support/data-factories.js";
@@ -54,20 +55,45 @@ function erpDouble() {
   } as unknown as ErpSyncService;
 }
 
+function contractReading(cnpj: string | null) {
+  return {
+    number: null,
+    customerName: null,
+    customerCnpj: cnpj,
+    signingDate: null,
+    start: null,
+    end: null,
+    term: null,
+    noticePeriod: null,
+    paymentTerms: null,
+    minMonthlyVolume: null,
+    renewal: null,
+    statesAutomaticRenewal: false,
+    amendments: [],
+  };
+}
+
 function answer(
   cnpjs: string[] = ["12.345.678/0001-95"],
   customerName: string | null = null,
+  lines: object[] = [],
+  classification: "order" | "contract" | "other" = "order",
 ): ModelResponse {
   return {
     content: [
       {
         type: "text",
         text: JSON.stringify({
-          classification: "order",
+          classification,
           reason: "Purchase order.",
           cnpjs,
           customerName,
           notes: [],
+          order: { lines },
+          // A contract answer must carry its reading since S3-04.
+          ...(classification === "contract"
+            ? { contract: contractReading(cnpjs[0] ?? null) }
+            : {}),
         }),
       },
     ],
@@ -495,6 +521,23 @@ describe("POST /api/v1/triage with the real session guard and database", () => {
         options: [],
       },
     });
+    expect((response.body as { orderProposal: unknown }).orderProposal).toEqual(
+      {
+        lines: [],
+        items: [],
+        proposedTotalCents: 0,
+        customerChecks: [
+          {
+            customerId: customer.id,
+            status: "ACTIVE",
+            availableCreditCents: 5_000_000,
+            overdueCount: 0,
+            overdueTotalCents: 0,
+          },
+        ],
+        alerts: [],
+      },
+    );
     expect(await snapshot()).toEqual(before);
   });
 
@@ -1184,4 +1227,245 @@ describe("each triage through the app stores one agent run", () => {
       expect(newRows(before, await rowCounts())).toEqual({});
     },
   );
+});
+
+// ---- contract proposal (US-020, RN-10) ----
+
+function contractAnswer(cnpj: string): ModelResponse {
+  return {
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify({
+          classification: "contract",
+          reason: "Supply contract.",
+          cnpjs: [cnpj],
+          customerName: null,
+          notes: [],
+          contract: {
+            number: `CF-${randomUUID()}`,
+            customerName: null,
+            customerCnpj: cnpj,
+            signingDate: "Recife, 10 de dezembro de 2025.",
+            start: null,
+            end: null,
+            term: "12 (doze) meses, contados da data de sua assinatura",
+            noticePeriod: "15 (quinze) dias",
+            paymentTerms: "boleto bancário em 28 dias",
+            minMonthlyVolume: "R$ 35.000,00",
+            renewal: null,
+            statesAutomaticRenewal: false,
+            amendments: [],
+          },
+        }),
+      },
+    ],
+  };
+}
+
+describe("a contract triage proposes the registration and stores nothing", () => {
+  it("answers a manager with the proposal, confirmed customer, and computed dates", async () => {
+    newModel();
+    const signInApp = buildApp(true);
+    const { authorization } = await signIn(signInApp, "MANAGER");
+    const customer = await newCustomer(null);
+    newModel(() => Promise.resolve(contractAnswer(customer.cnpj)));
+    const contractsBefore = await testDatabase.database.contract.count();
+    const app = buildApp(true);
+
+    const response = await triageAs(app, authorization);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      classification: "contract",
+      contractProposal: {
+        proposed: {
+          customer: {
+            outcome: "confirmed",
+            match: option(customer),
+            options: [],
+          },
+          startDate: "2025-12-10",
+          endDate: "2026-12-09",
+          noticeDays: 15,
+          noticeDeadline: "2026-11-24",
+          minVolumeCents: 3_500_000,
+        },
+      },
+    });
+    expect(await testDatabase.database.contract.count()).toBe(contractsBefore);
+  });
+
+  it("does not find another seller's customer as the contracting party", async () => {
+    newModel();
+    const signInApp = buildApp(true);
+    const { authorization } = await signIn(signInApp, "SELLER");
+    const hidden = await newCustomer((await newSeller()).id);
+    newModel(() => Promise.resolve(contractAnswer(hidden.cnpj)));
+    const app = buildApp(true);
+
+    const response = await triageAs(app, authorization);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      contractProposal: {
+        proposed: {
+          customer: { outcome: "not_found", match: null, options: [] },
+        },
+      },
+    });
+    expect(response.text).not.toContain(hidden.id);
+    expect(response.text).not.toContain(hidden.name);
+  });
+});
+
+// ---- the order proposal (S3-02) ----
+
+function writtenLine(code: string | null, overrides: object = {}) {
+  return {
+    code,
+    description: "Item as written in the document",
+    quantity: "50",
+    unit: "UN",
+    unitPrice: "R$ 18,90",
+    excerpt: "Item as written in the document 50 UN R$ 18,90",
+    ...overrides,
+  };
+}
+
+async function newProduct(active: boolean, listPriceCents = 1890) {
+  return testDatabase.database.product.create({
+    data: productData({
+      erpId: `ORD-${randomUUID().slice(0, 8)}`,
+      // Agrees with the written "Item as written in the document" (review F-03).
+      description: `Item ${randomUUID()}`,
+      active,
+      listPriceCents,
+    }),
+  });
+}
+
+describe("the order proposal of a triage, from the real catalog and customers", () => {
+  it("links the written codes to the stored catalog, checks the customer, saves nothing, and keeps both out of the model", async () => {
+    const { database } = testDatabase;
+    const seedApp = buildApp(true);
+    const { authorization } = await signIn(seedApp, "MANAGER");
+    const customer = await newCustomer(null);
+    const active = await newProduct(true);
+    const inactive = await newProduct(false);
+    newModel(() =>
+      Promise.resolve(
+        answer([customer.cnpj], null, [
+          writtenLine(active.erpId),
+          writtenLine(inactive.erpId),
+        ]),
+      ),
+    );
+    const app = buildApp(true);
+    const before = await snapshot();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    const response = await triageAs(app, authorization);
+
+    expect(response.status).toBe(200);
+    const proposal = (response.body as { orderProposal: unknown })
+      .orderProposal;
+    expect(proposal).toMatchObject({
+      lines: [
+        { status: "linked", quantity: 50, priceDiffers: false },
+        { status: "inactive_product", quantity: null },
+      ],
+      items: [{ productId: active.id, quantity: 50, subtotalCents: 94500 }],
+      proposedTotalCents: 94500,
+      customerChecks: [
+        {
+          customerId: customer.id,
+          status: "ACTIVE",
+          availableCreditCents: 5_000_000 - customer.receivable.amountCents,
+          overdueCount: 1,
+          overdueTotalCents: customer.receivable.amountCents,
+        },
+      ],
+      alerts: [
+        {
+          code: "over_credit_limit",
+          customerId: customer.id,
+          lineIndex: null,
+        },
+        {
+          code: "overdue_receivables",
+          customerId: customer.id,
+          lineIndex: null,
+        },
+        { code: "inactive_product", customerId: null, lineIndex: 1 },
+      ],
+    });
+    expect(await snapshot()).toEqual(before);
+    expect(await database.order.count()).toBe(before.orders);
+    const sent = JSON.stringify(model.createMessage.mock.calls);
+    expect(sent).not.toContain(active.description);
+    expect(sent).not.toContain(active.id);
+    expect(sent).not.toContain(String(customer.receivable.amountCents));
+    // The proposal never reaches the ERP.
+    const erpUrl = createTestEnvironment().ERP_API_URL;
+    const urls = fetchSpy.mock.calls.map(([input]) =>
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url,
+    );
+    expect(urls.filter((url) => url.startsWith(erpUrl))).toEqual([]);
+  });
+
+  it("answers null for a contract that carries order lines", async () => {
+    const seedApp = buildApp(true);
+    const { authorization } = await signIn(seedApp, "MANAGER");
+    const customer = await newCustomer(null);
+    newModel(() =>
+      Promise.resolve(
+        answer([customer.cnpj], null, [writtenLine("X-1")], "contract"),
+      ),
+    );
+    const app = buildApp(true);
+
+    const response = await triageAs(app, authorization);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      classification: "contract",
+      orderProposal: null,
+    });
+  });
+
+  it("checks only the seller's own customers when a person must choose", async () => {
+    const seedApp = buildApp(true);
+    const { user, authorization } = await signIn(seedApp, "SELLER");
+    const word = randomUUID();
+    const own = await newCustomer(user.id, { name: `${word} A own` });
+    const foreign = await newCustomer((await newSeller()).id, {
+      name: `${word} B foreign`,
+    });
+    newModel(() => Promise.resolve(answer([], word, [writtenLine("X-1")])));
+    const app = buildApp(true);
+
+    const response = await triageAs(app, authorization);
+
+    expect(response.status).toBe(200);
+    const proposal = (
+      response.body as {
+        orderProposal: { customerChecks: { customerId: string }[] };
+      }
+    ).orderProposal;
+    expect(proposal.customerChecks.map((check) => check.customerId)).toEqual([
+      own.id,
+    ]);
+    for (const secret of [
+      foreign.id,
+      foreign.name,
+      String(foreign.receivable.amountCents),
+    ]) {
+      expect(response.text).not.toContain(secret);
+    }
+  });
 });

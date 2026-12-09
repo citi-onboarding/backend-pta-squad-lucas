@@ -4,7 +4,7 @@ date: 2026-12-08
 status: in-progress
 owners: [Benja]
 tags: [triage, ai-agent, cost, audit, privacy, f23, us-023, s3-05]
-related_adrs: [ADR-0016, ADR-0012]
+related_adrs: [ADR-0018, ADR-0012]
 openspec_change: openspec/changes/s3-05-agent-run-log/
 ---
 
@@ -61,7 +61,7 @@ without keeping anything read from a document (F23 / US-023).
   startup.
 - **Web.** The history screen is not part of this change. `toolsRefused` is
   untrusted text and must be shown as plain text.
-- **Risks.** See [ADR-0016](../adr/0016-record-triage-agent-runs.md): refused
+- **Risks.** See [ADR-0018](../adr/0018-record-triage-agent-runs.md): refused
   names can carry up to 64 characters chosen by the model, a model that wraps its
   JSON in markdown fails sooner, and the cost is an estimate.
 
@@ -97,7 +97,7 @@ these runs.
 - Specifications: `openspec/changes/s3-05-agent-run-log/specs/agent-run-log/`
   (new) and `specs/document-triage/` (modified)
 - Tasks: `openspec/changes/s3-05-agent-run-log/tasks.md`
-- ADRs: [ADR-0016](../adr/0016-record-triage-agent-runs.md), proposed, and
+- ADRs: [ADR-0018](../adr/0018-record-triage-agent-runs.md), proposed, and
   [ADR-0012](../adr/0012-document-triage-agent-architecture.md)
 - Earlier change: [add-document-triage-agent](add-document-triage-agent.md)
 
@@ -114,7 +114,7 @@ these runs.
 ## Implementation notes
 
 - **ADR assessment.** Warranted: the change adds a data contract and changes the
-  privacy posture of ADR-0012. Recorded as ADR-0016.
+  privacy posture of ADR-0012. Recorded as ADR-0018.
 - A response that fails its schema answers `500` without a log line, as in the
   other routers.
 - The list and the average are two reads, so a run saved between them can appear

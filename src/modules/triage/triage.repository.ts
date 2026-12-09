@@ -1,5 +1,9 @@
 import type { Database } from "../../shared/database/create-database.js";
 import type { TriageReadRepository } from "./triage.tools.js";
+import {
+  MAX_CATALOG_PRODUCTS,
+  type CustomerForProposal,
+} from "./triage-order-draft.js";
 import type { CustomerLookup } from "./triage-customer-decision.js";
 
 // Which customers a triage may read: every one, or one seller's portfolio.
@@ -97,6 +101,47 @@ export function createTriageReadRepository(
         orderBy: [{ startDate: "asc" }, { number: "asc" }],
         take: limit,
       }),
+
+    listCatalog: () =>
+      database.product.findMany({
+        select: {
+          id: true,
+          erpId: true,
+          description: true,
+          unit: true,
+          listPriceCents: true,
+          active: true,
+        },
+        orderBy: { erpId: "asc" },
+        // One past the cap, so the proposal can tell a larger catalog.
+        take: MAX_CATALOG_PRODUCTS + 1,
+      }),
+
+    // The rows come back in the order of the requested ids, which is the
+    // order of the customer decision.
+    readCustomerChecks: async (customerIds) => {
+      if (customerIds.length === 0) {
+        return [];
+      }
+      const rows = await database.customer.findMany({
+        where: { ...inPortfolio, id: { in: customerIds } },
+        select: {
+          id: true,
+          status: true,
+          creditLimitCents: true,
+          receivables: {
+            where: { status: { not: "PAID" } },
+            select: { amountCents: true, status: true, dueDate: true },
+            orderBy: [{ dueDate: "asc" }, { erpId: "asc" }],
+          },
+        },
+      });
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      return customerIds.flatMap((id): CustomerForProposal[] => {
+        const row = byId.get(id);
+        return row === undefined ? [] : [row];
+      });
+    },
   };
 }
 

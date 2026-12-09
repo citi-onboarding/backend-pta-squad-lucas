@@ -59,10 +59,28 @@ function answer(
     cnpjs: ["12.345.678/0001-95"],
     customerName: null,
     notes: [],
+    order: { lines: [] },
     ...overrides,
   });
   return reply([{ type: "text", text }], usage);
 }
+
+// A contract answer must carry what it read (S3-04); the values are not checked here.
+const contractReading = {
+  number: "CF-2025-019",
+  customerName: "Mercado Alfa",
+  customerCnpj: "12.345.678/0001-95",
+  signingDate: null,
+  start: null,
+  end: null,
+  term: null,
+  noticePeriod: null,
+  paymentTerms: null,
+  minMonthlyVolume: null,
+  renewal: null,
+  statesAutomaticRenewal: false,
+  amendments: [],
+};
 
 function invalid(usage?: TokenUsage): ModelResponse {
   return reply([{ type: "text", text: "not json" }], usage);
@@ -108,6 +126,8 @@ function fakeRepository() {
     listReceivables: vi.fn(() => Promise.resolve([])),
     listProducts: vi.fn(() => Promise.resolve([])),
     listContracts: vi.fn(() => Promise.resolve([])),
+    listCatalog: vi.fn(() => Promise.resolve([])),
+    readCustomerChecks: vi.fn(() => Promise.resolve([])),
   } satisfies TriageReadRepository;
 }
 
@@ -147,6 +167,7 @@ function setup(
   const service = createTriageService({
     model: options.model === undefined ? scripted(answer()) : options.model,
     tools: createTriageTools(options.repository ?? fakeRepository()),
+    orderReads: options.repository ?? fakeRepository(),
     customers: directory(options.customers ?? [alfa]),
     unreadDocuments: { record: recordUnread },
     logger,
@@ -155,7 +176,7 @@ function setup(
     ...(options.timeoutMs === undefined
       ? {}
       : { timeoutMs: options.timeoutMs }),
-    ...(options.now === undefined ? {} : { now: options.now }),
+    ...(options.now === undefined ? {} : { clockMs: options.now }),
   });
   const submit = (content: Buffer = validPdf) =>
     service.triage({ content, declaredMimeType: "application/pdf" }, requester);
@@ -313,7 +334,10 @@ describe("content of a run entry", () => {
   it("Run entry of a classified document holds exactly the specified fields", async () => {
     const { submit, runs } = setup({
       model: scripted(
-        answer({ classification: "contract" }, tokens(3_700, 450)),
+        answer(
+          { classification: "contract", contract: contractReading },
+          tokens(3_700, 450),
+        ),
       ),
       prices,
       now: () => startOfRun,

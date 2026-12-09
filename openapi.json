@@ -579,7 +579,33 @@
             "additionalProperties": false
           },
           "risk": {
-            "type": "null"
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "band": {
+                "type": "string",
+                "enum": [
+                  "HIGH",
+                  "MEDIUM",
+                  "LOW"
+                ]
+              },
+              "mainReason": {
+                "type": "string"
+              },
+              "calculatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "band",
+              "mainReason",
+              "calculatedAt"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -705,6 +731,121 @@
           "changePct",
           "bySeller",
           "byState"
+        ],
+        "additionalProperties": false
+      },
+      "DashboardSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "revenue": {
+            "type": "object",
+            "properties": {
+              "weekStart": {
+                "type": "string",
+                "format": "date"
+              },
+              "weekEnd": {
+                "type": "string",
+                "format": "date"
+              },
+              "totalCents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "previousWeekCents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "changePct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "bySeller": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sellerId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sellerName": {
+                      "type": "string"
+                    },
+                    "revenueCents": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "sharePct": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "sellerId",
+                    "sellerName",
+                    "revenueCents",
+                    "sharePct"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "weekStart",
+              "weekEnd",
+              "totalCents",
+              "previousWeekCents",
+              "changePct",
+              "bySeller"
+            ],
+            "additionalProperties": false
+          },
+          "overdue": {
+            "type": "object",
+            "properties": {
+              "customerCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalOverdueCents": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "customerCount",
+              "totalOverdueCents"
+            ],
+            "additionalProperties": false
+          },
+          "churnRisk": {
+            "type": "object",
+            "properties": {
+              "highCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mediumCount": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "highCount",
+              "mediumCount"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "revenue",
+          "overdue",
+          "churnRisk"
         ],
         "additionalProperties": false
       },
@@ -2333,6 +2474,422 @@
         }
       }
     },
+    "/api/v1/churn-risk": {
+      "get": {
+        "tags": [
+          "Churn Risk"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "List customers at risk in the caller's portfolio scope",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "sellerId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "segment",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ranked customers and available filters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "customerId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "customerCode": {
+                            "type": "string"
+                          },
+                          "customerName": {
+                            "type": "string"
+                          },
+                          "segment": {
+                            "type": "string"
+                          },
+                          "seller": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "band": {
+                            "type": "string",
+                            "enum": [
+                              "HIGH",
+                              "MEDIUM"
+                            ]
+                          },
+                          "probability": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "mainReason": {
+                            "type": "string"
+                          },
+                          "calculatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "lastPurchaseDate": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "revenue12mCents": {
+                            "type": "integer"
+                          },
+                          "contact": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "contactedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "recordedBy": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "contactedAt",
+                              "recordedBy"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "customerId",
+                          "customerCode",
+                          "customerName",
+                          "segment",
+                          "seller",
+                          "band",
+                          "probability",
+                          "mainReason",
+                          "calculatedAt",
+                          "lastPurchaseDate",
+                          "revenue12mCents",
+                          "contact"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "sellers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "segments": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "calculatedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "sellers",
+                    "segments",
+                    "calculatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot access churn risk",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/churn-risk/{customerCode}/contacted": {
+      "post": {
+        "tags": [
+          "Churn Risk"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Register outreach for the current risk calculation",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": true,
+            "name": "customerCode",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current contact and recorder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "contactedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "recordedBy": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "contactedAt",
+                    "recordedBy"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot access churn risk",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No eligible customer in the caller's scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Churn Risk"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Undo outreach for the current risk calculation",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": true,
+            "name": "customerCode",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Current contact cleared"
+          },
+          "400": {
+            "description": "The request is invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot access churn risk",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No eligible customer in the caller's scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/contracts": {
       "get": {
         "tags": [
@@ -2449,6 +3006,145 @@
           },
           "403": {
             "description": "Manager role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contracts"
+        ],
+        "summary": "Register a supply contract, usually after reviewing a triage proposal (managers only)",
+        "description": "The manager's explicit save. Calendar days are YYYY-MM-DD. Answers the stored contract as a list entry, with its notice deadline and status.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "customerId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "startDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "endDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "noticeDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 365
+                  },
+                  "autoRenew": {
+                    "type": "boolean"
+                  },
+                  "hasAmendment": {
+                    "type": "boolean"
+                  },
+                  "paymentTerms": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "minVolumeCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "number",
+                  "customerId",
+                  "startDate",
+                  "endDate",
+                  "noticeDays",
+                  "autoRenew",
+                  "hasAmendment",
+                  "paymentTerms",
+                  "minVolumeCents"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The stored contract as a list entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractListItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Manager credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manager role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Customer not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A contract with this number already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2632,7 +3328,33 @@
                       "additionalProperties": false
                     },
                     "risk": {
-                      "type": "null"
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "band": {
+                          "type": "string",
+                          "enum": [
+                            "HIGH",
+                            "MEDIUM",
+                            "LOW"
+                          ]
+                        },
+                        "mainReason": {
+                          "type": "string"
+                        },
+                        "calculatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "band",
+                        "mainReason",
+                        "calculatedAt"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -2704,7 +3426,7 @@
         "tags": [
           "Customers"
         ],
-        "summary": "Search customers by name, customer code or CNPJ",
+        "summary": "List customers, or search them by name, customer code or CNPJ",
         "security": [
           {
             "bearerAuth": []
@@ -2727,7 +3449,7 @@
         ],
         "responses": {
           "200": {
-            "description": "At most 20 customers of the caller's portfolio, ordered by name and customer code",
+            "description": "Customers of the caller's portfolio, ordered by name and customer code: at most 100 for an empty q, at most 20 for a search, and none for a q shorter than 2 characters",
             "content": {
               "application/json": {
                 "schema": {
@@ -3009,6 +3731,166 @@
           },
           "403": {
             "description": "Manager or finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/summary": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Consolidated weekly revenue, overdue customers, and churn risk summary for the manager mobile app",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consolidated weekly revenue, overdue exposure, and churn risk counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revenue": {
+                      "type": "object",
+                      "properties": {
+                        "weekStart": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "weekEnd": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "totalCents": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "previousWeekCents": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "changePct": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "bySeller": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "sellerId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "sellerName": {
+                                "type": "string"
+                              },
+                              "revenueCents": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "sharePct": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "sellerId",
+                              "sellerName",
+                              "revenueCents",
+                              "sharePct"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "weekStart",
+                        "weekEnd",
+                        "totalCents",
+                        "previousWeekCents",
+                        "changePct",
+                        "bySeller"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "overdue": {
+                      "type": "object",
+                      "properties": {
+                        "customerCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "totalOverdueCents": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "customerCount",
+                        "totalOverdueCents"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "churnRisk": {
+                      "type": "object",
+                      "properties": {
+                        "highCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "mediumCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "highCount",
+                        "mediumCount"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "revenue",
+                    "overdue",
+                    "churnRisk"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manager role is required",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6579,8 +7461,8 @@
         "tags": [
           "Document triage"
         ],
-        "summary": "Classify an uploaded PDF and propose its customer (sellers and managers only)",
-        "description": "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. Nothing read from the document is saved.",
+        "summary": "Classify an uploaded PDF, propose its customer and, for an order, a draft order proposal (sellers and managers only)",
+        "description": "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. For a contract it also answers `contractProposal`: the values copied as written, the dates and amounts computed by code, and warnings; a manager saves a contract with POST /api/v1/contracts. For a purchase order it also answers `orderProposal`: the lines as written, linked to the catalog by code with a review status, the proposed items with the ERP price, and the customer alerts. Each proposal is `null` for any other document. Nothing read from the document is saved and the ERP is not called.",
         "security": [
           {
             "bearerAuth": []
@@ -6734,6 +7616,607 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "contractProposal": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "asWritten": {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "customerName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "customerCnpj": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "signingDate": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "start": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "end": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "term": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "noticePeriod": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "paymentTerms": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "minMonthlyVolume": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "renewal": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 500
+                            },
+                            "statesAutomaticRenewal": {
+                              "type": "boolean"
+                            },
+                            "amendments": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "signingDate": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 500
+                                  },
+                                  "end": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 500
+                                  },
+                                  "minMonthlyVolume": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 500
+                                  }
+                                },
+                                "required": [
+                                  "signingDate",
+                                  "end",
+                                  "minMonthlyVolume"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "maxItems": 10
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "customerName",
+                            "customerCnpj",
+                            "signingDate",
+                            "start",
+                            "end",
+                            "term",
+                            "noticePeriod",
+                            "paymentTerms",
+                            "minMonthlyVolume",
+                            "renewal",
+                            "statesAutomaticRenewal",
+                            "amendments"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "proposed": {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "customer": {
+                              "type": "object",
+                              "properties": {
+                                "outcome": {
+                                  "type": "string",
+                                  "enum": [
+                                    "confirmed",
+                                    "needs_choice",
+                                    "not_found"
+                                  ]
+                                },
+                                "match": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "erpId": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "cnpj": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "erpId",
+                                    "name",
+                                    "cnpj"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "erpId": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "cnpj": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "erpId",
+                                      "name",
+                                      "cnpj"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "maxItems": 10
+                                }
+                              },
+                              "required": [
+                                "outcome",
+                                "match",
+                                "options"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "startDate": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "endDate": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "noticeDays": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0
+                            },
+                            "noticeDeadline": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "autoRenew": {
+                              "type": "boolean"
+                            },
+                            "hasAmendment": {
+                              "type": "boolean"
+                            },
+                            "paymentTerms": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "minVolumeCents": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "customer",
+                            "startDate",
+                            "endDate",
+                            "noticeDays",
+                            "noticeDeadline",
+                            "autoRenew",
+                            "hasAmendment",
+                            "paymentTerms",
+                            "minVolumeCents"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "missing",
+                                  "not_converted",
+                                  "end_date_from_term",
+                                  "start_date_from_signing",
+                                  "amendment_applied",
+                                  "amendment_order_uncertain",
+                                  "end_before_start"
+                                ]
+                              },
+                              "field": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "number",
+                                  "customer",
+                                  "startDate",
+                                  "endDate",
+                                  "noticeDays",
+                                  "paymentTerms",
+                                  "minVolumeCents",
+                                  null
+                                ]
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "field"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "asWritten",
+                        "proposed",
+                        "warnings"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "orderProposal": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "asWritten": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "quantity": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "unit": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "unitPrice": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "excerpt": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "description",
+                                  "quantity",
+                                  "unit",
+                                  "unitPrice",
+                                  "excerpt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "linked",
+                                  "needs_choice",
+                                  "not_found",
+                                  "inactive_product",
+                                  "unit_mismatch",
+                                  "invalid_quantity"
+                                ]
+                              },
+                              "quantity": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "printedUnitPriceCents": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "priceDiffers": {
+                                "type": "boolean"
+                              },
+                              "candidates": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "productId": {
+                                      "type": "string"
+                                    },
+                                    "erpId": {
+                                      "type": "string"
+                                    },
+                                    "description": {
+                                      "type": "string"
+                                    },
+                                    "unit": {
+                                      "type": "string"
+                                    },
+                                    "listPriceCents": {
+                                      "type": "integer"
+                                    },
+                                    "active": {
+                                      "type": "boolean"
+                                    },
+                                    "unitMatches": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "productId",
+                                    "erpId",
+                                    "description",
+                                    "unit",
+                                    "listPriceCents",
+                                    "active",
+                                    "unitMatches"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "asWritten",
+                              "status",
+                              "quantity",
+                              "printedUnitPriceCents",
+                              "priceDiffers",
+                              "candidates"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "productId": {
+                                "type": "string"
+                              },
+                              "erpId": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "unit": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "integer"
+                              },
+                              "listPriceCents": {
+                                "type": "integer"
+                              },
+                              "subtotalCents": {
+                                "type": "integer"
+                              },
+                              "lineIndexes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer"
+                                }
+                              },
+                              "needsSumConfirmation": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "productId",
+                              "erpId",
+                              "description",
+                              "unit",
+                              "quantity",
+                              "listPriceCents",
+                              "subtotalCents",
+                              "lineIndexes",
+                              "needsSumConfirmation"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "proposedTotalCents": {
+                          "type": "integer"
+                        },
+                        "customerChecks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "customerId": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "availableCreditCents": {
+                                "type": "integer"
+                              },
+                              "overdueCount": {
+                                "type": "integer"
+                              },
+                              "overdueTotalCents": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "customerId",
+                              "status",
+                              "availableCreditCents",
+                              "overdueCount",
+                              "overdueTotalCents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "alerts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "customer_not_active",
+                                  "over_credit_limit",
+                                  "overdue_receivables",
+                                  "inactive_product",
+                                  "price_differs",
+                                  "too_many_items",
+                                  "catalog_incomplete"
+                                ]
+                              },
+                              "customerId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lineIndex": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "customerId",
+                              "lineIndex"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "lines",
+                        "items",
+                        "proposedTotalCents",
+                        "customerChecks",
+                        "alerts"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -6741,7 +8224,9 @@
                     "reason",
                     "customer",
                     "notes",
-                    "steps"
+                    "steps",
+                    "contractProposal",
+                    "orderProposal"
                   ],
                   "additionalProperties": false
                 }

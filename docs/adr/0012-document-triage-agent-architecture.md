@@ -86,7 +86,7 @@ It would remove the privacy risk, but it was not evaluated in this change. It st
 
 ## References
 
-- Later decision: [ADR-0016](0016-record-triage-agent-runs.md) adds a stored record of each agent run, without document content, and ends a triage after two invalid answers in a row. It does not change the four decisions above.
+- Later decision: [ADR-0018](0018-record-triage-agent-runs.md) adds a stored record of each agent run, without document content, and ends a triage after two invalid answers in a row. It does not change the four decisions above.
 - Change summary: `docs/changes/add-document-triage-agent.md`
 - Portfolio rule: [ADR-0008](0008-customer-portfolio-authorization.md), customer portfolio authorization
 - OpenSpec change: `openspec/changes/add-document-triage-agent/` (decisions D3, D4, D5, D7, D10)

@@ -10,6 +10,9 @@ import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import swaggerUi from "swagger-ui-express";
 
+import { PrismaChurnRiskRepository } from "../modules/churn-risk/churn-risk.repository.js";
+import { createChurnRiskRouter } from "../modules/churn-risk/churn-risk.router.js";
+import { ChurnRiskService } from "../modules/churn-risk/churn-risk.service.js";
 import { PrismaContractsRepository } from "../modules/contracts/contracts.repository.js";
 import { createContractsRouter } from "../modules/contracts/contracts.router.js";
 import { createContractsService } from "../modules/contracts/contracts.service.js";
@@ -261,6 +264,17 @@ export function createApp(options: CreateAppOptions): Express {
     }),
   );
 
+  app.use(
+    "/api/v1/churn-risk",
+    createChurnRiskRouter({
+      accessGuard: requireRole("SELLER", "MANAGER", "FINANCE"),
+      service: new ChurnRiskService(
+        new PrismaChurnRiskRepository(database),
+        options.now ?? (() => new Date()),
+      ),
+    }),
+  );
+
   // A seller reaches only their portfolio; manager and finance reach every
   // customer (RN-08).
   app.use(
@@ -278,6 +292,7 @@ export function createApp(options: CreateAppOptions): Express {
     "/api/v1/dashboard",
     createDashboardRouter({
       accessGuard: requireRole("MANAGER", "FINANCE"),
+      managerGuard: requireRole("MANAGER"),
       service: createDashboardService({
         repository: new PrismaDashboardRepository(database),
         now: options.now ?? (() => new Date()),
@@ -327,10 +342,14 @@ export function createApp(options: CreateAppOptions): Express {
       },
       service: createPortfolioTriageService({
         model: resolveTriageModel(options),
-        readsFor: (scope) => ({
-          tools: createTriageTools(createTriageReadRepository(database, scope)),
-          customers: createCustomerLookup(database, scope),
-        }),
+        readsFor: (scope) => {
+          const repository = createTriageReadRepository(database, scope);
+          return {
+            tools: createTriageTools(repository),
+            customers: createCustomerLookup(database, scope),
+            orderReads: repository,
+          };
+        },
         unreadDocuments: createUnreadDocumentRepository(database),
         agentRuns,
         prices: {

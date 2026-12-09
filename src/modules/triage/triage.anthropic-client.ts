@@ -11,7 +11,7 @@ import {
 import type { ToolDefinition } from "./triage.tools.js";
 
 // Enough room for the JSON answer. The answer is small; tools use few tokens.
-const MAX_OUTPUT_TOKENS = 4096;
+const MAX_OUTPUT_TOKENS = 8192;
 
 // The few parts of the provider SDK that this adapter uses. The real SDK client
 // has this shape, and tests give a simulated one: no network, no API key.
