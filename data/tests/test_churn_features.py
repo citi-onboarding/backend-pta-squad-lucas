@@ -718,8 +718,9 @@ class TestErpInvoicedTitlesAreOrders:
         december = _by_key(rows)[("C0050", "2026-12")]
 
         assert december.days_since_last_order == 29  # 2026-12-09 - 2026-11-10
-        assert december.orders_last_3m == 1
-        assert december.revenue_last_3m_cents == 80_000
+        # Three trailing months, (2026-09-09, 2026-12-09], hold both orders.
+        assert december.orders_last_3m == 2
+        assert december.revenue_last_3m_cents == 180_000
 
     def test_the_installments_of_one_erp_order_are_one_purchase(self) -> None:
         customers = [CustomerRecord(customer_code="C0050", segment="Varejo")]
@@ -763,3 +764,124 @@ class TestErpInvoicedTitlesAreOrders:
 
         assert october.orders_last_3m == 1
         assert october.revenue_last_3m_cents == 80_000
+
+
+class TestSpreadsheetSnapshotAndPartialMonth:
+    """The spreadsheets are a snapshot, and the current month is not over yet."""
+
+    @staticmethod
+    def _title(
+        title_id: int,
+        issued_at: date,
+        due_date: date,
+        paid_at: date | None,
+        source: str = "HISTORICAL",
+    ) -> ReceivableInput:
+        return ReceivableInput(
+            title_id=title_id,
+            customer_code="C0060",
+            issued_at=issued_at,
+            due_date=due_date,
+            paid_at=paid_at,
+            amount_cents=10_000,
+            status="PAID" if paid_at else "OPEN",
+            source=source,
+        )
+
+    @staticmethod
+    def _order(order_number: int, order_date: date) -> HistoricalOrderItemInput:
+        return HistoricalOrderItemInput(
+            order_number=order_number,
+            customer_code="C0060",
+            order_date=order_date,
+            total_cents=50_000,
+            status="INVOICED",
+        )
+
+    def test_a_spreadsheet_title_open_in_the_snapshot_is_not_overdue_after_it(
+        self,
+    ) -> None:
+        customers = [CustomerRecord(customer_code="C0060", segment="Varejo")]
+        # The latest date the spreadsheet knows is 2026-11-05 (a payment).
+        titles = [
+            self._title(1, date(2026, 9, 1), date(2026, 9, 30), date(2026, 11, 5)),
+            self._title(2, date(2026, 10, 1), date(2026, 11, 1), None),
+        ]
+
+        rows = compute_churn_features(
+            customers=customers,
+            historical_order_items=[self._order(8001, date(2026, 10, 20))],
+            erp_orders=[],
+            historical_receivables=titles,
+            erp_receivables=[],
+            cutoff_date=date(2026, 12, 31),
+        )
+        indexed = _by_key(rows)
+
+        # Before the snapshot ends the open title is known to be overdue...
+        assert indexed[("C0060", "2026-10")].overdue_receivables == 1
+        # ...after it, nothing says it is still unpaid.
+        assert indexed[("C0060", "2026-11")].overdue_receivables == 0
+        assert indexed[("C0060", "2026-12")].overdue_receivables == 0
+
+    def test_an_erp_title_unpaid_after_the_snapshot_is_still_overdue(self) -> None:
+        customers = [CustomerRecord(customer_code="C0060", segment="Varejo")]
+        rows = compute_churn_features(
+            customers=customers,
+            historical_order_items=[self._order(8001, date(2026, 10, 20))],
+            erp_orders=[],
+            historical_receivables=[
+                self._title(1, date(2026, 9, 1), date(2026, 9, 30), date(2026, 11, 5))
+            ],
+            erp_receivables=[
+                self._title(2, date(2026, 10, 1), date(2026, 11, 1), None, "ERP")
+            ],
+            cutoff_date=date(2026, 12, 31),
+        )
+
+        assert _by_key(rows)[("C0060", "2026-12")].overdue_receivables == 1
+
+    def test_the_current_month_uses_three_trailing_months_not_a_partial_window(
+        self,
+    ) -> None:
+        customers = [CustomerRecord(customer_code="C0060", segment="Varejo")]
+        orders = [
+            self._order(8001, date(2026, 6, 20)),  # prior window only
+            self._order(8002, date(2026, 9, 15)),  # inside the trailing 3 months
+            self._order(8003, date(2026, 11, 20)),
+        ]
+
+        rows = compute_churn_features(
+            customers=customers,
+            historical_order_items=orders,
+            erp_orders=[],
+            historical_receivables=[],
+            erp_receivables=[],
+            cutoff_date=date(2026, 12, 9),
+        )
+        december = _by_key(rows)[("C0060", "2026-12")]
+
+        # (2026-09-09, 2026-12-09] and (2026-06-09, 2026-09-09].
+        assert december.orders_last_3m == 2
+        assert december.revenue_last_3m_cents == 100_000
+        assert december.revenue_prev_3m_cents == 50_000
+
+    def test_a_closed_month_keeps_the_calendar_windows(self) -> None:
+        customers = [CustomerRecord(customer_code="C0060", segment="Varejo")]
+        orders = [
+            self._order(8001, date(2026, 8, 31)),  # M-3: prior window
+            self._order(8002, date(2026, 9, 1)),  # M-2: current window
+        ]
+
+        rows = compute_churn_features(
+            customers=customers,
+            historical_order_items=orders,
+            erp_orders=[],
+            historical_receivables=[],
+            erp_receivables=[],
+            cutoff_date=date(2026, 12, 9),
+        )
+        november = _by_key(rows)[("C0060", "2026-11")]
+
+        assert november.orders_last_3m == 1
+        assert november.revenue_prev_3m_cents == 50_000
