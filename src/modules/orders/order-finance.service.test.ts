@@ -8,6 +8,7 @@ import type {
 } from "./order-finance.service.js";
 import { OrderFinanceService } from "./order-finance.service.js";
 import type { StoredOutcome } from "./order-send.schemas.js";
+import type { CreditCheck } from "./orders.schemas.js";
 import type {
   HistoryEntry,
   SendChange,
@@ -92,6 +93,7 @@ function createRepository(initial: SendState | null) {
       }
       return Promise.resolve({ state, value });
     },
+    read: () => Promise.resolve(state),
     listAwaiting: () => Promise.resolve(queue),
   };
   return {
@@ -111,14 +113,25 @@ function createSender() {
   };
 }
 
-function setup(initial: SendState | null = orderState()) {
+// The current ERP credit, an external dependency; it allows by default.
+function createCreditCheck(answer: CreditCheck = { kind: "allowed" }) {
+  return vi.fn((_order: { customerErpId: string; totalCents: number }) =>
+    Promise.resolve(answer),
+  );
+}
+
+function setup(
+  initial: SendState | null = orderState(),
+  credit = createCreditCheck(),
+) {
   const store = createRepository(initial);
   const sender = createSender();
   const service = new OrderFinanceService(
     store.repository,
     sender as unknown as ConstructorParameters<typeof OrderFinanceService>[1],
+    credit,
   );
-  return { ...store, sender, service };
+  return { ...store, sender, credit, service };
 }
 
 async function problemOf(promise: Promise<unknown>) {
@@ -206,6 +219,89 @@ describe("OrderFinanceService.forward", () => {
     expect(problem.status).toBe(409);
     expect(problem.type).toMatch(/order-not-forwardable$/);
     expect(fields).toEqual([]);
+    expect(history).toEqual([]);
+  });
+
+  it("uses a stored refusal without consulting the ERP", async () => {
+    const { service, credit } = setup();
+
+    await service.forward(seller, ORDER_ID, {
+      draftRevision: revision,
+      justification: "Please",
+    });
+
+    expect(credit).not.toHaveBeenCalled();
+  });
+
+  it("forwards a draft blocked only by the synchronized credit after the ERP confirms the excess", async () => {
+    const decision =
+      insufficientCredit.code === "order-credit-blocked"
+        ? insufficientCredit.creditDecision
+        : null;
+    const credit = createCreditCheck(decision as CreditCheck);
+    const {
+      service,
+      credit: check,
+      fields,
+      history,
+    } = setup(orderState({ sendOutcome: null }), credit);
+
+    const result = await service.forward(seller, ORDER_ID, {
+      draftRevision: revision,
+      justification: "Please",
+    });
+
+    expect(result.status).toBe("AWAITING_FINANCE");
+    expect(check).toHaveBeenCalledWith({
+      customerErpId: "C-001",
+      totalCents: 15_000,
+    });
+    expect(fields).toEqual([
+      {
+        status: "AWAITING_FINANCE",
+        justification: "Please",
+        sendOutcome: insufficientCredit,
+      },
+    ]);
+    expect(history).toHaveLength(1);
+  });
+
+  it("refuses a draft whose current ERP credit shows an inactive customer", async () => {
+    const { service, history } = setup(
+      orderState({ sendOutcome: null }),
+      createCreditCheck({
+        kind: "customer-not-active",
+        customerStatus: "INACTIVE",
+      }),
+    );
+
+    const problem = await problemOf(
+      service.forward(seller, ORDER_ID, {
+        draftRevision: revision,
+        justification: "Please",
+      }),
+    );
+
+    expect(problem.status).toBe(409);
+    expect(problem.type).toMatch(/order-not-forwardable$/);
+    expect(history).toEqual([]);
+  });
+
+  it("answers 503 when the current ERP credit cannot be checked", async () => {
+    const { service, history } = setup(
+      orderState({ sendOutcome: null }),
+      createCreditCheck({ kind: "unavailable" }),
+    );
+
+    const problem = await problemOf(
+      service.forward(seller, ORDER_ID, {
+        draftRevision: revision,
+        justification: "Please",
+      }),
+    );
+
+    expect(problem.status).toBe(503);
+    expect(problem.type).toMatch(/order-credit-unavailable$/);
     expect(history).toEqual([]);
   });
 

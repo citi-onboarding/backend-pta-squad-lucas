@@ -24,7 +24,7 @@ Give the seller a way forward when an order exceeds the available credit: forwar
 
 ## Resulting behavior
 
-- A draft refused for insufficient credit can be forwarded by its seller or a manager with the current revision and a justification of 1 to 500 characters; it becomes `AWAITING_FINANCE`. A block for an inactive customer, a draft never refused, or another status answer `409 order-not-forwardable`; a stale revision answers `409 order-draft-changed`.
+- A draft above the available credit can be forwarded by its seller or a manager with the current revision and a justification of 1 to 500 characters; it becomes `AWAITING_FINANCE`. A stored refusal of that revision for insufficient credit decides; otherwise the forward checks the current ERP credit and stores its `insufficient-credit` decision, so a draft blocked only by the synchronized credit (whose send the web disables) can be forwarded too. Within the limit, an inactive customer, or another status answer `409 order-not-forwardable`; a stale revision answers `409 order-draft-changed`; an ERP check that cannot complete answers `503 order-credit-unavailable`.
 - `FINANCE` lists the waiting orders, first forwarded first, with customer, seller, total, available credit and excess recorded at the block, justification, and who forwarded and when.
 - `FINANCE` approves: `AWAITING_FINANCE → APPROVED → SENDING → SENT_TO_ERP`, one ERP order. When the send does not reach the ERP the answer is still `200` with the send status; the seller's retry keeps the approval. An inactive customer still refuses (back to `DRAFT`).
 - `FINANCE` rejects with a reason of 1 to 500 characters: `REJECTED`, closed for good.
@@ -41,10 +41,11 @@ Give the seller a way forward when an order exceeds the available credit: forwar
 
 - Red: `pnpm exec vitest run src/modules/orders/order-finance.service.test.ts` failed (module missing); `pnpm exec vitest run --config vitest.integration.config.ts src/app/create-app-finance-approval.integration.test.ts` 32 failed and 4 passed (existing guards).
 - Green: unit 37 passed; integration 37 passed.
+- Forward without a stored refusal (design D1b, found while preparing the demonstration): Red with 2 unit and 2 integration failures, Green with unit 41 and integration 39 passed.
 - `pnpm format:check`: passed.
-- `pnpm verify` (typecheck, lint, 1202 unit tests, architecture, `openspec validate --all --strict`, `openapi:check`, `skills:check`): passed.
-- `pnpm test:integration`: 680 passed after updating the exact detail assertion of `create-app-order-tracking.integration.test.ts` with the two new fields.
-- `pnpm test:coverage`: 1202 passed, statements 97.9 %, branches 95.5 %.
+- `pnpm verify` (typecheck, lint, 1206 unit tests, architecture, `openspec validate --all --strict`, `openapi:check`, `skills:check`): passed.
+- `pnpm test:integration`: 682 passed after updating the exact detail assertion of `create-app-order-tracking.integration.test.ts` with the two new fields.
+- `pnpm test:coverage`: 1206 passed, statements 97.9 %, branches 95.5 %.
 - `pnpm build`: passed.
 - `pnpm test:container`: Not applicable; no runtime delivery, migration or Docker change.
 

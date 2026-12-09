@@ -58,6 +58,9 @@ openApiRegistry.registerPath({
         "or the draft changed (order-draft-changed)",
     ),
     500: problem("Unexpected error"),
+    503: problem(
+      "The current ERP credit could not be checked (order-credit-unavailable)",
+    ),
   },
 });
 

@@ -9,9 +9,11 @@ import type {
   RejectResult,
 } from "./order-finance.schemas.js";
 import { notFound } from "./not-found.js";
+import { PROBLEM_PREFIX } from "./order-send.schemas.js";
 import type { SendResult, StoredOutcome } from "./order-send.schemas.js";
 import { conflict, transition } from "./order-send.service.js";
 import type { OrderSendRepository, SendState } from "./order-send.service.js";
+import type { CreditCheck } from "./orders.schemas.js";
 import type { OrderActor } from "./orders.service.js";
 
 interface NamedUser {
@@ -31,6 +33,7 @@ export interface FinanceQueueRow {
 }
 
 export interface OrderFinanceRepository {
+  read: OrderSendRepository["read"];
   change: OrderSendRepository["change"];
   listAwaiting: () => Promise<FinanceQueueRow[]>;
 }
@@ -56,12 +59,39 @@ function assertFinance(actor: OrderActor): void {
   }
 }
 
-function isForwardable(state: SendState): boolean {
-  return (
-    state.status === "DRAFT" &&
-    state.sendOutcome?.code === "order-credit-blocked" &&
-    state.sendOutcome.creditDecision.kind === "insufficient-credit"
+type BlockedOutcome = Extract<StoredOutcome, { code: "order-credit-blocked" }>;
+
+function notForwardable(): HttpProblem {
+  return conflict(
+    "order-not-forwardable",
+    "Only a draft above the available credit can be forwarded.",
   );
+}
+
+// The stored refusal of the current revision for insufficient credit, if any.
+// Saving items clears the stored outcome, so it always describes this content.
+function storedBlock(state: SendState): BlockedOutcome | null {
+  return state.sendOutcome?.code === "order-credit-blocked" &&
+    state.sendOutcome.creditDecision.kind === "insufficient-credit"
+    ? state.sendOutcome
+    : null;
+}
+
+// Access, status and revision, checked before and again under the row lock.
+function assertForwardable(
+  state: SendState,
+  actor: OrderActor,
+  draftRevision: string,
+): void {
+  if (actor.role !== "MANAGER" && state.customer.sellerId !== actor.id) {
+    throw notFound();
+  }
+  if (state.status !== "DRAFT") {
+    throw notForwardable();
+  }
+  if (draftRevision !== draftRevisionOf(state)) {
+    throw conflict("order-draft-changed", "The draft changed. Review it.");
+  }
 }
 
 function toEntry(row: FinanceQueueRow): FinanceQueueEntry {
@@ -91,6 +121,11 @@ export class OrderFinanceService {
   constructor(
     private readonly repository: OrderFinanceRepository,
     private readonly sender: ApprovedOrderSender,
+    // The current ERP credit for a total; it never writes local state.
+    private readonly checkCurrentCredit: (order: {
+      customerErpId: string;
+      totalCents: number;
+    }) => Promise<CreditCheck>,
   ) {}
 
   // The seller of the customer, or a manager, asks finance to release a draft
@@ -103,22 +138,24 @@ export class OrderFinanceService {
     if (actor.role !== "SELLER" && actor.role !== "MANAGER") {
       throw forbidden("Only sellers and managers forward orders to finance.");
     }
+    const before = await this.repository.read(orderId);
+    if (!before) {
+      throw notFound();
+    }
+    assertForwardable(before, actor, draftRevision);
+    // A stored refusal of this revision decides; otherwise the current ERP
+    // credit is checked, outside the row lock like a send.
+    const known = storedBlock(before);
+    const block = known ?? (await this.currentBlock(before));
     const result = await this.repository.change(orderId, (state) => {
-      if (actor.role !== "MANAGER" && state.customer.sellerId !== actor.id) {
-        throw notFound();
-      }
-      if (!isForwardable(state)) {
-        throw conflict(
-          "order-not-forwardable",
-          "Only a draft blocked for insufficient credit can be forwarded.",
-        );
-      }
-      if (draftRevision !== draftRevisionOf(state)) {
-        throw conflict("order-draft-changed", "The draft changed. Review it.");
-      }
+      assertForwardable(state, actor, draftRevision);
       return {
         change: {
-          data: { status: "AWAITING_FINANCE", justification },
+          data: {
+            status: "AWAITING_FINANCE",
+            justification,
+            ...(known ? {} : { sendOutcome: block }),
+          },
           history: transition(
             state,
             "AWAITING_FINANCE",
@@ -137,6 +174,29 @@ export class OrderFinanceService {
       status: result.state.status,
       justification,
     };
+  }
+
+  private async currentBlock(state: SendState): Promise<BlockedOutcome> {
+    if (state.sendOutcome?.code === "order-credit-blocked") {
+      // A stored inactive-customer refusal keeps refusing (RN-02).
+      throw notForwardable();
+    }
+    const decision = await this.checkCurrentCredit({
+      customerErpId: state.customer.erpId,
+      totalCents: state.totalCents,
+    });
+    if (decision.kind === "unavailable") {
+      throw new HttpProblem(
+        503,
+        "Service Unavailable",
+        "The current credit could not be checked. Try again later.",
+        `${PROBLEM_PREFIX}order-credit-unavailable`,
+      );
+    }
+    if (decision.kind !== "insufficient-credit") {
+      throw notForwardable();
+    }
+    return { code: "order-credit-blocked", creditDecision: decision };
   }
 
   async queue(actor: OrderActor): Promise<FinanceQueue> {

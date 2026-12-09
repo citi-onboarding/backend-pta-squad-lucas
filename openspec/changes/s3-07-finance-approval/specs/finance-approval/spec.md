@@ -6,7 +6,7 @@ Lets a seller forward an order blocked for insufficient credit to finance, and l
 
 ### Requirement: Forward a credit-blocked draft to finance
 
-The system SHALL let a `SELLER` who owns the customer of a draft, or a `MANAGER`, forward that draft to finance when its last submission was refused for insufficient credit and the draft has not changed since. The request MUST carry the reviewed draft revision and a justification with 1 to 500 characters after trimming. The system SHALL store the trimmed justification, move the order from `DRAFT` to `AWAITING_FINANCE`, and record the transition with the current date, time and user and the reason `finance-forwarded`. A block for a customer that is not active MUST NOT be forwardable (RN-02). Another seller's order SHALL answer like a missing order.
+The system SHALL let a `SELLER` who owns the customer of a draft, or a `MANAGER`, forward that draft to finance when its total exceeds the available credit. When the last submission of the unchanged draft was refused for insufficient credit, that refusal SHALL decide. Otherwise the system SHALL check the current ERP credit for the draft total, and only an `insufficient-credit` answer allows the forward; the system SHALL store that credit decision as the block of the order, so that finance sees the same amounts. The request MUST carry the reviewed draft revision and a justification with 1 to 500 characters after trimming. The system SHALL store the trimmed justification, move the order from `DRAFT` to `AWAITING_FINANCE`, and record the transition with the current date, time and user and the reason `finance-forwarded`. A block for a customer that is not active MUST NOT be forwardable (RN-02). Another seller's order SHALL answer like a missing order.
 
 #### Scenario: Seller forwards an order blocked for insufficient credit
 
@@ -19,14 +19,24 @@ The system SHALL let a `SELLER` who owns the customer of a draft, or a `MANAGER`
 - **WHEN** a `MANAGER` forwards a blocked draft of any portfolio with a justification
 - **THEN** the order moves to `AWAITING_FINANCE` and the history records the manager
 
-#### Scenario: Draft that was never blocked
+#### Scenario: Draft above the limit that was never sent
 
-- **WHEN** the owner forwards a draft that has no credit refusal, or an order in any status other than `DRAFT`
+- **WHEN** the owner forwards a draft without a credit refusal and the current ERP credit answers `insufficient-credit`
+- **THEN** the system answers `200`, the order moves to `AWAITING_FINANCE`, and the queue shows the total, available credit and excess of that check
+
+#### Scenario: Draft within the limit or not a draft
+
+- **WHEN** the owner forwards a draft without a credit refusal and the current ERP credit allows it, or an order in any status other than `DRAFT`
 - **THEN** the system answers `409` with the problem type `order-not-forwardable` and changes nothing
+
+#### Scenario: Current credit cannot be checked
+
+- **WHEN** the owner forwards a draft without a credit refusal and the ERP credit check cannot complete
+- **THEN** the system answers `503` with the problem type `order-credit-unavailable` and changes nothing
 
 #### Scenario: Block for an inactive customer
 
-- **WHEN** the owner forwards a draft whose submission was refused with `customer-not-active`
+- **WHEN** the owner forwards a draft whose submission was refused with `customer-not-active`, or whose current ERP credit answers `customer-not-active`
 - **THEN** the system answers `409` with `order-not-forwardable` and changes nothing
 
 #### Scenario: Draft changed after the block

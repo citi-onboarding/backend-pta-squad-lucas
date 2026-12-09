@@ -13,6 +13,8 @@ export class PrismaOrderFinanceRepository implements OrderFinanceRepository {
     this.orders = new PrismaOrderSendRepository(database);
   }
 
+  read: OrderFinanceRepository["read"] = (orderId) => this.orders.read(orderId);
+
   // The same row lock and atomic write as a submission.
   change: OrderFinanceRepository["change"] = (orderId, decide) =>
     this.orders.change(orderId, decide);

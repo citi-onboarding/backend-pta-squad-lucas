@@ -16,7 +16,7 @@ The PRD state machine (RN-12) names `CREDIT_BLOCKED → AWAITING_FINANCE → APP
 
 ## Decision
 
-- A submission refused for insufficient credit keeps returning the order to `DRAFT` with the stored credit decision. The seller or a manager forwards that draft, with an unchanged draft revision and a justification, and the history records `DRAFT → AWAITING_FINANCE`. `CREDIT_BLOCKED` is not written.
+- A submission refused for insufficient credit keeps returning the order to `DRAFT` with the stored credit decision. The seller or a manager forwards that draft, with an unchanged draft revision and a justification, and the history records `DRAFT → AWAITING_FINANCE`. Without a stored refusal of that revision, the forward checks the current ERP credit and stores its `insufficient-credit` decision first, so a draft blocked by the synchronized credit is forwardable too. `CREDIT_BLOCKED` is not written.
 - Only `FINANCE` moves `AWAITING_FINANCE` to `APPROVED` or `REJECTED`. The approval then submits through the same send service: `APPROVED → SENDING → …`.
 - An order counts as approved while its latest `APPROVED` history entry is newer than its latest `DRAFT` entry. While approved, the excess does not refuse the submission and `FINANCE` may act on it; any return to `DRAFT` voids the approval. No column stores the approval.
 

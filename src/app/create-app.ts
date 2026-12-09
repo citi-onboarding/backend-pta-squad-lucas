@@ -24,6 +24,7 @@ import { createDashboardRouter } from "../modules/dashboard/dashboard.router.js"
 import { createDashboardService } from "../modules/dashboard/dashboard.service.js";
 import { createErpSyncRouter } from "../modules/erp-sync/erp-sync.router.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
+import { createCreditCheck } from "../modules/orders/credit-check.js";
 import { PrismaOrderFinanceRepository } from "../modules/orders/order-finance.repository.js";
 import { OrderFinanceService } from "../modules/orders/order-finance.service.js";
 import { PrismaOrderSendRepository } from "../modules/orders/order-send.repository.js";
@@ -313,6 +314,14 @@ export function createApp(options: CreateAppOptions): Express {
       ...(options.erpClock ? { now: options.erpClock } : {}),
     }),
   );
+  // Creating the client never calls the ERP.
+  const ordersErp = createErpClient({
+    baseUrl: environment.ERP_API_URL,
+    apiKey: environment.ERP_API_KEY,
+    timeoutMs: environment.ERP_REQUEST_TIMEOUT_MS,
+    logger,
+  });
+  const checkCredit = createCreditCheck(ordersErp);
   const orders = {
     accessGuard: requireRole("SELLER", "MANAGER"),
     financeGuard: requireRole("FINANCE"),
@@ -322,20 +331,12 @@ export function createApp(options: CreateAppOptions): Express {
     financeService: new OrderFinanceService(
       new PrismaOrderFinanceRepository(database),
       sendService,
+      (order) => checkCredit(order, "erp"),
     ),
     trackingService: new OrderTrackingService(
       new PrismaOrderTrackingRepository(database),
     ),
-    service: new OrdersService(
-      new PrismaOrdersRepository(database),
-      // Creating the client never calls the ERP.
-      createErpClient({
-        baseUrl: environment.ERP_API_URL,
-        apiKey: environment.ERP_API_KEY,
-        timeoutMs: environment.ERP_REQUEST_TIMEOUT_MS,
-        logger,
-      }),
-    ),
+    service: new OrdersService(new PrismaOrdersRepository(database), ordersErp),
   };
   app.use("/api/v1/orders", createOrdersRouter(orders));
   app.use("/api/v1/products", createProductsRouter(orders));

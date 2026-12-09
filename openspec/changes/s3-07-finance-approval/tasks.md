@@ -26,3 +26,10 @@
 
 - [x] 5.1 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build` and `pnpm test:integration`
 - [x] 5.2 Write `docs/changes/s3-07-finance-approval.md` and evaluate an ADR
+
+## 6. Forward without a stored refusal (found in the demonstration)
+
+- [x] 6.1 Update the spec and design (D1b)
+- [x] 6.2 Red: unit and integration tests for the ERP check in the forward
+- [x] 6.3 Green: credit check dependency in the finance service
+- [x] 6.4 Run the gates again and update the change document

@@ -270,8 +270,46 @@ describe("forward a credit-blocked draft to finance", () => {
     expect((await historyOf(order.id)).at(-1)?.actorId).toBe(manager.id);
   });
 
-  it("refuses a draft that was never blocked", async () => {
+  it("forwards a draft above the limit that was never sent, with the ERP amounts", async () => {
     const { seller, order } = await arrangeDraft();
+    const finance = await createUser("FINANCE");
+
+    const response = await forward(seller, order.id);
+
+    expect(response.status).toBe(200);
+    const queue = await readQueue(finance);
+    expect(queue.body).toMatchObject({
+      orders: [
+        {
+          id: order.id,
+          totalCents: 2 * UNIT_PRICE_CENTS,
+          availableCreditCents: LIMIT_CENTS,
+          excessCents: 2 * UNIT_PRICE_CENTS - LIMIT_CENTS,
+        },
+      ],
+    });
+    expect(erp.state.posts).toHaveLength(0);
+  });
+
+  it("answers 503 when the current credit cannot be checked", async () => {
+    const { seller, order } = await arrangeDraft();
+    erp.state.unavailable.add("customer");
+
+    expectProblem(
+      await forward(seller, order.id),
+      503,
+      "order-credit-unavailable",
+    );
+    await expect(statusOf(order.id)).resolves.toMatchObject({
+      status: "DRAFT",
+    });
+  });
+
+  it("refuses a draft within the limit", async () => {
+    const { seller, customer, order } = await arrangeDraft();
+    erp.state.customers.set(customer.erpId, {
+      limiteCreditoCentavos: 10 * UNIT_PRICE_CENTS,
+    });
 
     expectProblem(
       await forward(seller, order.id),
