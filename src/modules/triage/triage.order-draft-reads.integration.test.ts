@@ -91,7 +91,7 @@ describe("triage read repository: catalog for an order proposal", () => {
     ]);
   });
 
-  it("returns at most 1000 products, the first ones in ERP code order", async () => {
+  it("returns at most 1001 products (the cap and one more, so a larger catalog is noticed), the first ones in ERP code order", async () => {
     const { database } = testDatabase;
     await database.product.createMany({
       data: Array.from({ length: CATALOG_CAP + 5 }, (_, index) =>
@@ -104,9 +104,9 @@ describe("triage read repository: catalog for an order proposal", () => {
       "all",
     ).listCatalog();
 
-    expect(rows).toHaveLength(CATALOG_CAP);
+    expect(rows).toHaveLength(CATALOG_CAP + 1);
     expect(rows[0]?.erpId).toBe("Q00000");
-    expect(rows[CATALOG_CAP - 1]?.erpId).toBe("Q00999");
+    expect(rows[CATALOG_CAP]?.erpId).toBe("Q01000");
   });
 
   it("returns the whole catalog to a seller, since products are not in a portfolio", async () => {

@@ -7907,7 +7907,9 @@
                                   "over_credit_limit",
                                   "overdue_receivables",
                                   "inactive_product",
-                                  "price_differs"
+                                  "price_differs",
+                                  "too_many_items",
+                                  "catalog_incomplete"
                                 ]
                               },
                               "customerId": {

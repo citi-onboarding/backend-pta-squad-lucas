@@ -84,6 +84,8 @@ const orderAlertSchema = z.strictObject({
     "overdue_receivables",
     "inactive_product",
     "price_differs",
+    "too_many_items",
+    "catalog_incomplete",
   ]),
   customerId: z.string().nullable(),
   lineIndex: z.number().int().nullable(),

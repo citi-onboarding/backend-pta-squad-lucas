@@ -75,6 +75,14 @@ tools are unchanged.
   alerts `inactive_product` and `price_differs`, in that order.
 - A discount or instruction written in the document stays a note and changes no
   link, price, or alert.
+- A code links its product only when the written description agrees with it (a
+  written word of 3 or more letters starts a product word); otherwise the line
+  goes to `needs_choice` (PR review F-03).
+- More than 50 proposed items raise `too_many_items` (RN-06), and a catalog
+  above the 1000-product cap links nothing and raises `catalog_incomplete`; both
+  proposal alerts come first (PR review F-02, F-04).
+- Merged with S3-04: the triage result carries both `contractProposal` and
+  `orderProposal`.
 - A failure of the new reads answers `502` with the usual safe detail.
 
 ## Impact

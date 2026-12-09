@@ -1,6 +1,9 @@
 import type { Database } from "../../shared/database/create-database.js";
 import type { TriageReadRepository } from "./triage.tools.js";
-import type { CustomerForProposal } from "./triage-order-draft.js";
+import {
+  MAX_CATALOG_PRODUCTS,
+  type CustomerForProposal,
+} from "./triage-order-draft.js";
 import type { CustomerLookup } from "./triage-customer-decision.js";
 
 // Which customers a triage may read: every one, or one seller's portfolio.
@@ -10,9 +13,6 @@ export type CustomerScope = "all" | { sellerId: string };
 function portfolioFilter(scope: CustomerScope) {
   return scope === "all" ? {} : { sellerId: scope.sellerId };
 }
-
-// The catalog read for an order proposal is bounded by this fixed cap.
-const MAX_CATALOG_PRODUCTS = 1000;
 
 // Reads the existing tables through the shared database access. Only read
 // operations are used here, and every list has a fixed order and a limit.
@@ -113,7 +113,8 @@ export function createTriageReadRepository(
           active: true,
         },
         orderBy: { erpId: "asc" },
-        take: MAX_CATALOG_PRODUCTS,
+        // One past the cap, so the proposal can tell a larger catalog.
+        take: MAX_CATALOG_PRODUCTS + 1,
       }),
 
     // The rows come back in the order of the requested ids, which is the

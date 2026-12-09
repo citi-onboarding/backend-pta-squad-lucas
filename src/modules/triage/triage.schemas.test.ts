@@ -212,6 +212,8 @@ describe("the triage result and its order proposal", () => {
     "overdue_receivables",
     "inactive_product",
     "price_differs",
+    "too_many_items",
+    "catalog_incomplete",
   ])("accepts the alert code %s", (code) => {
     expect(
       triageResultSchema.safeParse(

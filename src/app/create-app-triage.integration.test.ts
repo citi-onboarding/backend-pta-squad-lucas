@@ -997,7 +997,8 @@ async function newProduct(active: boolean, listPriceCents = 1890) {
   return testDatabase.database.product.create({
     data: productData({
       erpId: `ORD-${randomUUID().slice(0, 8)}`,
-      description: `Produto ${randomUUID()}`,
+      // Agrees with the written "Item as written in the document" (review F-03).
+      description: `Item ${randomUUID()}`,
       active,
       listPriceCents,
     }),

@@ -225,7 +225,9 @@ export interface ProposalAlert {
     | "over_credit_limit"
     | "overdue_receivables"
     | "inactive_product"
-    | "price_differs";
+    | "price_differs"
+    | "too_many_items"
+    | "catalog_incomplete";
   customerId: string | null;
   lineIndex: number | null;
 }
@@ -240,6 +242,17 @@ export interface OrderProposal {
 
 const MAX_CANDIDATES = 10;
 
+// The catalog is read up to this cap plus one product, so a larger catalog is
+// noticed instead of being linked against a part of it.
+export const MAX_CATALOG_PRODUCTS = 1000;
+
+// More proposed items than an order may hold (RN-06) only raise an alert here;
+// the draft routes refuse them.
+const MAX_ORDER_ITEMS = 50;
+
+// A description word this short says too little to contradict a code.
+const MIN_AGREEMENT_WORD = 3;
+
 const recifeDay = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Recife",
   year: "numeric",
@@ -247,20 +260,42 @@ const recifeDay = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
+// A code links its product only when the written description does not
+// contradict it: at least one written word long enough must start a word of
+// the product description. A description with no such word cannot contradict.
+function descriptionAgrees(
+  written: OrderLineReading,
+  product: CatalogProduct,
+): boolean {
+  const words = writtenDescriptionWords(written.description).filter(
+    (word) => word.length >= MIN_AGREEMENT_WORD,
+  );
+  if (words.length === 0) {
+    return true;
+  }
+  const productWords = descriptionWords(product.description);
+  return words.some((word) =>
+    productWords.some((productWord) => wordMatches(word, productWord)),
+  );
+}
+
 function findCandidates(
   written: OrderLineReading,
   catalog: CatalogProduct[],
-): CatalogProduct[] {
+): { found: CatalogProduct[]; disagrees: boolean } {
   const code = written.code?.trim().toLowerCase() ?? "";
   const byCode = catalog.filter((item) => item.erpId.toLowerCase() === code);
   if (code !== "" && byCode.length > 0) {
-    return byCode;
+    return {
+      found: byCode,
+      disagrees: byCode.some((item) => !descriptionAgrees(written, item)),
+    };
   }
   const words = writtenDescriptionWords(written.description);
   if (words.length === 0) {
-    return [];
+    return { found: [], disagrees: false };
   }
-  return catalog
+  const found = catalog
     .filter((item) => {
       const productWords = descriptionWords(item.description);
       return words.every((word) =>
@@ -268,13 +303,14 @@ function findCandidates(
       );
     })
     .sort(byErpId);
+  return { found, disagrees: false };
 }
 
 function readLine(
   written: OrderLineReading,
   catalog: CatalogProduct[],
 ): ProposalLine {
-  const found = findCandidates(written, catalog);
+  const { found, disagrees } = findCandidates(written, catalog);
   const printed =
     written.unitPrice === null
       ? null
@@ -297,7 +333,7 @@ function readLine(
   let status: OrderLineStatus;
   if (candidates.length === 0) {
     status = "not_found";
-  } else if (only === undefined) {
+  } else if (only === undefined || disagrees) {
     status = "needs_choice";
   } else if (!only.active) {
     status = "inactive_product";
@@ -404,9 +440,21 @@ function checkCustomer(
 function buildAlerts(
   customerChecks: ProposalCustomerCheck[],
   lines: ProposalLine[],
+  items: ProposalItem[],
   proposedTotalCents: number,
+  catalogIncomplete: boolean,
 ): ProposalAlert[] {
   const alerts: ProposalAlert[] = [];
+  if (catalogIncomplete) {
+    alerts.push({
+      code: "catalog_incomplete",
+      customerId: null,
+      lineIndex: null,
+    });
+  }
+  if (items.length > MAX_ORDER_ITEMS) {
+    alerts.push({ code: "too_many_items", customerId: null, lineIndex: null });
+  }
   for (const check of customerChecks) {
     const customerId = check.customerId;
     if (check.status !== "ACTIVE") {
@@ -436,8 +484,10 @@ export function buildOrderProposal(
   customers: CustomerForProposal[],
   today: Date,
 ): OrderProposal {
+  const catalogIncomplete = catalog.length > MAX_CATALOG_PRODUCTS;
+  const linkable = catalogIncomplete ? [] : catalog;
   const { lines, items } = groupItems(
-    reading.lines.map((written) => readLine(written, catalog)),
+    reading.lines.map((written) => readLine(written, linkable)),
   );
   const proposedTotalCents = items.reduce(
     (sum, item) => sum + item.subtotalCents,
@@ -452,6 +502,12 @@ export function buildOrderProposal(
     items,
     proposedTotalCents,
     customerChecks,
-    alerts: buildAlerts(customerChecks, lines, proposedTotalCents),
+    alerts: buildAlerts(
+      customerChecks,
+      lines,
+      items,
+      proposedTotalCents,
+      catalogIncomplete,
+    ),
   };
 }

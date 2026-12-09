@@ -49,17 +49,41 @@ For a document classified as `order`, the model's final answer SHALL include the
 
 ### Requirement: Catalog linking by code
 
-Code SHALL link each line to catalog products, active or inactive. When the line has a written `code` equal to a product code, ignoring case and surrounding spaces, that product SHALL be the only candidate. When the written code matches no product, or there is no written code, the description rule SHALL apply. The candidates of a line SHALL be ordered by product code and each SHALL carry the product id, code, description, unit, ERP price in cents, whether it is active, and whether its unit matches the written unit.
+Code SHALL link each line to catalog products, active or inactive. When the line has a written `code` equal to a product code, ignoring case and surrounding spaces, that product SHALL be the only candidate, and the line SHALL be checked against it: when the written description has words of at least three letters and none of them starts a word of that product's description (by the word rule below), the code and the description disagree and the line SHALL go to review. When the written code matches no product, or there is no written code, the description rule SHALL apply. The candidates of a line SHALL be ordered by product code and each SHALL carry the product id, code, description, unit, ERP price in cents, whether it is active, and whether its unit matches the written unit.
 
 #### Scenario: Written code links the product
 
 - **WHEN** a line has code "p00014 " and the catalog holds product "P00014"
 - **THEN** the line's only candidate is "P00014"
 
+#### Scenario: Written code and description disagree
+
+- **WHEN** a line has code "P00014" (a 16A breaker) and the description "Interruptor paralelo"
+- **THEN** "P00014" is the line's only candidate, its status is `needs_choice`, and it is not in `items`
+
+#### Scenario: Abbreviated description still agrees with the code
+
+- **WHEN** a line has code "P00014" (a 16A breaker) and the description "Disj. DIN 16A"
+- **THEN** its status is `linked`
+
 #### Scenario: Unknown code falls back to the description
 
 - **WHEN** a line has code "X-99", no product has that code, and the description matches exactly one product
 - **THEN** that product is the line's only candidate
+
+### Requirement: Catalog too large to link
+
+The catalog SHALL be read with a cap of 1000 products. When the store holds more products than the cap, linking SHALL be unavailable: every line SHALL have status `not_found` with no candidate, `items` SHALL be empty, and `alerts` SHALL start with `catalog_incomplete`, so that no line is linked against a partial catalog.
+
+#### Scenario: More products than the cap
+
+- **WHEN** the store holds 1001 products and a line's code is one of them
+- **THEN** the line is `not_found`, `items` is empty, and `alerts` starts with `catalog_incomplete`
+
+#### Scenario: Exactly the cap
+
+- **WHEN** the store holds 1000 products
+- **THEN** lines are linked as usual and there is no `catalog_incomplete` alert
 
 ### Requirement: Catalog linking by description words
 
@@ -102,7 +126,7 @@ Without a code link, a product SHALL be a candidate when every word of the writt
 
 ### Requirement: Line review status
 
-Each line SHALL have exactly one `status`, decided in this order: `not_found` when it has no candidate or more than 10; `needs_choice` when it has 2 to 10 candidates; `inactive_product` when its single candidate is inactive (`RN-04`); `unit_mismatch` when the written unit does not match the single candidate's unit; `invalid_quantity` when the written quantity cannot be converted; otherwise `linked`. Only a `linked` line SHALL enter the proposed items. A line with more than 10 candidates SHALL list none.
+Each line SHALL have exactly one `status`, decided in this order: `not_found` when it has no candidate or more than 10; `needs_choice` when it has 2 to 10 candidates, or when its written code and description disagree; `inactive_product` when its single candidate is inactive (`RN-04`); `unit_mismatch` when the written unit does not match the single candidate's unit; `invalid_quantity` when the written quantity cannot be converted; otherwise `linked`. Only a `linked` line SHALL enter the proposed items. A line with more than 10 candidates SHALL list none.
 
 #### Scenario: No product found
 
@@ -231,7 +255,17 @@ For each customer of the triage customer decision (the match when `confirmed`, e
 
 ### Requirement: Alerts list
 
-`alerts` SHALL list each alert with its `code` (`customer_not_active`, `over_credit_limit`, `overdue_receivables`, `inactive_product`, or `price_differs`), the `customerId` it refers to or `null`, and the `lineIndex` it refers to or `null`: first the customer alerts in the order of `customerChecks` and of the codes above, then the line alerts in line order. A line with status `inactive_product` SHALL raise an `inactive_product` alert.
+`alerts` SHALL list each alert with its `code` (`customer_not_active`, `over_credit_limit`, `overdue_receivables`, `inactive_product`, `price_differs`, `too_many_items`, or `catalog_incomplete`), the `customerId` it refers to or `null`, and the `lineIndex` it refers to or `null`: first the proposal alerts (`catalog_incomplete`, then `too_many_items`, both with `null` customer and line), then the customer alerts in the order of `customerChecks` and of the codes above, then the line alerts in line order. A line with status `inactive_product` SHALL raise an `inactive_product` alert. More than 50 proposed items (`RN-06`) SHALL raise `too_many_items`.
+
+#### Scenario: More than 50 proposed items
+
+- **WHEN** the linked lines group into 51 products
+- **THEN** `alerts` starts with `too_many_items`, with `null` customer and line
+
+#### Scenario: Exactly 50 proposed items
+
+- **WHEN** the linked lines group into 50 products
+- **THEN** there is no `too_many_items` alert
 
 #### Scenario: Alerts in a stable order
 
