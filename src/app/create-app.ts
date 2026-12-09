@@ -302,6 +302,7 @@ export function createApp(options: CreateAppOptions): Express {
     options.limitOrderSends ?? environment.NODE_ENV !== "test";
   const orders = {
     accessGuard: requireRole("SELLER", "MANAGER"),
+    trackingGuard: requireRole("SELLER", "MANAGER", "FINANCE"),
     ...(limitOrderSends ? { sendLimiter: createOrderSendLimiter() } : {}),
     sendService: new OrderSendService(
       new PrismaOrderSendRepository(database),
