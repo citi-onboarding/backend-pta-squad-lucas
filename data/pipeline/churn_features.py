@@ -171,6 +171,26 @@ def _month_end(year: int, month: int) -> date:
     return date(year, month, last_day)
 
 
+# RN-17: the ERP is the source of titles from this day on; before it, the spreadsheet.
+ERP_TITLES_FROM = date(2026, 10, 1)
+
+
+def _months_before(day: date, months: int) -> date:
+    """The same day ``months`` calendar months earlier, clamped to that month's end."""
+    year, month = _shift_month(day.year, day.month, -months)
+    return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def spreadsheet_known_until(
+    historical_receivables: Sequence[ReceivableInput],
+) -> date | None:
+    """The last date the title spreadsheet knows: its latest issue or payment."""
+    return max(
+        (max(rec.issued_at, rec.paid_at or rec.issued_at) for rec in historical_receivables),
+        default=None,
+    )
+
+
 def generate_month_sequence(start_month: str, cutoff_date: date) -> list[str]:
     """Generate consecutive YYYY-MM strings from start_month through cutoff_date's month."""
     start_year, start_m = _parse_month(start_month)
@@ -307,14 +327,27 @@ def _reaches_inactivity_threshold_in_horizon(
 def _count_overdue_receivables_at(
     receivables: Sequence[ReceivableInput],
     as_of: date,
+    known_until: date | None = None,
 ) -> int:
-    """Count non-reversed receivables that were past due and unpaid on ``as_of``."""
+    """Count non-reversed receivables that were past due and unpaid on ``as_of``.
+
+    The spreadsheet is a snapshot: once the ERP holds the titles (RN-17) and after
+    ``known_until``, it cannot tell whether a title it left open was paid, so such a
+    title no longer counts. ERP titles keep being synchronized and always count.
+    """
     return sum(
         1
         for rec in receivables
         if rec.issued_at <= as_of
         and rec.due_date <= as_of
         and (rec.paid_at is None or rec.paid_at > as_of)
+        and not (
+            rec.source == "HISTORICAL"
+            and known_until is not None
+            and as_of >= ERP_TITLES_FROM
+            and as_of > known_until
+            and (rec.paid_at is None or rec.paid_at > known_until)
+        )
     )
 
 
@@ -325,15 +358,23 @@ def _compute_customer_month_row(
     cust_order_dates: Sequence[date],
     cust_receivables: Sequence[ReceivableInput],
     cutoff_date: date,
+    known_until: date | None = None,
 ) -> ChurnFeatureRow:
     """Compute one leak-free point-in-time ChurnFeatureRow for a (customer, month) pair."""
     year, month_num = _parse_month(month_str)
     month_end = _month_end(year, month_num)
     as_of = min(month_end, cutoff_date)
 
-    last3m_start = _month_start(*_shift_month(year, month_num, -2))
-    prev3m_start = _month_start(*_shift_month(year, month_num, -5))
-    prev3m_end = _month_end(*_shift_month(year, month_num, -3))
+    if as_of == month_end:
+        last3m_start = _month_start(*_shift_month(year, month_num, -2))
+        prev3m_start = _month_start(*_shift_month(year, month_num, -5))
+        prev3m_end = _month_end(*_shift_month(year, month_num, -3))
+    else:
+        # The current month is not over: three trailing months, the same length as
+        # a closed month's windows, instead of a window cut short.
+        last3m_start = _months_before(as_of, 3) + timedelta(days=1)
+        prev3m_end = last3m_start - timedelta(days=1)
+        prev3m_start = _months_before(as_of, 6) + timedelta(days=1)
 
     orders_last_3m = 0
     revenue_last_3m_cents = 0
@@ -359,7 +400,9 @@ def _compute_customer_month_row(
         if latest_order_on_or_before is not None
         else None
     )
-    overdue_receivables = _count_overdue_receivables_at(cust_receivables, as_of)
+    overdue_receivables = _count_overdue_receivables_at(
+        cust_receivables, as_of, known_until
+    )
 
     horizon_end = as_of + timedelta(days=CHURN_INACTIVITY_DAYS)
     # RN-18: only an active customer can become lost; one already lost has no label.
@@ -407,6 +450,7 @@ def compute_churn_features(
         historical_order_items, erp_orders, erp_receivables
     )
     unified_receivables = unify_receivables(historical_receivables, erp_receivables)
+    known_until = spreadsheet_known_until(historical_receivables)
 
     orders_by_customer: dict[str, list[UnifiedOrder]] = {}
     for order in unified_orders:
@@ -433,6 +477,7 @@ def compute_churn_features(
                     cust_order_dates=cust_order_dates,
                     cust_receivables=cust_receivables,
                     cutoff_date=cutoff_date,
+                    known_until=known_until,
                 )
             )
 
