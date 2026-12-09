@@ -31,6 +31,7 @@ to date as the change evolves.
 | Change ID                                 | Title                                         | Status      | Related ADRs                                               |
 | ----------------------------------------- | --------------------------------------------- | ----------- | ---------------------------------------------------------- |
 | s3-01-churn-risk-list                     | Churn risk list, outreach contacts, and card  | in-progress | ADR-0001, ADR-0004, ADR-0007, ADR-0008, ADR-0014           |
+| s2-02-search-by-prefix                    | Customer search by the start of code and CNPJ | in-progress | —                                                          |
 | s2-02-customer-search                     | Customer search and customer card             | in-progress | ADR-0001, ADR-0007, ADR-0008                               |
 | s2-07-revenue-dashboard                   | Weekly commercial revenue dashboard endpoint  | in-progress | ADR-0001, ADR-0002, ADR-0004, ADR-0006, ADR-0007, ADR-0008 |
 | s2-06-fix-order-send-outcomes             | Require HTTP 201 for ERP order acceptance     | in-progress | ADR-0013                                                   |

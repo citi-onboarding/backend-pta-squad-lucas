@@ -56,7 +56,7 @@ Every phase ends with an explicit stop. Before each stop, explain the next phase
 - [x] 5.1 Run `pnpm format:check`, `pnpm verify` (typecheck, lint, tests, architecture, `spec:validate`, `openapi:check`, skills check), `pnpm test:coverage`, `pnpm test:integration` and `pnpm build`, and `pnpm exec openspec validate s2-02-customer-search --strict --no-interactive` (run on the finished branch: all exit 0 except `pnpm format:check`, which fails on this Windows checkout because of CRLF line endings and passes with `--end-of-line auto`)
 - [x] 5.2 Confirm that no log line written by the module contains the search text or customer data (the module writes no log line; the request log and the global error handler are outside the module, see L1)
 - [x] 5.3 Write `docs/changes/s2-02-customer-search.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and decide on an ADR (D8)
-- [ ] 5.4 Prepare the pull request; repeat there the known limits L1 (the request log contains the search text), L2 (receivables before 2026-10-01 are missing), L3 (the name search does not fold accents; option 2 of A10 changes it if the lead asks) and L4 (the digits of a customer code are also compared with CNPJs), that the card reads the last synchronization, and the `paid_at` versus `status` difference with `overdue-customers`
+- [ ] 5.4 Prepare the pull request; repeat there the known limits L1 (the request log contains the search text), L2 (receivables before 2026-10-01 are missing), L3 (the name search does not fold accents; option 2 of A10 changes it if the lead asks) and L4 (a text of digits can match by name, code and CNPJ at once), that the card reads the last synchronization, and the `paid_at` versus `status` difference with `overdue-customers`
 - [ ] 5.5 Ask the user for explicit confirmation before archiving the change
 
 ## 6. Review fixes
@@ -80,3 +80,12 @@ The independent review found no blocker and one important problem: `GET /api/v1/
 - [x] 7.3 Green: replace the default scope with an explicit role mapping that refuses any other role, and rerun the module tests
 - [x] 7.4 Refactor: review the change and rerun the module unit and integration tests
 - [x] 7.5 Consolidation: run format, verify, coverage, build, the customers integration tests and strict OpenSpec validation, and update `docs/changes/s2-02-customer-search.md`
+
+## 8. Prefix search of the code and the CNPJ
+
+Correction requested by the client in a meeting; it replaces the exact code and the CNPJ "contains" from 4 digits (A5, D2, L4). It was implemented with its tests in one run, as recorded in `docs/changes/s2-02-search-by-prefix.md`, and this section brings the specification in line with the code.
+
+- [x] 8.1 SDD: rewrite the "Search criteria" requirement and its scenarios in `specs/customer-search/spec.md` (code starts with, CNPJ starts with from 2 digits, CNPJ text rule, union of the criteria); update the scenarios and the response-time wording that mentioned the old rules; update D2, D3, A5 and L4 in `design.md` and the first bullet, the capability line and the known limits in `proposal.md`
+- [x] 8.2 Tests written with the code, not Red evidence: in `src/modules/customers/customers.service.test.ts`, the `cnpjPrefix` of each text (`55`, `55.7`, `55.794.120/0001-00`, `55 7` and `55-7` are prefixes; `5.`, `C009`, `Loja 24h`, `24h`, `..`, `55_7`, `55%7` and `55,7` are not); in `src/app/create-app-customers.integration.test.ts`, code prefix in both cases, complete code, middle of a code, CNPJ prefix with and without punctuation, middle and end of a CNPJ, fewer than 2 digits, text with letters, union of the criteria, a seller inside the portfolio, the limit of 20 for a code and a CNPJ prefix, and `%` and `_` as plain text; in `src/modules/customers/customers.openapi.test.ts`, the summary and the `q` description
+- [x] 8.3 Code: `startsWith` for the code and the CNPJ in `customers.repository.ts`; `cnpjPrefixOf` in `customers.service.ts`; `SEARCH_RULES.minCnpjDigits` removed from `customers.schemas.ts`; `openapi.json` regenerated
+- [x] 8.4 Run `pnpm test:integration` and `pnpm verify`, and record the results in `docs/changes/s2-02-search-by-prefix.md`

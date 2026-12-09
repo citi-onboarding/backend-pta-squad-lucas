@@ -3,8 +3,6 @@ import { z } from "../../shared/http/openapi-zod.js";
 export const SEARCH_RULES = {
   minQueryLength: 2,
   maxQueryLength: 100,
-  // Below this, a number in a name or code would match too many CNPJs.
-  minCnpjDigits: 4,
   maxResults: 20,
   // The list of an empty text, which has no search to narrow it.
   maxListResults: 100,
@@ -18,7 +16,10 @@ export const customerSearchQuerySchema = z.strictObject({
     .max(SEARCH_RULES.maxQueryLength)
     // PostgreSQL rejects a NUL byte in a text parameter.
     .refine((text) => !text.includes("\0"), "Must not contain a NUL character")
-    .default(""),
+    .default("")
+    .describe(
+      `Search text. Matches a customer whose name contains it, whose customer code starts with it (any case), or, when it is made only of digits and the CNPJ punctuation . / - and spaces, whose CNPJ digits start with its digits (at least ${String(SEARCH_RULES.minQueryLength)}). Empty lists the portfolio.`,
+    ),
 });
 
 export const customerParamsSchema = z.strictObject({ id: z.uuid() });

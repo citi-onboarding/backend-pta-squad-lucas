@@ -1,6 +1,6 @@
 ## Purpose
 
-Lets sellers, the commercial manager and finance list their customers and find one by name, customer code or CNPJ, seeing only the customers their role and portfolio allow.
+Lets sellers, the commercial manager and finance list their customers and find one by part of the name, the start of the customer code or the start of the CNPJ, seeing only the customers their role and portfolio allow.
 
 ## ADDED Requirements
 
@@ -47,6 +47,11 @@ The search SHALL return, for a `SELLER`, only customers whose portfolio seller i
 - **WHEN** more customers than the result limit match the query in seller B's portfolio, one matching customer belongs to seller A, and seller A searches
 - **THEN** seller A receives exactly their one matching customer
 
+#### Scenario: A code or CNPJ prefix stays inside the seller's portfolio
+
+- **WHEN** a seller searches for the start of a customer code or of a CNPJ, and matching customers belong to that seller, to another seller and to no seller
+- **THEN** only the customer of that seller is returned, while a manager receives all of them
+
 #### Scenario: A request parameter cannot change the scope
 
 - **WHEN** a seller adds an unknown query parameter such as `sellerId` naming another seller
@@ -57,39 +62,71 @@ The search SHALL return, for a `SELLER`, only customers whose portfolio seller i
 The search text `q` SHALL be trimmed before use. A customer SHALL match when any of these holds:
 
 - its name contains the text, ignoring case;
-- its customer code equals the text, ignoring case;
-- the text has at least 4 digits, and the customer's CNPJ digits contain the digits of the text, every character that is not a digit being ignored on both sides.
+- its customer code starts with the text, ignoring case;
+- the text is a CNPJ text, and the customer's CNPJ digits start with the digits of the text.
 
-The characters `%`, `_` and `\` SHALL be plain text in the name and code criteria: each matches only itself. A text with fewer than 4 digits SHALL NOT be compared with CNPJs. An empty trimmed text, `q` missing included, SHALL match every customer of the caller's scope. A trimmed text of exactly 1 character SHALL return `200` with an empty list. A text longer than 100 characters SHALL be rejected with `400` Problem Details. A text containing a NUL character (`%00`) SHALL be rejected with `400` Problem Details.
+A CNPJ text SHALL be a text made only of digits and the characters `.`, `/`, `-` and space, with at least 2 digits. Its digits SHALL be the digits of the text, every other character being dropped. A text with any other character, such as a letter, a comma or an underscore, SHALL NOT be a CNPJ text: it SHALL NOT be compared with CNPJs, and its digits SHALL NOT be extracted. The minimum of 2 digits SHALL be the same value as the minimum length of the text. A text may match by more than one criterion; the customers returned SHALL be the union of the matches of every criterion that applies.
+
+The characters `%`, `_` and `\` SHALL be plain text in the name and code criteria: each matches only itself. An empty trimmed text, `q` missing included, SHALL match every customer of the caller's scope. A trimmed text of exactly 1 character SHALL return `200` with an empty list. A text longer than 100 characters SHALL be rejected with `400` Problem Details. A text containing a NUL character (`%00`) SHALL be rejected with `400` Problem Details.
 
 #### Scenario: Match a part of the name in any case
 
 - **WHEN** a manager searches for "MARACATU" and a customer is named "Construtora Maracatu Ltda"
 - **THEN** that customer is returned
 
-#### Scenario: Match the customer code exactly in any case
+#### Scenario: Match the start of the customer code in any case
 
-- **WHEN** a manager searches for "c0091" and customers with codes "C0091" and "C00912" exist, and neither name contains "c0091"
+- **WHEN** a manager searches for "C00" or "c00" and customers with codes "C009", "C0091", "XC009" and "C010" exist, and no name contains the text
+- **THEN** only the customers with codes "C009" and "C0091" are returned
+
+#### Scenario: A complete customer code still matches
+
+- **WHEN** a manager searches for "C0091" or "c0091" and customers with codes "C0091" and "C0092" exist
 - **THEN** only the customer with code "C0091" is returned
 
-#### Scenario: Match a CNPJ typed with punctuation
+#### Scenario: The middle or the end of a customer code does not match
 
-- **WHEN** a manager searches for "61.636.375/0001-37" and a customer's CNPJ is "61636375000137"
-- **THEN** that customer is returned
-
-#### Scenario: Match part of a CNPJ
-
-- **WHEN** a manager searches for "6375" and a customer's CNPJ is "61636375000137"
-- **THEN** that customer is returned
-
-#### Scenario: Fewer than 4 digits do not search CNPJs
-
-- **WHEN** a manager searches for "637" and the only customer whose data contains "637" has it in its CNPJ
+- **WHEN** a manager searches for "009" or "91" and a customer has code "C0091" and a name and CNPJ that do not match
 - **THEN** the list is empty
+
+#### Scenario: Match the start of a CNPJ
+
+- **WHEN** a manager searches for "55", "557", "55.7" or "55.79" and a customer's CNPJ is "55794120000100"
+- **THEN** that customer is returned, and a customer whose CNPJ is "66794120000100" is not
+
+#### Scenario: Punctuation is ignored in the CNPJ
+
+- **WHEN** a manager searches for "55.794.120/0001-00" or for "55 79" and a customer's CNPJ is "55794120000100"
+- **THEN** that customer is returned, exactly as for "55794120000100" and "5579"
+
+#### Scenario: The middle or the end of a CNPJ does not match
+
+- **WHEN** a manager searches for "794", "7941", "00100" or "120/0001" and a customer's CNPJ is "55794120000100", and no name or code matches
+- **THEN** the list is empty
+
+#### Scenario: Fewer than 2 digits do not search CNPJs
+
+- **WHEN** a manager searches for "5." or "5/" and the only customer whose data starts with 5 has it in its CNPJ
+- **THEN** the list is empty
+
+#### Scenario: A text with letters is not turned into digits
+
+- **WHEN** a manager searches for "C009", "c009", "Loja 55" or "55a", and a customer's CNPJ starts with "009" or with "55", and no name or code matches
+- **THEN** the list is empty
+
+#### Scenario: A comma or an underscore takes the text out of the CNPJ rule
+
+- **WHEN** a manager searches for "55,7" or "55_7" and a customer's CNPJ is "55794120000100"
+- **THEN** the text is not compared with CNPJs and that customer is not returned
+
+#### Scenario: A text of digits matches by name, code and CNPJ
+
+- **WHEN** a manager searches for "55", one customer is named "Loja 55", another has code "55X", a third has CNPJ "55794120000100", and a fourth matches none of them
+- **THEN** the first three are returned, ordered by name, and the fourth is not
 
 #### Scenario: A percent query does not list every customer
 
-- **WHEN** a manager searches for "%%" and no customer name contains "%%" and no customer code equals it
+- **WHEN** a manager searches for "%%" and no customer name contains "%%" and no customer code starts with it
 - **THEN** the list is empty
 
 #### Scenario: A percent sign does not widen the code match
@@ -97,10 +134,20 @@ The characters `%`, `_` and `\` SHALL be plain text in the name and code criteri
 - **WHEN** a manager searches for "C%" and a customer has code "C0091" and a name that does not contain "c%"
 - **THEN** that customer is not returned
 
+#### Scenario: A percent sign does not widen the CNPJ match
+
+- **WHEN** a manager searches for "5%" or "%7" and a customer's CNPJ is "55794120000100", and no name or code matches
+- **THEN** the list is empty
+
 #### Scenario: An underscore is found only by itself
 
 - **WHEN** a manager searches for "a_c" and customers are named "Beta_Cia" and "BetaXCia"
 - **THEN** only "Beta_Cia" is returned
+
+#### Scenario: An underscore in the start of a customer code is found only by itself
+
+- **WHEN** a manager searches for "c_1" and customers have codes "C_10" and "CX10"
+- **THEN** only the customer with code "C_10" is returned
 
 #### Scenario: A backslash is found by itself
 
@@ -141,6 +188,11 @@ Each result SHALL carry the customer ID, customer code, name, CNPJ (14 digits), 
 - **WHEN** 25 customers of the manager's scope match the query
 - **THEN** 20 customers are returned, ordered by name and then by customer code
 
+#### Scenario: A code or CNPJ prefix is limited to 20
+
+- **WHEN** 21 customers of the manager's scope have codes that start with the query, or CNPJs that start with its digits
+- **THEN** 20 customers are returned, ordered by name and then by customer code
+
 #### Scenario: The list is limited to 100
 
 - **WHEN** 101 customers are in the manager's scope and the query is empty
@@ -148,7 +200,7 @@ Each result SHALL carry the customer ID, customer code, name, CNPJ (14 digits), 
 
 #### Scenario: A customer matching several criteria appears once
 
-- **WHEN** a customer's name and CNPJ both match the query
+- **WHEN** a customer's name, code and CNPJ all match the query
 - **THEN** that customer appears once in the list
 
 #### Scenario: Result fields
@@ -162,5 +214,5 @@ The search SHALL answer in under 2 seconds for a database holding at least 5,000
 
 #### Scenario: Search a large customer base
 
-- **WHEN** the database holds 5,000 customers with receivables and a manager lists them with an empty query, and searches by a part of a name, by a code and by part of a CNPJ
+- **WHEN** the database holds 5,000 customers with receivables and a manager lists them with an empty query, and searches by a part of a name, by a complete code and by a complete CNPJ
 - **THEN** each response arrives in under 2 seconds

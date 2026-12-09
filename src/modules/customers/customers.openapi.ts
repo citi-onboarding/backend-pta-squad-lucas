@@ -48,7 +48,8 @@ openApiRegistry.registerPath({
   method: "get",
   path: "/api/v1/customers",
   tags: ["Customers"],
-  summary: "List customers, or search them by name, customer code or CNPJ",
+  summary:
+    "List customers, or search them by part of the name or by the start of the customer code or CNPJ",
   security,
   request: { query: customerSearchQuerySchema },
   responses: {
