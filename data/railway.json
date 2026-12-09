@@ -1,0 +1,12 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "data/Dockerfile"
+  },
+  "deploy": {
+    "startCommand": "sh -c 'python -m data.pipeline.churn_features && python -m data.pipeline.churn_model'",
+    "cronSchedule": "0 6 * * 1",
+    "restartPolicyType": "NEVER"
+  }
+}

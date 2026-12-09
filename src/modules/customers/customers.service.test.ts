@@ -156,7 +156,44 @@ describe("customer search text", () => {
     await service.search(reader("MANAGER"), "ar");
 
     expect(searches).toEqual([
-      { criteria: { text: "ar", cnpjDigits: null }, limit: 20 },
+      { criteria: { text: "ar", cnpjPrefix: null }, limit: 20 },
+    ]);
+  });
+});
+
+describe("customer search CNPJ prefix", () => {
+  it.each([
+    ["55", "55"],
+    ["557", "557"],
+    ["55.7", "557"],
+    ["55.794.120/0001-00", "55794120000100"],
+    ["55 7", "557"],
+    ["55-7", "557"],
+  ])("reads %j as the CNPJ prefix %j", async (text, cnpjPrefix) => {
+    const { service, searches } = startService();
+
+    await service.search(reader("MANAGER"), text);
+
+    expect(searches).toEqual([{ criteria: { text, cnpjPrefix }, limit: 20 }]);
+  });
+
+  it.each([
+    ["5.", "a single digit with punctuation is below the minimum"],
+    ["C009", "a customer code"],
+    ["c00", "a customer code in lower case"],
+    ["Loja 24h", "a name with digits"],
+    ["24h", "digits with a letter"],
+    ["..", "punctuation without digits"],
+    ["55_7", "an underscore is not CNPJ punctuation"],
+    ["55%7", "a percent sign is not CNPJ punctuation"],
+    ["55,7", "a comma is not CNPJ punctuation"],
+  ])("does not compare %j with CNPJs: %s", async (text) => {
+    const { service, searches } = startService();
+
+    await service.search(reader("MANAGER"), text);
+
+    expect(searches).toEqual([
+      { criteria: { text, cnpjPrefix: null }, limit: 20 },
     ]);
   });
 });

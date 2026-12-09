@@ -104,6 +104,18 @@ describe("customers OpenAPI contract", () => {
     );
   });
 
+  it("documents the prefix match of the customer code and the CNPJ", () => {
+    const operation = searchOperation();
+    const q = (
+      operation?.parameters as { name: string; description?: string }[]
+    ).find((parameter) => parameter.name === "q");
+
+    expect(operation?.summary).toContain("start of the customer code or CNPJ");
+    expect(q?.description).toContain("customer code starts with it");
+    expect(q?.description).toContain("CNPJ digits start with its digits");
+    expect(q?.description).toContain("(at least 2)");
+  });
+
   it("documents the limit of the list and of a search", () => {
     const response = searchOperation()?.responses?.["200"] as {
       description: string;

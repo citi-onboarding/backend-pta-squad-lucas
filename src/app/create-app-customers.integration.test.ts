@@ -372,7 +372,12 @@ describe("customer search criteria", () => {
     }>,
   ) {
     return testDatabase.database.customer.create({
-      data: customerData({ cnpj: "99999999999999", ...overrides }),
+      // The default name has no digits, so it never matches a digit query.
+      data: customerData({
+        name: "Cliente Padrao",
+        cnpj: "99999999999999",
+        ...overrides,
+      }),
     });
   }
 
@@ -395,11 +400,29 @@ describe("customer search criteria", () => {
     await expectFound("MARACATU", [match]);
   });
 
-  it("matches the customer code exactly in any case", async () => {
-    const match = await createSearchable({ erpId: "C0091", name: "Alfa" });
-    await createSearchable({ erpId: "C00912", name: "Beta" });
+  it("matches the start of the customer code in any case", async () => {
+    const exact = await createSearchable({ erpId: "C009", name: "Alfa" });
+    const longer = await createSearchable({ erpId: "C0091", name: "Beta" });
+    await createSearchable({ erpId: "XC009", name: "Gama" });
+    await createSearchable({ erpId: "C010", name: "Delta" });
 
+    await expectFound("C00", [exact, longer]);
+    await expectFound("c00", [exact, longer]);
+  });
+
+  it("still matches a complete customer code", async () => {
+    const match = await createSearchable({ erpId: "C0091", name: "Alfa" });
+    await createSearchable({ erpId: "C0092", name: "Beta" });
+
+    await expectFound("C0091", [match]);
     await expectFound("c0091", [match]);
+  });
+
+  it("does not match the middle or the end of a customer code", async () => {
+    await createSearchable({ erpId: "C0091", name: "Alfa" });
+
+    await expectFound("009", []);
+    await expectFound("91", []);
   });
 
   it("matches a CNPJ typed with punctuation", async () => {
@@ -422,26 +445,103 @@ describe("customer search criteria", () => {
     },
   );
 
-  it("matches part of a CNPJ", async () => {
-    const match = await createSearchable({ cnpj: "61636375000137" });
-    await createSearchable({});
+  it.each(["55", "557", "55.7", "55.79", "55.794.120/0001-00", "55 79"])(
+    "matches the start of a CNPJ typed as %j",
+    async (q) => {
+      const match = await createSearchable({ cnpj: "55794120000100" });
+      await createSearchable({ cnpj: "66794120000100" });
 
-    await expectFound("6375", [match]);
+      await expectFound(q, [match]);
+    },
+  );
+
+  it.each(["794", "7941", "00100", "120/0001"])(
+    "does not match the middle or the end of a CNPJ typed as %j",
+    async (q) => {
+      await createSearchable({ cnpj: "55794120000100" });
+
+      await expectFound(q, []);
+    },
+  );
+
+  it("treats the CNPJ prefix as the same for any punctuation", async () => {
+    const match = await createSearchable({ cnpj: "55794120000100" });
+
+    await expectFound("55", [match]);
+    await expectFound("55.7", [match]);
+    await expectFound("557", [match]);
   });
 
-  it("does not search CNPJs with fewer than 4 digits", async () => {
-    await createSearchable({ name: "Alfa", cnpj: "61637000000000" });
+  it("does not search a CNPJ with fewer than 2 digits", async () => {
+    await createSearchable({ name: "Alfa", cnpj: "55794120000100" });
 
-    await expectFound("637", []);
+    await expectFound("5.", []);
+    await expectFound(" 5/", []);
   });
+
+  it.each(["C009", "c009", "Loja 55", "55a"])(
+    "does not turn the text %j into digits to compare with CNPJs",
+    async (q) => {
+      // Without the digit rule, "55" inside the text would match this CNPJ.
+      await createSearchable({
+        erpId: "Z1",
+        name: "Alfa",
+        cnpj: "00905500000000",
+      });
+      await createSearchable({
+        erpId: "Z2",
+        name: "Beta",
+        cnpj: "55009000000000",
+      });
+
+      await expectFound(q, []);
+    },
+  );
+
+  it("matches by name and by code the digits a CNPJ also starts with", async () => {
+    const byName = await createSearchable({
+      name: "Loja 55",
+      erpId: "A1",
+      cnpj: "11111111111111",
+    });
+    const byCode = await createSearchable({
+      name: "Beta",
+      erpId: "55X",
+      cnpj: "22222222222222",
+    });
+    const byCnpj = await createSearchable({
+      name: "Gama",
+      erpId: "G1",
+      cnpj: "55794120000100",
+    });
+    await createSearchable({ name: "Delta", erpId: "D1" });
+
+    // Ordered by name: Beta, Gama, Loja 55.
+    await expectFound("55", [byCode, byCnpj, byName]);
+  });
+
+  it.each(["55,7", "55_7"])(
+    "does not compare the text %j with CNPJs",
+    async (q) => {
+      // Only the CNPJ could match: neither the name nor the code holds the text.
+      await createSearchable({
+        erpId: "Z1",
+        name: "Alfa",
+        cnpj: "55794120000100",
+      });
+
+      await expectFound(q, []);
+    },
+  );
 
   it("returns a customer that matches two criteria once", async () => {
     const match = await createSearchable({
-      name: "Loja 6375",
-      cnpj: "61636375000137",
+      name: "Loja 55",
+      erpId: "55X",
+      cnpj: "55794120000100",
     });
 
-    await expectFound("6375", [match]);
+    await expectFound("55", [match]);
   });
 
   it.each([
@@ -582,6 +682,21 @@ describe("customer search criteria", () => {
     await createSearchable({ erpId: "C0091", name: "Alfa" });
 
     await expectFound("C%", []);
+    await expectFound("%0", []);
+  });
+
+  it("does not let a percent sign widen the CNPJ match", async () => {
+    await createSearchable({ name: "Alfa", cnpj: "55794120000100" });
+
+    await expectFound("5%", []);
+    await expectFound("%7", []);
+  });
+
+  it("matches an underscore in the start of a code only by that character", async () => {
+    const match = await createSearchable({ erpId: "C_10", name: "Alfa" });
+    await createSearchable({ erpId: "CX10", name: "Beta" });
+
+    await expectFound("c_1", [match]);
   });
 
   it("finds a name with an underscore only by that character", async () => {
@@ -606,27 +721,92 @@ describe("customer search criteria", () => {
   });
 
   it.each([
-    ["customer code", "c0091"],
-    ["CNPJ digits", "6375"],
+    ["customer code", "c00"],
+    ["customer code in upper case", "C00"],
+    ["CNPJ digits", "6163"],
+    ["formatted CNPJ", "61.63"],
   ])(
-    "keeps a seller inside their portfolio when searching by %s",
+    "keeps a seller inside their portfolio when searching by the start of the %s",
     async (_label, q) => {
       const seller = await createUser("SELLER");
       const otherSeller = await createUser("SELLER");
+      const own = await createSearchable({
+        erpId: "C0092",
+        name: "Beta",
+        cnpj: "61639999000100",
+        sellerId: seller.id,
+      });
       const ofOther = await createSearchable({
         erpId: "C0091",
         name: "Alfa",
         cnpj: "61636375000137",
         sellerId: otherSeller.id,
       });
+      await createSearchable({
+        erpId: "C0093",
+        name: "Gama",
+        cnpj: "61630000000000",
+      });
 
       const response = await search(seller.authorization, { q });
 
       expect(response.status).toBe(200);
-      expect(response.body).toEqual({ customers: [] });
-      await expectFound(q, [ofOther]);
+      expect(customerIds(response.body)).toEqual([own.id]);
+      const asManager = await searchAsManager({ q });
+      expect(asManager.status).toBe(200);
+      expect(customerIds(asManager.body)).toHaveLength(3);
+      expect(customerIds(asManager.body)).toContain(ofOther.id);
     },
   );
+
+  it("applies the 20-result limit of a code prefix after the seller's portfolio", async () => {
+    const seller = await createUser("SELLER");
+    const otherSeller = await createUser("SELLER");
+    for (let index = 1; index <= 21; index += 1) {
+      await createSearchable({
+        erpId: `P${String(index).padStart(3, "0")}`,
+        name: `Alfa ${String(index).padStart(2, "0")}`,
+        sellerId: otherSeller.id,
+      });
+    }
+    // Sorted last by name, so a limit applied before the scope would drop it.
+    const own = await createSearchable({
+      erpId: "P099",
+      name: "Zz Own",
+      sellerId: seller.id,
+    });
+
+    const response = await search(seller.authorization, { q: "p0" });
+
+    expect(response.status).toBe(200);
+    expect(customerIds(response.body)).toEqual([own.id]);
+  });
+
+  it("returns at most 20 customers for a code prefix and for a CNPJ prefix", async () => {
+    for (let index = 1; index <= 21; index += 1) {
+      const number = String(index).padStart(3, "0");
+      await createSearchable({
+        erpId: `P${number}`,
+        name: `Alfa ${number}`,
+        cnpj: `88${number}000000000`,
+      });
+    }
+
+    for (const q of ["p0", "88"]) {
+      const response = await searchAsManager({ q });
+
+      expect(response.status).toBe(200);
+      const codes = (
+        response.body as { customers: { erpId: string }[] }
+      ).customers.map((customer) => customer.erpId);
+      expect(codes).toEqual(
+        Array.from(
+          { length: 20 },
+          (_, index) => `P${String(index + 1).padStart(3, "0")}`,
+        ),
+      );
+    }
+  });
 
   it("accepts a query of exactly 100 characters", async () => {
     const match = await createSearchable({ name: "a".repeat(100) });
@@ -694,8 +874,8 @@ describe("customer search criteria", () => {
         where: { erpId: "L04999" },
       });
 
-    // Name, customer code and part of a CNPJ.
-    for (const q of ["Cliente 04999", "L04999", "000000004999"]) {
+    // Name, customer code and the start of a CNPJ.
+    for (const q of ["Cliente 04999", "L04999", "77000000004999"]) {
       // Only the HTTP search is timed; seeding is already done.
       const startedAt = performance.now();
       const response = await search(manager.authorization, { q });

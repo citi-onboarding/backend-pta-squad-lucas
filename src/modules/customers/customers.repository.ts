@@ -21,13 +21,14 @@ function escapeLike(text: string): string {
 }
 
 // A customer matches when any of the criteria does.
-function matchingAny({ text, cnpjDigits }: SearchCriteria) {
+function matchingAny({ text, cnpjPrefix }: SearchCriteria) {
   const pattern = escapeLike(text);
   const mode = "insensitive" as const;
   return [
     { name: { contains: pattern, mode } },
-    { erpId: { equals: pattern, mode } },
-    ...(cnpjDigits === null ? [] : [{ cnpj: { contains: cnpjDigits } }]),
+    { erpId: { startsWith: pattern, mode } },
+    // Digits only, so there is nothing to escape.
+    ...(cnpjPrefix === null ? [] : [{ cnpj: { startsWith: cnpjPrefix } }]),
   ];
 }
 

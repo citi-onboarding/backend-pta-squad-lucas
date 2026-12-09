@@ -1,8 +1,17 @@
+import { createHash } from "node:crypto";
+
 import type { Logger } from "pino";
 
 import { HttpProblem } from "../../shared/http/problem.js";
 import type { RequestIdentity } from "../../shared/http/request-identity.js";
 import {
+  runResultOf,
+  startRunLog,
+  type TokenPrices,
+} from "./triage-run-log.js";
+import type { AgentRunRecorder } from "./triage.agent-runs.repository.js";
+import {
+  DEFAULT_TIMEOUT_MS,
   DocumentRejectedError,
   runTriageAgent,
   TriageAgentError,
@@ -46,6 +55,10 @@ export interface TriageServiceOptions {
   unreadDocuments: UnreadDocumentRecorder;
   logger: Pick<Logger, "info" | "warn">;
   timeoutMs?: number;
+  agentRuns?: AgentRunRecorder;
+  prices?: TokenPrices;
+  // Clock of the run records, in milliseconds.
+  clockMs?: () => number;
 }
 
 // Taken from the session, never from the request or the document.
@@ -68,7 +81,7 @@ function isPdf(content: Buffer): boolean {
 export function createTriageService(
   options: TriageServiceOptions,
 ): TriageService {
-  const { model, logger } = options;
+  const { model, logger, clockMs = Date.now } = options;
 
   // Only the refused file's facts are kept. A failure to save must not change
   // the answer the person gets.
@@ -125,19 +138,36 @@ export function createTriageService(
         );
       }
 
+      const runLog = startRunLog({
+        agentRuns: options.agentRuns,
+        prices: options.prices,
+        logger,
+        now: clockMs,
+        timeLimitMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        documentSha256: createHash("sha256")
+          .update(document.content)
+          .digest("hex"),
+      });
+
       try {
         const result = await runTriageAgent({
           pdf: document.content,
           model: {
-            createMessage(request) {
+            async createMessage(request) {
               turns += 1;
-              return model.createMessage(request);
+              const response = await model.createMessage(request);
+              runLog.addAnswer(response.usage);
+              return response;
             },
           },
           tools: {
             definitions: options.tools.definitions,
             run(name, input) {
               tools.push(safeToolName(options.tools, name));
+              runLog.addToolCall(
+                name,
+                options.tools.definitions.some((tool) => tool.name === name),
+              );
               return options.tools.run(name, input);
             },
           },
@@ -154,29 +184,35 @@ export function createTriageService(
         if (!body.success) {
           throw refuse(502, "Bad Gateway", NOT_COMPLETED_DETAIL);
         }
+        const endedAt = clockMs();
         finish(200);
+        await runLog.record(200, "success", endedAt, body.data.classification);
         return body.data;
       } catch (error) {
+        const endedAt = clockMs();
+        let problem: HttpProblem;
         if (error instanceof HttpProblem) {
-          throw error;
-        }
-        if (error instanceof DocumentRejectedError) {
+          // The result broke the contract: already logged by refuse.
+          problem = error;
+        } else if (error instanceof DocumentRejectedError) {
           await recordUnread("unreadable_pdf", document, requestedById);
-          throw refuse(422, "Unprocessable Content", UNREADABLE_DETAIL);
-        }
-        if (
+          problem = refuse(422, "Unprocessable Content", UNREADABLE_DETAIL);
+        } else if (
           error instanceof TriageAgentError &&
           error.code === "deadline_exceeded"
         ) {
-          throw refuse(
+          problem = refuse(
             504,
             "Gateway Timeout",
             "Triage exceeded the 60-second limit. Try again.",
           );
+        } else {
+          // Provider, database, invalid-answer, and exhausted-turn failures all
+          // look the same to the client; their messages are never passed on.
+          problem = refuse(502, "Bad Gateway", NOT_COMPLETED_DETAIL);
         }
-        // Provider, database, and exhausted-turn failures all look the same to
-        // the client; their messages are never passed on.
-        throw refuse(502, "Bad Gateway", NOT_COMPLETED_DETAIL);
+        await runLog.record(problem.status, runResultOf(error), endedAt);
+        throw problem;
       }
     },
   };

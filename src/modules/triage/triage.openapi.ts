@@ -1,6 +1,8 @@
 import { openApiRegistry } from "../../shared/http/openapi.js";
 import { problemContent } from "../../shared/http/problem-openapi.js";
 import {
+  agentRunHistorySchema,
+  agentRunsQuerySchema,
   triageResultSchema,
   triageUploadBodySchema,
 } from "./triage.schemas.js";
@@ -59,6 +61,33 @@ openApiRegistry.registerPath({
     },
     504: {
       description: "The triage exceeded the 60 second limit",
+      content: problemContent,
+    },
+  },
+});
+
+openApiRegistry.registerPath({
+  method: "get",
+  path: "/api/v1/triage/runs",
+  tags: ["Document triage"],
+  summary:
+    "List the latest agent runs and the average cost per document (administrators only)",
+  description:
+    "Answers the most recent runs of the triage agent, newest first, and the average estimated cost over every recorded run that has a cost, not only the runs listed. Costs are in millionths of a cent. Nothing read from a document is kept in a run.",
+  security: sessionSecurity,
+  request: { query: agentRunsQuerySchema },
+  responses: {
+    200: {
+      description: "Average cost per document and the runs, newest first",
+      content: { "application/json": { schema: agentRunHistorySchema } },
+    },
+    400: { description: "Invalid limit", content: problemContent },
+    401: {
+      description: "Administrator credentials are required",
+      content: problemContent,
+    },
+    403: {
+      description: "Administrator role is required",
       content: problemContent,
     },
   },

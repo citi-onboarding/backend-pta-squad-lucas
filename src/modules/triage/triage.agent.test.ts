@@ -591,14 +591,14 @@ describe("the final answer is validated", () => {
 });
 
 describe("at most 6 turns", () => {
-  it("fails with turns_exhausted after 6 invalid answers and never calls a 7th time", async () => {
+  it("fails with invalid_answer when the model keeps giving invalid answers and never calls a 3rd time", async () => {
     const model = scriptedModel(manyOf(answerText("not json"), 10));
 
     await expect(run(model)).rejects.toMatchObject({
       name: "TriageAgentError",
-      code: "turns_exhausted",
+      code: "invalid_answer",
     });
-    expect(model.requests).toHaveLength(6);
+    expect(model.requests).toHaveLength(2);
   });
 
   it("fails with turns_exhausted when the model only keeps calling tools", async () => {
@@ -899,6 +899,78 @@ describe("the agent never depends on the real provider", () => {
     );
 
     expect(source).not.toContain("@anthropic-ai/sdk");
+  });
+});
+
+describe("two invalid answers in a row end the run", () => {
+  const notJson = answerText("not json");
+  const wrongShape = answerText(JSON.stringify({ classification: "other" }));
+  const empty: ModelResponse = { content: [] };
+  const listProducts = usingTools(
+    toolCall("t", "list_products", { search: "rice" }),
+  );
+
+  it.each([
+    ["two texts that are not JSON", notJson, notJson],
+    ["a wrong shape and then an empty answer", wrongShape, empty],
+  ])(
+    "Two invalid answers in a row: stops after 2 model calls with invalid_answer (%s)",
+    async (_label, first, second) => {
+      const model = scriptedModel([first, second, answer()]);
+
+      await expect(run(model)).rejects.toMatchObject({
+        name: "TriageAgentError",
+        code: "invalid_answer",
+      });
+      expect(model.requests).toHaveLength(2);
+    },
+  );
+
+  it("Two invalid answers in a row: also applies after a tool call", async () => {
+    const model = scriptedModel([listProducts, notJson, notJson, answer()]);
+
+    await expect(run(model)).rejects.toMatchObject({
+      name: "TriageAgentError",
+      code: "invalid_answer",
+    });
+    expect(model.requests).toHaveLength(3);
+  });
+
+  it("Two invalid answers in a row: on the 5th and 6th turns it is invalid_answer, not turns_exhausted", async () => {
+    const model = scriptedModel([...manyOf(listProducts, 4), notJson, notJson]);
+
+    await expect(run(model)).rejects.toMatchObject({
+      name: "TriageAgentError",
+      code: "invalid_answer",
+    });
+    expect(model.requests).toHaveLength(6);
+  });
+
+  it("Invalid answers separated by a tool call: the run goes on and succeeds on the 4th turn", async () => {
+    const model = scriptedModel([notJson, listProducts, notJson, answer()]);
+
+    const result = await run(model);
+
+    expect(result.classification).toBe("order");
+    expect(model.requests).toHaveLength(4);
+  });
+
+  it("Turns exhausted: invalid answers that are never two in a row end in turns_exhausted", async () => {
+    const model = scriptedModel([
+      notJson,
+      listProducts,
+      notJson,
+      listProducts,
+      notJson,
+      listProducts,
+      answer(),
+    ]);
+
+    await expect(run(model)).rejects.toMatchObject({
+      name: "TriageAgentError",
+      code: "turns_exhausted",
+    });
+    expect(model.requests).toHaveLength(6);
   });
 });
 

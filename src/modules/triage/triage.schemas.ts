@@ -196,6 +196,56 @@ export const triageResultSchema = z.strictObject({
 
 export type TriageResultBody = z.infer<typeof triageResultSchema>;
 
+export const agentRunsQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+const microcentsSchema = z.number().int().min(0).nullable();
+
+const agentRunSchema = z.strictObject({
+  id: z.string(),
+  startedAt: z.iso.datetime(),
+  documentType: z.enum(["order", "contract", "other"]).nullable(),
+  result: z.enum([
+    "success",
+    "unreadable_pdf",
+    "timeout",
+    "invalid_answer",
+    "turns_exhausted",
+    "provider_error",
+    "internal_error",
+  ]),
+  toolsCalled: z.array(z.string()),
+  toolsRefused: z
+    .array(z.string())
+    .describe(
+      "Names the model asked for that are not offered, cut to 64 characters. Untrusted text: show it as plain text.",
+    ),
+  // No lower bound: a server clock set back must not hide the whole history.
+  durationMs: z.number().int(),
+  steps: z.number().int().min(0).describe("Model calls that answered."),
+  documentSha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable()
+    .describe(
+      "SHA-256 of the PDF, hex: names the document without its content. Null for runs saved before it was recorded.",
+    ),
+  inputTokens: z.number().int().min(0),
+  outputTokens: z.number().int().min(0),
+  estimatedCostMicrocents: microcentsSchema.describe(
+    "Millionths of a US dollar cent (the provider bills in USD); null when the prices were not configured.",
+  ),
+});
+
+// The average comes first: it is the headline figure.
+export const agentRunHistorySchema = z.strictObject({
+  averageCostPerDocumentMicrocents: microcentsSchema.describe(
+    "Millionths of a US dollar cent, over every run with a cost; null when none has one.",
+  ),
+  runs: z.array(agentRunSchema),
+});
+
 // Documentation of the multipart body. The file itself is read by multer and
 // then checked with `uploadedFileSchema` below.
 export const triageUploadBodySchema = z.strictObject({

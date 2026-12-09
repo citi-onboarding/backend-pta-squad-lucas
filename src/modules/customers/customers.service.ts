@@ -12,10 +12,11 @@ export type CustomerScope = "all" | { sellerId: string };
 export type CustomerReader = Pick<RequestIdentity, "id" | "role">;
 
 export interface SearchCriteria {
-  // Plain text, compared with the name and the customer code.
+  // Plain text: part of the name, or the start of the customer code.
   text: string;
-  // Null when the query has too few digits to be compared with CNPJs.
-  cnpjDigits: string | null;
+  // The start of the stored CNPJ digits. Null when the text is not made only
+  // of digits and CNPJ punctuation, or has too few digits.
+  cnpjPrefix: string | null;
 }
 
 export interface CardReceivable extends CreditReceivable {
@@ -79,10 +80,15 @@ function scopeFor(reader: CustomerReader): CustomerScope {
   }
 }
 
+// Only digits and the CNPJ punctuation (. / - and spaces) can be a CNPJ. Any
+// other character, as in a code or a name, keeps the text out of that rule.
+const CNPJ_TEXT = /^[\d./\-\s]+$/;
+
 // Stored CNPJs hold digits only, so the punctuation of the query is dropped.
-function cnpjDigitsOf(text: string): string | null {
+function cnpjPrefixOf(text: string): string | null {
+  if (!CNPJ_TEXT.test(text)) return null;
   const digits = text.replace(/\D/g, "");
-  return digits.length >= SEARCH_RULES.minCnpjDigits ? digits : null;
+  return digits.length >= SEARCH_RULES.minQueryLength ? digits : null;
 }
 
 // RN-02. Credit never blocks here: it is checked when the order is sent.
@@ -178,7 +184,7 @@ export class CustomersService {
     }
     return this.repository.searchCustomers(
       scopeFor(reader),
-      { text, cnpjDigits: cnpjDigitsOf(text) },
+      { text, cnpjPrefix: cnpjPrefixOf(text) },
       SEARCH_RULES.maxResults,
     );
   }
