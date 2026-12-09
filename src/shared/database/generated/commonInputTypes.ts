@@ -480,6 +480,67 @@ export type EnumUnreadDocumentReasonWithAggregatesFilter<$PrismaModel = never> =
   _max?: Prisma.NestedEnumUnreadDocumentReasonFilter<$PrismaModel>
 }
 
+export type EnumAgentRunDocumentTypeNullableFilter<$PrismaModel = never> = {
+  equals?: $Enums.AgentRunDocumentType | Prisma.EnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  in?: $Enums.AgentRunDocumentType[] | Prisma.ListEnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.AgentRunDocumentType[] | Prisma.ListEnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumAgentRunDocumentTypeNullableFilter<$PrismaModel> | $Enums.AgentRunDocumentType | null
+}
+
+export type EnumAgentRunResultFilter<$PrismaModel = never> = {
+  equals?: $Enums.AgentRunResult | Prisma.EnumAgentRunResultFieldRefInput<$PrismaModel>
+  in?: $Enums.AgentRunResult[] | Prisma.ListEnumAgentRunResultFieldRefInput<$PrismaModel>
+  notIn?: $Enums.AgentRunResult[] | Prisma.ListEnumAgentRunResultFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumAgentRunResultFilter<$PrismaModel> | $Enums.AgentRunResult
+}
+
+export type BigIntNullableFilter<$PrismaModel = never> = {
+  equals?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel> | null
+  in?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel> | null
+  notIn?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel> | null
+  lt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  lte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBigIntNullableFilter<$PrismaModel> | bigint | number | null
+}
+
+export type EnumAgentRunDocumentTypeNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.AgentRunDocumentType | Prisma.EnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  in?: $Enums.AgentRunDocumentType[] | Prisma.ListEnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.AgentRunDocumentType[] | Prisma.ListEnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumAgentRunDocumentTypeNullableWithAggregatesFilter<$PrismaModel> | $Enums.AgentRunDocumentType | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumAgentRunDocumentTypeNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumAgentRunDocumentTypeNullableFilter<$PrismaModel>
+}
+
+export type EnumAgentRunResultWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.AgentRunResult | Prisma.EnumAgentRunResultFieldRefInput<$PrismaModel>
+  in?: $Enums.AgentRunResult[] | Prisma.ListEnumAgentRunResultFieldRefInput<$PrismaModel>
+  notIn?: $Enums.AgentRunResult[] | Prisma.ListEnumAgentRunResultFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumAgentRunResultWithAggregatesFilter<$PrismaModel> | $Enums.AgentRunResult
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumAgentRunResultFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumAgentRunResultFilter<$PrismaModel>
+}
+
+export type BigIntNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel> | null
+  in?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel> | null
+  notIn?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel> | null
+  lt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  lte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBigIntNullableWithAggregatesFilter<$PrismaModel> | bigint | number | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _avg?: Prisma.NestedFloatNullableFilter<$PrismaModel>
+  _sum?: Prisma.NestedBigIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedBigIntNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedBigIntNullableFilter<$PrismaModel>
+}
+
 export type NestedStringFilter<$PrismaModel = never> = {
   equals?: string | Prisma.StringFieldRefInput<$PrismaModel>
   in?: string[] | Prisma.ListStringFieldRefInput<$PrismaModel>
@@ -919,6 +980,67 @@ export type NestedEnumUnreadDocumentReasonWithAggregatesFilter<$PrismaModel = ne
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumUnreadDocumentReasonFilter<$PrismaModel>
   _max?: Prisma.NestedEnumUnreadDocumentReasonFilter<$PrismaModel>
+}
+
+export type NestedEnumAgentRunDocumentTypeNullableFilter<$PrismaModel = never> = {
+  equals?: $Enums.AgentRunDocumentType | Prisma.EnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  in?: $Enums.AgentRunDocumentType[] | Prisma.ListEnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.AgentRunDocumentType[] | Prisma.ListEnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumAgentRunDocumentTypeNullableFilter<$PrismaModel> | $Enums.AgentRunDocumentType | null
+}
+
+export type NestedEnumAgentRunResultFilter<$PrismaModel = never> = {
+  equals?: $Enums.AgentRunResult | Prisma.EnumAgentRunResultFieldRefInput<$PrismaModel>
+  in?: $Enums.AgentRunResult[] | Prisma.ListEnumAgentRunResultFieldRefInput<$PrismaModel>
+  notIn?: $Enums.AgentRunResult[] | Prisma.ListEnumAgentRunResultFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumAgentRunResultFilter<$PrismaModel> | $Enums.AgentRunResult
+}
+
+export type NestedBigIntNullableFilter<$PrismaModel = never> = {
+  equals?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel> | null
+  in?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel> | null
+  notIn?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel> | null
+  lt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  lte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBigIntNullableFilter<$PrismaModel> | bigint | number | null
+}
+
+export type NestedEnumAgentRunDocumentTypeNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.AgentRunDocumentType | Prisma.EnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  in?: $Enums.AgentRunDocumentType[] | Prisma.ListEnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.AgentRunDocumentType[] | Prisma.ListEnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumAgentRunDocumentTypeNullableWithAggregatesFilter<$PrismaModel> | $Enums.AgentRunDocumentType | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumAgentRunDocumentTypeNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumAgentRunDocumentTypeNullableFilter<$PrismaModel>
+}
+
+export type NestedEnumAgentRunResultWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.AgentRunResult | Prisma.EnumAgentRunResultFieldRefInput<$PrismaModel>
+  in?: $Enums.AgentRunResult[] | Prisma.ListEnumAgentRunResultFieldRefInput<$PrismaModel>
+  notIn?: $Enums.AgentRunResult[] | Prisma.ListEnumAgentRunResultFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumAgentRunResultWithAggregatesFilter<$PrismaModel> | $Enums.AgentRunResult
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumAgentRunResultFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumAgentRunResultFilter<$PrismaModel>
+}
+
+export type NestedBigIntNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel> | null
+  in?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel> | null
+  notIn?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel> | null
+  lt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  lte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gt?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  gte?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedBigIntNullableWithAggregatesFilter<$PrismaModel> | bigint | number | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _avg?: Prisma.NestedFloatNullableFilter<$PrismaModel>
+  _sum?: Prisma.NestedBigIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedBigIntNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedBigIntNullableFilter<$PrismaModel>
 }
 
 

@@ -442,6 +442,46 @@ model UnreadDocument {
   @@map("unread_documents")
 }
 
+enum AgentRunDocumentType {
+  order
+  contract
+  other
+}
+
+enum AgentRunResult {
+  success
+  unreadable_pdf
+  timeout
+  invalid_answer
+  turns_exhausted
+  provider_error
+  internal_error
+}
+
+// One run of the AI agent. It holds nothing read from the document and no
+// requester, on purpose, so it has no relation to any other model.
+model AgentRun {
+  id                      String                @id @default(uuid())
+  startedAt               DateTime              @map("started_at")
+  documentType            AgentRunDocumentType? @map("document_type")
+  result                  AgentRunResult
+  toolsCalled             String[]              @map("tools_called")
+  toolsRefused            String[]              @map("tools_refused")
+  durationMs              Int                   @map("duration_ms")
+  // Model calls that answered.
+  steps                   Int                   @default(0)
+  // SHA-256 of the PDF, hex: names the document without keeping its content.
+  // Null only for runs saved before it was recorded.
+  documentSha256          String?               @map("document_sha256")
+  inputTokens             Int                   @map("input_tokens")
+  outputTokens            Int                   @map("output_tokens")
+  // Millionths of a cent. Null when a price is not configured.
+  estimatedCostMicrocents BigInt?               @map("estimated_cost_microcents")
+
+  @@index([startedAt(sort: Desc), id(sort: Desc)])
+  @@map("agent_runs")
+}
+
 // <example-item-model>
 model ExampleItem {
   id          String   @id @default(uuid())

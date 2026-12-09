@@ -10,6 +10,8 @@ openspec_change: openspec/changes/archive/2026-12-04-add-document-triage-agent/
 
 # Document triage agent
 
+> **Changed later by `s3-05-agent-run-log`** ([summary](s3-05-agent-run-log.md), [ADR-0018](../adr/0018-record-triage-agent-runs.md)): a triage that reaches the agent now saves a run record without document content, and two invalid final answers in a row answer `502`. Where this document says otherwise, the later one applies.
+
 ## Objective
 
 Purchase orders, contracts, and scanned photos arrive as PDF files that a person reads, classifies, and matches to a customer by hand. This change adds an endpoint for sellers and sales managers where a read-only AI agent reads one PDF and proposes its classification and its customer, while a person stays in control: nothing read from the document is saved or acted on (`RN-10`, `RN-19`).

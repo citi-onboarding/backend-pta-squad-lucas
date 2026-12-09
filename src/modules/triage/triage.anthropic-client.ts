@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   DocumentRejectedError,
+  ProviderFailedError,
   type AgentModelClient,
   type ContentBlock,
   type ModelMessage,
@@ -19,7 +20,7 @@ export interface AnthropicSdk {
     create(
       params: ProviderRequest,
       options: { signal: AbortSignal; maxRetries: number },
-    ): Promise<{ content: unknown[] }>;
+    ): Promise<{ content: unknown[]; usage?: unknown }>;
   };
 }
 
@@ -91,10 +92,23 @@ function toProviderTool(
   };
 }
 
+// The token count is a metric: a missing or invalid one counts as zero instead
+// of failing an answer that is otherwise good.
+const tokenCountSchema = z.number().int().nonnegative();
+const usageSchema = z
+  .object({
+    input_tokens: tokenCountSchema,
+    output_tokens: tokenCountSchema,
+  })
+  .catch({ input_tokens: 0, output_tokens: 0 });
+
 // What the provider must send back. Only what this adapter reads is checked;
 // extra fields are allowed. A block of another type is ignored, but a block of
 // a type that is read has to be complete.
-const responseSchema = z.object({ content: z.array(z.unknown()) });
+const responseSchema = z.object({
+  content: z.array(z.unknown()),
+  usage: usageSchema,
+});
 const blockTypeSchema = z.object({ type: z.string() });
 const textBlockSchema = z.object({ type: z.literal("text"), text: z.string() });
 const toolUseBlockSchema = z.object({
@@ -104,37 +118,39 @@ const toolUseBlockSchema = z.object({
   input: z.unknown(),
 });
 
-// Nothing the provider sent is repeated in the error: the message is fixed.
-function unexpectedResponse(): Error {
-  return new Error("The model provider returned an unexpected response.");
-}
-
 function toModelResponse(response: unknown): ModelResponse {
   const envelope = responseSchema.safeParse(response);
   if (!envelope.success) {
-    throw unexpectedResponse();
+    throw new ProviderFailedError();
   }
   const blocks: ModelResponse["content"] = [];
   for (const block of envelope.data.content) {
     const header = blockTypeSchema.safeParse(block);
     if (!header.success) {
-      throw unexpectedResponse();
+      throw new ProviderFailedError();
     }
     if (header.data.type === "text") {
       const text = textBlockSchema.safeParse(block);
       if (!text.success) {
-        throw unexpectedResponse();
+        throw new ProviderFailedError();
       }
       blocks.push({ type: "text", text: text.data.text });
     } else if (header.data.type === "tool_use") {
       const toolUse = toolUseBlockSchema.safeParse(block);
       if (!toolUse.success) {
-        throw unexpectedResponse();
+        throw new ProviderFailedError();
       }
       blocks.push(toolUse.data);
     }
   }
-  return { content: blocks };
+  const { usage } = envelope.data;
+  return {
+    content: blocks,
+    usage: {
+      inputTokens: usage.input_tokens,
+      outputTokens: usage.output_tokens,
+    },
+  };
 }
 
 // The ONE place that decides what a provider failure means. It reads the
@@ -151,7 +167,7 @@ function classifyProviderError(error: unknown): Error {
   if (status === 400 && /pdf/i.test(message)) {
     return new DocumentRejectedError();
   }
-  return new Error("The model provider failed.");
+  return new ProviderFailedError();
 }
 
 export function createAnthropicModelClient(options: {

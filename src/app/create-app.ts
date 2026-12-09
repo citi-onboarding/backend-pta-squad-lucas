@@ -48,6 +48,8 @@ import {
   createTriageReadRepository,
 } from "../modules/triage/triage.repository.js";
 import { createTriageRouter } from "../modules/triage/triage.router.js";
+import { createAgentRunRepository } from "../modules/triage/triage.agent-runs.repository.js";
+import { createAgentRunHistoryService } from "../modules/triage/triage.agent-runs.service.js";
 import { createPortfolioTriageService } from "../modules/triage/triage.service.js";
 import { createTriageTools } from "../modules/triage/triage.tools.js";
 import { createUnreadDocumentRepository } from "../modules/triage/triage.unread-documents.repository.js";
@@ -329,10 +331,15 @@ export function createApp(options: CreateAppOptions): Express {
   app.use("/api/v1/orders", createOrdersRouter(orders));
   app.use("/api/v1/products", createProductsRouter(orders));
 
+  const agentRuns = createAgentRunRepository(database);
   app.use(
     "/api/v1/triage",
     createTriageRouter({
       accessGuard: requireRole("SELLER", "MANAGER"),
+      history: {
+        adminGuard: requireRole("ADMIN"),
+        service: createAgentRunHistoryService(agentRuns),
+      },
       service: createPortfolioTriageService({
         model: resolveTriageModel(options),
         readsFor: (scope) => {
@@ -344,6 +351,13 @@ export function createApp(options: CreateAppOptions): Express {
           };
         },
         unreadDocuments: createUnreadDocumentRepository(database),
+        agentRuns,
+        prices: {
+          inputCentsPerMillionTokens:
+            environment.ANTHROPIC_INPUT_CENTS_PER_MILLION_TOKENS,
+          outputCentsPerMillionTokens:
+            environment.ANTHROPIC_OUTPUT_CENTS_PER_MILLION_TOKENS,
+        },
         logger,
       }),
     }),
