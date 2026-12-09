@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                                 | Title                                         | Status      | Related ADRs                                               |
 | ----------------------------------------- | --------------------------------------------- | ----------- | ---------------------------------------------------------- |
+| fix-churn-erp-invoiced-orders             | Count ERP-invoiced orders in churn features   | in-progress | ADR-0014, ADR-0006                                         |
 | churn-weekly-railway-cron                 | Weekly churn recalculation as a Railway cron  | in-progress | ADR-0019, ADR-0014                                         |
 | s3-05-agent-run-log                       | Record every run of the document triage agent | in-progress | ADR-0018, ADR-0012                                         |
 | s3-03-app-home-numbers                    | Manager home summary endpoint                 | in-progress | ADR-0001, ADR-0004, ADR-0006, ADR-0007                     |
