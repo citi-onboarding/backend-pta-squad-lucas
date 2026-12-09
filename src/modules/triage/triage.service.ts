@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type { Logger } from "pino";
 
 import { HttpProblem } from "../../shared/http/problem.js";
@@ -142,6 +144,9 @@ export function createTriageService(
         logger,
         now: clockMs,
         timeLimitMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        documentSha256: createHash("sha256")
+          .update(document.content)
+          .digest("hex"),
       });
 
       try {

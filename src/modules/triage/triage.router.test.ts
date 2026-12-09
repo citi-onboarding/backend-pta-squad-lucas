@@ -1239,6 +1239,8 @@ describe("GET /api/v1/triage/runs checks what it sends", () => {
     toolsCalled: ["find_customer"],
     toolsRefused: ["drop_all"],
     durationMs: 2_000,
+    steps: 2,
+    documentSha256: "c".repeat(64),
     inputTokens: 3_700,
     outputTokens: 450,
     estimatedCostMicrocents: 1_785_000,

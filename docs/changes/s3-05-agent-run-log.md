@@ -19,9 +19,11 @@ without keeping anything read from a document (F23 / US-023).
 
 - **Storage.** A new table `agent_runs`, created by the additive migration
   `20261208120000_s3_05_agent_runs` (two enums, the table, one index, no foreign
-  key). The generated Prisma client is committed with it.
+  key). The generated Prisma client is committed with it. A second additive
+  migration, `20261209180000_s3_05_agent_run_steps_and_document`, adds the
+  number of steps and the SHA-256 of the PDF.
 - **Recording.** `triage-run-log.ts` collects the facts of a run (tools, tokens,
-  cost, duration) and saves them through `triage.agent-runs.repository.ts`, which
+  cost, duration, steps, and the document's SHA-256, never its content) and saves them through `triage.agent-runs.repository.ts`, which
   also removes control characters from refused tool names.
 - **Agent loop.** A second invalid final answer right after an invalid one ends
   the run. The Anthropic adapter reads the token usage, and its failures are a
@@ -97,7 +99,7 @@ these runs.
 - Specifications: `openspec/changes/s3-05-agent-run-log/specs/agent-run-log/`
   (new) and `specs/document-triage/` (modified)
 - Tasks: `openspec/changes/s3-05-agent-run-log/tasks.md`
-- ADRs: [ADR-0018](../adr/0018-record-triage-agent-runs.md), proposed, and
+- ADRs: [ADR-0018](../adr/0018-record-triage-agent-runs.md), accepted, and
   [ADR-0012](../adr/0012-document-triage-agent-architecture.md)
 - Earlier change: [add-document-triage-agent](add-document-triage-agent.md)
 

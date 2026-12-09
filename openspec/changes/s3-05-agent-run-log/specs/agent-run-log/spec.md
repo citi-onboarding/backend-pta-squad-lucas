@@ -50,7 +50,13 @@ The system SHALL record exactly one run entry for every triage request that reac
 
 ### Requirement: Content of a run entry
 
-A run entry SHALL hold exactly: a unique identifier, the date and time the run started, the document type, the tools called, the tools refused, the result, the duration in whole milliseconds, the input tokens, the output tokens, and the estimated cost. The document type SHALL be the classification of the triage (`order`, `contract`, or `other`) when the result is `success`, and SHALL be empty for every other result. The duration SHALL be measured from the start of the run (after the model availability check) until its result is known.
+A run entry SHALL hold exactly: a unique identifier, the date and time the run started, the document type, the tools called, the tools refused, the result, the duration in whole milliseconds, the number of steps (model calls that answered), the SHA-256 of the PDF in hexadecimal, the input tokens, the output tokens, and the estimated cost. The document type SHALL be the classification of the triage (`order`, `contract`, or `other`) when the result is `success`, and SHALL be empty for every other result. The duration SHALL be measured from the start of the run (after the model availability check) until its result is known. The SHA-256 names the document without keeping any of its content, so an administrator can tie a run to a file someone reports.
+
+#### Scenario: Steps and the document hash are recorded
+
+- **WHEN** the model calls a tool twice and then answers, for a PDF whose SHA-256 is `H`
+- **THEN** the run entry has 3 steps and the document hash `H`
+- **AND** a run that ends with two invalid answers has 2 steps and the same hash
 
 #### Scenario: Run entry of a classified order
 
@@ -122,7 +128,7 @@ The input tokens and the output tokens of a run entry SHALL each be the sum of t
 
 ### Requirement: Estimated cost from configured prices
 
-The prices SHALL be read from configuration, never from code: an input price and an output price, each a whole number of cents per million tokens. When both prices are configured, the estimated cost of a run SHALL be computed exactly, in millionths of a cent, as the input tokens times the input price plus the output tokens times the output price. When either price is not configured (absent or empty), the run SHALL still be recorded with an empty estimated cost. A configured price SHALL be a whole number from 0 to 1,000,000; any other value SHALL stop the startup with an error that names the setting and does not show its value.
+The prices SHALL be read from configuration, never from code: an input price and an output price, each a whole number of US dollar cents per million tokens (the provider bills in USD; the portal shows this cost in US$, not converted to reais). When both prices are configured, the estimated cost of a run SHALL be computed exactly, in millionths of a cent, as the input tokens times the input price plus the output tokens times the output price. When either price is not configured (absent or empty), the run SHALL still be recorded with an empty estimated cost. A configured price SHALL be a whole number from 0 to 1,000,000; any other value SHALL stop the startup with an error that names the setting and does not show its value.
 
 #### Scenario: Cost with configured prices
 
@@ -146,7 +152,7 @@ The prices SHALL be read from configuration, never from code: an input price and
 
 ### Requirement: A run entry holds no document content
 
-A run entry SHALL NOT hold the uploaded file, its filename, any text read from the document, the model's answer, the reason, the notes, the steps, the customer found, any CNPJ or customer name, the arguments or results of any tool call, the requester's identity, or the model key. A refused tool name SHALL NOT be written to any log; the triage log line SHALL keep showing a refused tool as `unknown`.
+A run entry SHALL NOT hold the uploaded file, its filename, any text read from the document, the model's answer, the reason, the notes, the text of the steps (only their count), the customer found, any CNPJ or customer name, the arguments or results of any tool call, the requester's identity, or the model key. A refused tool name SHALL NOT be written to any log; the triage log line SHALL keep showing a refused tool as `unknown`.
 
 #### Scenario: Document content never reaches the run entry
 
@@ -218,7 +224,7 @@ When the run entry cannot be saved, the triage SHALL answer exactly as it would 
 
 ### Requirement: Run history content, order, and limit
 
-The `200` body SHALL be a JSON object with exactly two fields: `averageCostPerDocumentMicrocents` first, then `runs`. `runs` SHALL list the most recent run entries, ordered by start date and time from the newest to the oldest and, for equal start times, by identifier descending. Each item SHALL hold exactly `id`, `startedAt` (ISO 8601 date and time in UTC), `documentType` (`order`, `contract`, `other`, or null), `result`, `toolsCalled` (list of texts), `toolsRefused` (list of texts), `durationMs`, `inputTokens`, `outputTokens`, and `estimatedCostMicrocents` (whole number of millionths of a cent, or null). The optional `limit` query parameter SHALL set the maximum number of runs returned; it defaults to 50 and SHALL be a whole number from 1 to 100. An invalid `limit` SHALL be answered with `400` Problem Details. The response SHALL be validated against the published schema before it is sent.
+The `200` body SHALL be a JSON object with exactly two fields: `averageCostPerDocumentMicrocents` first, then `runs`. `runs` SHALL list the most recent run entries, ordered by start date and time from the newest to the oldest and, for equal start times, by identifier descending. Each item SHALL hold exactly `id`, `startedAt` (ISO 8601 date and time in UTC), `documentType` (`order`, `contract`, `other`, or null), `result`, `toolsCalled` (list of texts), `toolsRefused` (list of texts), `durationMs`, `steps`, `documentSha256` (64 lowercase hexadecimal characters, or null for runs saved before it was recorded), `inputTokens`, `outputTokens`, and `estimatedCostMicrocents` (whole number of millionths of a US dollar cent, or null). The optional `limit` query parameter SHALL set the maximum number of runs returned; it defaults to 50 and SHALL be a whole number from 1 to 100. An invalid `limit` SHALL be answered with `400` Problem Details. The response SHALL be validated against the published schema before it is sent.
 
 #### Scenario: Newest first
 

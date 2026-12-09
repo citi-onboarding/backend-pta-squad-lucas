@@ -98,7 +98,7 @@ When the model provider fails for any reason other than rejecting the PDF as unr
 
 ### Requirement: Nothing is saved from the document
 
-A triage SHALL NOT store the uploaded file, its content, the reason, the notes, the steps, or the customer found. The only stored data of this capability SHALL be the record of a file not read and the run entry defined by the `agent-run-log` capability. The run entry keeps the classification only as its document type and keeps nothing else of the result.
+A triage SHALL NOT store the uploaded file, its content, the reason, the notes, the text of the steps, or the customer found. The only stored data of this capability SHALL be the record of a file not read and the run entry defined by the `agent-run-log` capability. The run entry keeps the classification only as its document type and keeps nothing else of the result.
 
 #### Scenario: Successful triage stores nothing
 

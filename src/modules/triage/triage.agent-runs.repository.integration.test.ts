@@ -34,6 +34,8 @@ function entry(overrides: Partial<AgentRunEntry> = {}): AgentRunEntry {
     toolsCalled: ["find_customer"],
     toolsRefused: ["drop_all"],
     durationMs: 2_000,
+    steps: 2,
+    documentSha256: "a".repeat(64),
     inputTokens: 3_700,
     outputTokens: 450,
     estimatedCostMicrocents: 1_785_000,
@@ -184,6 +186,7 @@ describe("the repository of agent runs", () => {
     >`SELECT column_name::text FROM information_schema.columns WHERE table_name = 'agent_runs'`;
 
     expect(columns.map((column) => column.column_name).sort()).toEqual([
+      "document_sha256",
       "document_type",
       "duration_ms",
       "estimated_cost_microcents",
@@ -192,6 +195,7 @@ describe("the repository of agent runs", () => {
       "output_tokens",
       "result",
       "started_at",
+      "steps",
       "tools_called",
       "tools_refused",
     ]);

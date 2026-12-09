@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentRunEntry } from "./triage.agent-runs.repository.js";
@@ -22,6 +24,7 @@ import type {
 } from "./triage-customer-decision.js";
 
 const validPdf = Buffer.from("%PDF-1.4 fake document bytes");
+const validPdfSha256 = createHash("sha256").update(validPdf).digest("hex");
 const requester = { id: "user-1", role: "MANAGER" } as const;
 const prices: TokenPrices = {
   inputCentsPerMillionTokens: 300,
@@ -353,10 +356,36 @@ describe("content of a run entry", () => {
         toolsCalled: [],
         toolsRefused: [],
         durationMs: 0,
+        steps: 1,
+        documentSha256: validPdfSha256,
         inputTokens: 3_700,
         outputTokens: 450,
         estimatedCostMicrocents: 1_785_000,
       },
+    ]);
+  });
+
+  it("Steps count every model call that answered", async () => {
+    const { submit, runs } = setup({
+      model: scripted(
+        reply([searchProducts]),
+        reply([searchProducts]),
+        answer(),
+      ),
+    });
+
+    await submit();
+
+    expect(runs).toMatchObject([{ steps: 3 }]);
+  });
+
+  it("A failed run still identifies the document by its SHA-256, never by its content", async () => {
+    const { submit, runs } = setup({ model: scripted(invalid(), invalid()) });
+
+    await expect(submit()).rejects.toMatchObject({ status: 502 });
+
+    expect(runs).toMatchObject([
+      { result: "invalid_answer", steps: 2, documentSha256: validPdfSha256 },
     ]);
   });
 

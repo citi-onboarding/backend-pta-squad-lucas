@@ -2249,6 +2249,8 @@ export const AgentRunScalarFieldEnum = {
   toolsCalled: 'toolsCalled',
   toolsRefused: 'toolsRefused',
   durationMs: 'durationMs',
+  steps: 'steps',
+  documentSha256: 'documentSha256',
   inputTokens: 'inputTokens',
   outputTokens: 'outputTokens',
   estimatedCostMicrocents: 'estimatedCostMicrocents'

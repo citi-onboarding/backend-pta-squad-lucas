@@ -316,6 +316,7 @@ describe("triage run history OpenAPI contract", () => {
     expect(
       Object.keys(schema?.properties.runs.items.properties ?? {}).sort(),
     ).toEqual([
+      "documentSha256",
       "documentType",
       "durationMs",
       "estimatedCostMicrocents",
@@ -324,6 +325,7 @@ describe("triage run history OpenAPI contract", () => {
       "outputTokens",
       "result",
       "startedAt",
+      "steps",
       "toolsCalled",
       "toolsRefused",
     ]);

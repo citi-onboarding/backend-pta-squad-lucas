@@ -1,6 +1,6 @@
 ---
 title: ADR-0018
-status: proposed
+status: accepted
 date: 2026-12-08
 owners: [Benjamim Bahia]
 tags: [triage, ai-agent, privacy, cost, money]
@@ -34,18 +34,26 @@ apply.
 1. **One entry per run, with a closed list of fields.** Every request that
    reaches the agent leaves one row in `agent_runs`, whatever its outcome: start
    time, document type (only for a success), result, tools called, tools
-   refused, duration, input tokens, output tokens, and estimated cost.
-   - Never stored: the file, its text, the reason, the notes, the steps, the
+   refused, duration, steps (model calls that answered), the SHA-256 of the
+   PDF, input tokens, output tokens, and estimated cost.
+   - The SHA-256 names the document without keeping its content, so a run can
+     be tied to a file someone reports.
+   - Never stored: the file, its text, the reason, the notes, the text of the
+     steps, the
      customer, the CNPJ, tool arguments or results, provider messages, the model
      name, or who asked.
    - The document type is the classification of the result. It comes from
-     reading the document and is stored without a person confirming it.
+     reading the document and is stored without a person confirming it. The
+     product owner (Lucas, 2026-12-09) accepted this under `RN-10`: it is audit
+     metadata about the run, never a business record.
    - A refused tool name is text chosen by the model. It is cut to its first 64
      characters, control characters are removed (PostgreSQL cannot store the
      null character), it is never logged, and clients must show it as plain text.
 2. **Cost is a whole number of millionths of a cent, in a `BIGINT`.** It is
    `input tokens × input price + output tokens × output price`, with both prices
-   in cents of the provider's billing currency per million tokens. The product is
+   in US dollar cents per million tokens: the provider bills in USD, and the
+   portal shows this cost in US$, not converted to reais (decided by Lucas,
+   2026-12-09). The product is
    exact, with no rounding and no floating point. This is an exception to storing
    money in cents (`RN-13`): one run often costs less than a cent, so cents would
    round most runs to zero.
@@ -82,8 +90,7 @@ apply.
 - A triage now writes to the database. Part of what it keeps comes from the
   model's reading of the document: the document type, and refused tool names,
   into which a manipulated model could put up to 64 characters of the document,
-  such as a CNPJ. Whether `RN-10` allows the document type without confirmation
-  was not confirmed with the requirement owner.
+  such as a CNPJ.
 - A model that wraps its JSON answer in a markdown code block (a risk ADR-0012
   already names) now fails after 2 turns instead of having up to 6. No run
   against a real model measured how often this happens.

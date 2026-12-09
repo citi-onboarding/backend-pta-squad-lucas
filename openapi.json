@@ -8358,7 +8358,7 @@
                         "null"
                       ],
                       "minimum": 0,
-                      "description": "Millionths of a cent, over every run with a cost; null when none has one."
+                      "description": "Millionths of a US dollar cent, over every run with a cost; null when none has one."
                     },
                     "runs": {
                       "type": "array",
@@ -8412,6 +8412,19 @@
                           "durationMs": {
                             "type": "integer"
                           },
+                          "steps": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Model calls that answered."
+                          },
+                          "documentSha256": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^[0-9a-f]{64}$",
+                            "description": "SHA-256 of the PDF, hex: names the document without its content. Null for runs saved before it was recorded."
+                          },
                           "inputTokens": {
                             "type": "integer",
                             "minimum": 0
@@ -8426,7 +8439,7 @@
                               "null"
                             ],
                             "minimum": 0,
-                            "description": "Millionths of a cent; null when the prices were not configured."
+                            "description": "Millionths of a US dollar cent (the provider bills in USD); null when the prices were not configured."
                           }
                         },
                         "required": [
@@ -8437,6 +8450,8 @@
                           "toolsCalled",
                           "toolsRefused",
                           "durationMs",
+                          "steps",
+                          "documentSha256",
                           "inputTokens",
                           "outputTokens",
                           "estimatedCostMicrocents"

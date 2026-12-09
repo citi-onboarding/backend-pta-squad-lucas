@@ -29,6 +29,8 @@ export interface RunLogOptions {
   now: () => number;
   // The answer never waits for the save past this time since the run started.
   timeLimitMs: number;
+  // SHA-256 of the PDF, hex. Nothing else of the document reaches the log.
+  documentSha256: string;
 }
 
 export function runResultOf(error: unknown): AgentRunEntry["result"] {
@@ -82,6 +84,7 @@ async function finishesWithin(
 export function startRunLog(options: RunLogOptions) {
   const startedAt = options.now();
   const usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
+  let steps = 0;
   const toolsCalled: string[] = [];
   const toolsRefused: string[] = [];
 
@@ -103,6 +106,8 @@ export function startRunLog(options: RunLogOptions) {
         toolsCalled: [...toolsCalled],
         toolsRefused: [...toolsRefused],
         durationMs: endedAt - startedAt,
+        steps,
+        documentSha256: options.documentSha256,
         ...usage,
         estimatedCostMicrocents: estimatedCost(usage, options.prices),
       });
@@ -117,6 +122,7 @@ export function startRunLog(options: RunLogOptions) {
 
   return {
     addAnswer(answered: TokenUsage | undefined): void {
+      steps += 1;
       usage.inputTokens += answered?.inputTokens ?? 0;
       usage.outputTokens += answered?.outputTokens ?? 0;
     },

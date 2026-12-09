@@ -28,6 +28,7 @@ export type AggregateAgentRun = {
 
 export type AgentRunAvgAggregateOutputType = {
   durationMs: number | null
+  steps: number | null
   inputTokens: number | null
   outputTokens: number | null
   estimatedCostMicrocents: number | null
@@ -35,6 +36,7 @@ export type AgentRunAvgAggregateOutputType = {
 
 export type AgentRunSumAggregateOutputType = {
   durationMs: number | null
+  steps: number | null
   inputTokens: number | null
   outputTokens: number | null
   estimatedCostMicrocents: bigint | null
@@ -46,6 +48,8 @@ export type AgentRunMinAggregateOutputType = {
   documentType: $Enums.AgentRunDocumentType | null
   result: $Enums.AgentRunResult | null
   durationMs: number | null
+  steps: number | null
+  documentSha256: string | null
   inputTokens: number | null
   outputTokens: number | null
   estimatedCostMicrocents: bigint | null
@@ -57,6 +61,8 @@ export type AgentRunMaxAggregateOutputType = {
   documentType: $Enums.AgentRunDocumentType | null
   result: $Enums.AgentRunResult | null
   durationMs: number | null
+  steps: number | null
+  documentSha256: string | null
   inputTokens: number | null
   outputTokens: number | null
   estimatedCostMicrocents: bigint | null
@@ -70,6 +76,8 @@ export type AgentRunCountAggregateOutputType = {
   toolsCalled: number
   toolsRefused: number
   durationMs: number
+  steps: number
+  documentSha256: number
   inputTokens: number
   outputTokens: number
   estimatedCostMicrocents: number
@@ -79,6 +87,7 @@ export type AgentRunCountAggregateOutputType = {
 
 export type AgentRunAvgAggregateInputType = {
   durationMs?: true
+  steps?: true
   inputTokens?: true
   outputTokens?: true
   estimatedCostMicrocents?: true
@@ -86,6 +95,7 @@ export type AgentRunAvgAggregateInputType = {
 
 export type AgentRunSumAggregateInputType = {
   durationMs?: true
+  steps?: true
   inputTokens?: true
   outputTokens?: true
   estimatedCostMicrocents?: true
@@ -97,6 +107,8 @@ export type AgentRunMinAggregateInputType = {
   documentType?: true
   result?: true
   durationMs?: true
+  steps?: true
+  documentSha256?: true
   inputTokens?: true
   outputTokens?: true
   estimatedCostMicrocents?: true
@@ -108,6 +120,8 @@ export type AgentRunMaxAggregateInputType = {
   documentType?: true
   result?: true
   durationMs?: true
+  steps?: true
+  documentSha256?: true
   inputTokens?: true
   outputTokens?: true
   estimatedCostMicrocents?: true
@@ -121,6 +135,8 @@ export type AgentRunCountAggregateInputType = {
   toolsCalled?: true
   toolsRefused?: true
   durationMs?: true
+  steps?: true
+  documentSha256?: true
   inputTokens?: true
   outputTokens?: true
   estimatedCostMicrocents?: true
@@ -221,6 +237,8 @@ export type AgentRunGroupByOutputType = {
   toolsCalled: string[]
   toolsRefused: string[]
   durationMs: number
+  steps: number
+  documentSha256: string | null
   inputTokens: number
   outputTokens: number
   estimatedCostMicrocents: bigint | null
@@ -257,6 +275,8 @@ export type AgentRunWhereInput = {
   toolsCalled?: Prisma.StringNullableListFilter<"AgentRun">
   toolsRefused?: Prisma.StringNullableListFilter<"AgentRun">
   durationMs?: Prisma.IntFilter<"AgentRun"> | number
+  steps?: Prisma.IntFilter<"AgentRun"> | number
+  documentSha256?: Prisma.StringNullableFilter<"AgentRun"> | string | null
   inputTokens?: Prisma.IntFilter<"AgentRun"> | number
   outputTokens?: Prisma.IntFilter<"AgentRun"> | number
   estimatedCostMicrocents?: Prisma.BigIntNullableFilter<"AgentRun"> | bigint | number | null
@@ -270,6 +290,8 @@ export type AgentRunOrderByWithRelationInput = {
   toolsCalled?: Prisma.SortOrder
   toolsRefused?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
+  steps?: Prisma.SortOrder
+  documentSha256?: Prisma.SortOrderInput | Prisma.SortOrder
   inputTokens?: Prisma.SortOrder
   outputTokens?: Prisma.SortOrder
   estimatedCostMicrocents?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -286,6 +308,8 @@ export type AgentRunWhereUniqueInput = Prisma.AtLeast<{
   toolsCalled?: Prisma.StringNullableListFilter<"AgentRun">
   toolsRefused?: Prisma.StringNullableListFilter<"AgentRun">
   durationMs?: Prisma.IntFilter<"AgentRun"> | number
+  steps?: Prisma.IntFilter<"AgentRun"> | number
+  documentSha256?: Prisma.StringNullableFilter<"AgentRun"> | string | null
   inputTokens?: Prisma.IntFilter<"AgentRun"> | number
   outputTokens?: Prisma.IntFilter<"AgentRun"> | number
   estimatedCostMicrocents?: Prisma.BigIntNullableFilter<"AgentRun"> | bigint | number | null
@@ -299,6 +323,8 @@ export type AgentRunOrderByWithAggregationInput = {
   toolsCalled?: Prisma.SortOrder
   toolsRefused?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
+  steps?: Prisma.SortOrder
+  documentSha256?: Prisma.SortOrderInput | Prisma.SortOrder
   inputTokens?: Prisma.SortOrder
   outputTokens?: Prisma.SortOrder
   estimatedCostMicrocents?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -320,6 +346,8 @@ export type AgentRunScalarWhereWithAggregatesInput = {
   toolsCalled?: Prisma.StringNullableListFilter<"AgentRun">
   toolsRefused?: Prisma.StringNullableListFilter<"AgentRun">
   durationMs?: Prisma.IntWithAggregatesFilter<"AgentRun"> | number
+  steps?: Prisma.IntWithAggregatesFilter<"AgentRun"> | number
+  documentSha256?: Prisma.StringNullableWithAggregatesFilter<"AgentRun"> | string | null
   inputTokens?: Prisma.IntWithAggregatesFilter<"AgentRun"> | number
   outputTokens?: Prisma.IntWithAggregatesFilter<"AgentRun"> | number
   estimatedCostMicrocents?: Prisma.BigIntNullableWithAggregatesFilter<"AgentRun"> | bigint | number | null
@@ -333,6 +361,8 @@ export type AgentRunCreateInput = {
   toolsCalled?: Prisma.AgentRunCreatetoolsCalledInput | string[]
   toolsRefused?: Prisma.AgentRunCreatetoolsRefusedInput | string[]
   durationMs: number
+  steps?: number
+  documentSha256?: string | null
   inputTokens: number
   outputTokens: number
   estimatedCostMicrocents?: bigint | number | null
@@ -346,6 +376,8 @@ export type AgentRunUncheckedCreateInput = {
   toolsCalled?: Prisma.AgentRunCreatetoolsCalledInput | string[]
   toolsRefused?: Prisma.AgentRunCreatetoolsRefusedInput | string[]
   durationMs: number
+  steps?: number
+  documentSha256?: string | null
   inputTokens: number
   outputTokens: number
   estimatedCostMicrocents?: bigint | number | null
@@ -359,6 +391,8 @@ export type AgentRunUpdateInput = {
   toolsCalled?: Prisma.AgentRunUpdatetoolsCalledInput | string[]
   toolsRefused?: Prisma.AgentRunUpdatetoolsRefusedInput | string[]
   durationMs?: Prisma.IntFieldUpdateOperationsInput | number
+  steps?: Prisma.IntFieldUpdateOperationsInput | number
+  documentSha256?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inputTokens?: Prisma.IntFieldUpdateOperationsInput | number
   outputTokens?: Prisma.IntFieldUpdateOperationsInput | number
   estimatedCostMicrocents?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
@@ -372,6 +406,8 @@ export type AgentRunUncheckedUpdateInput = {
   toolsCalled?: Prisma.AgentRunUpdatetoolsCalledInput | string[]
   toolsRefused?: Prisma.AgentRunUpdatetoolsRefusedInput | string[]
   durationMs?: Prisma.IntFieldUpdateOperationsInput | number
+  steps?: Prisma.IntFieldUpdateOperationsInput | number
+  documentSha256?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inputTokens?: Prisma.IntFieldUpdateOperationsInput | number
   outputTokens?: Prisma.IntFieldUpdateOperationsInput | number
   estimatedCostMicrocents?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
@@ -385,6 +421,8 @@ export type AgentRunCreateManyInput = {
   toolsCalled?: Prisma.AgentRunCreatetoolsCalledInput | string[]
   toolsRefused?: Prisma.AgentRunCreatetoolsRefusedInput | string[]
   durationMs: number
+  steps?: number
+  documentSha256?: string | null
   inputTokens: number
   outputTokens: number
   estimatedCostMicrocents?: bigint | number | null
@@ -398,6 +436,8 @@ export type AgentRunUpdateManyMutationInput = {
   toolsCalled?: Prisma.AgentRunUpdatetoolsCalledInput | string[]
   toolsRefused?: Prisma.AgentRunUpdatetoolsRefusedInput | string[]
   durationMs?: Prisma.IntFieldUpdateOperationsInput | number
+  steps?: Prisma.IntFieldUpdateOperationsInput | number
+  documentSha256?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inputTokens?: Prisma.IntFieldUpdateOperationsInput | number
   outputTokens?: Prisma.IntFieldUpdateOperationsInput | number
   estimatedCostMicrocents?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
@@ -411,6 +451,8 @@ export type AgentRunUncheckedUpdateManyInput = {
   toolsCalled?: Prisma.AgentRunUpdatetoolsCalledInput | string[]
   toolsRefused?: Prisma.AgentRunUpdatetoolsRefusedInput | string[]
   durationMs?: Prisma.IntFieldUpdateOperationsInput | number
+  steps?: Prisma.IntFieldUpdateOperationsInput | number
+  documentSha256?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   inputTokens?: Prisma.IntFieldUpdateOperationsInput | number
   outputTokens?: Prisma.IntFieldUpdateOperationsInput | number
   estimatedCostMicrocents?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
@@ -432,6 +474,8 @@ export type AgentRunCountOrderByAggregateInput = {
   toolsCalled?: Prisma.SortOrder
   toolsRefused?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
+  steps?: Prisma.SortOrder
+  documentSha256?: Prisma.SortOrder
   inputTokens?: Prisma.SortOrder
   outputTokens?: Prisma.SortOrder
   estimatedCostMicrocents?: Prisma.SortOrder
@@ -439,6 +483,7 @@ export type AgentRunCountOrderByAggregateInput = {
 
 export type AgentRunAvgOrderByAggregateInput = {
   durationMs?: Prisma.SortOrder
+  steps?: Prisma.SortOrder
   inputTokens?: Prisma.SortOrder
   outputTokens?: Prisma.SortOrder
   estimatedCostMicrocents?: Prisma.SortOrder
@@ -450,6 +495,8 @@ export type AgentRunMaxOrderByAggregateInput = {
   documentType?: Prisma.SortOrder
   result?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
+  steps?: Prisma.SortOrder
+  documentSha256?: Prisma.SortOrder
   inputTokens?: Prisma.SortOrder
   outputTokens?: Prisma.SortOrder
   estimatedCostMicrocents?: Prisma.SortOrder
@@ -461,6 +508,8 @@ export type AgentRunMinOrderByAggregateInput = {
   documentType?: Prisma.SortOrder
   result?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
+  steps?: Prisma.SortOrder
+  documentSha256?: Prisma.SortOrder
   inputTokens?: Prisma.SortOrder
   outputTokens?: Prisma.SortOrder
   estimatedCostMicrocents?: Prisma.SortOrder
@@ -468,6 +517,7 @@ export type AgentRunMinOrderByAggregateInput = {
 
 export type AgentRunSumOrderByAggregateInput = {
   durationMs?: Prisma.SortOrder
+  steps?: Prisma.SortOrder
   inputTokens?: Prisma.SortOrder
   outputTokens?: Prisma.SortOrder
   estimatedCostMicrocents?: Prisma.SortOrder
@@ -517,6 +567,8 @@ export type AgentRunSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   toolsCalled?: boolean
   toolsRefused?: boolean
   durationMs?: boolean
+  steps?: boolean
+  documentSha256?: boolean
   inputTokens?: boolean
   outputTokens?: boolean
   estimatedCostMicrocents?: boolean
@@ -530,6 +582,8 @@ export type AgentRunSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   toolsCalled?: boolean
   toolsRefused?: boolean
   durationMs?: boolean
+  steps?: boolean
+  documentSha256?: boolean
   inputTokens?: boolean
   outputTokens?: boolean
   estimatedCostMicrocents?: boolean
@@ -543,6 +597,8 @@ export type AgentRunSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   toolsCalled?: boolean
   toolsRefused?: boolean
   durationMs?: boolean
+  steps?: boolean
+  documentSha256?: boolean
   inputTokens?: boolean
   outputTokens?: boolean
   estimatedCostMicrocents?: boolean
@@ -556,12 +612,14 @@ export type AgentRunSelectScalar = {
   toolsCalled?: boolean
   toolsRefused?: boolean
   durationMs?: boolean
+  steps?: boolean
+  documentSha256?: boolean
   inputTokens?: boolean
   outputTokens?: boolean
   estimatedCostMicrocents?: boolean
 }
 
-export type AgentRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "startedAt" | "documentType" | "result" | "toolsCalled" | "toolsRefused" | "durationMs" | "inputTokens" | "outputTokens" | "estimatedCostMicrocents", ExtArgs["result"]["agentRun"]>
+export type AgentRunOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "startedAt" | "documentType" | "result" | "toolsCalled" | "toolsRefused" | "durationMs" | "steps" | "documentSha256" | "inputTokens" | "outputTokens" | "estimatedCostMicrocents", ExtArgs["result"]["agentRun"]>
 
 export type $AgentRunPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "AgentRun"
@@ -574,6 +632,8 @@ export type $AgentRunPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     toolsCalled: string[]
     toolsRefused: string[]
     durationMs: number
+    steps: number
+    documentSha256: string | null
     inputTokens: number
     outputTokens: number
     estimatedCostMicrocents: bigint | null
@@ -1007,6 +1067,8 @@ export interface AgentRunFieldRefs {
   readonly toolsCalled: Prisma.FieldRef<"AgentRun", 'String[]'>
   readonly toolsRefused: Prisma.FieldRef<"AgentRun", 'String[]'>
   readonly durationMs: Prisma.FieldRef<"AgentRun", 'Int'>
+  readonly steps: Prisma.FieldRef<"AgentRun", 'Int'>
+  readonly documentSha256: Prisma.FieldRef<"AgentRun", 'String'>
   readonly inputTokens: Prisma.FieldRef<"AgentRun", 'Int'>
   readonly outputTokens: Prisma.FieldRef<"AgentRun", 'Int'>
   readonly estimatedCostMicrocents: Prisma.FieldRef<"AgentRun", 'BigInt'>

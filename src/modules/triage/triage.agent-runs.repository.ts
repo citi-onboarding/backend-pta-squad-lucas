@@ -17,6 +17,11 @@ export interface AgentRunEntry {
   toolsCalled: string[];
   toolsRefused: string[];
   durationMs: number;
+  // Model calls that answered.
+  steps: number;
+  // SHA-256 of the PDF, hex: names the document without keeping its content.
+  // Null only for runs saved before it was recorded.
+  documentSha256: string | null;
   inputTokens: number;
   outputTokens: number;
   // Millionths of a cent; null when a price is not configured.
@@ -57,6 +62,8 @@ export function createAgentRunRepository(
           toolsCalled: entry.toolsCalled,
           toolsRefused: entry.toolsRefused.map(withoutControlCharacters),
           durationMs: entry.durationMs,
+          steps: entry.steps,
+          documentSha256: entry.documentSha256,
           inputTokens: entry.inputTokens,
           outputTokens: entry.outputTokens,
           estimatedCostMicrocents: entry.estimatedCostMicrocents,
