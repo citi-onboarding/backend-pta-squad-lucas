@@ -60,13 +60,18 @@ The `overdue` section of `GET /api/v1/dashboard/summary` MUST report the count o
 
 ### Requirement: Churn risk band counts
 
-The `churnRisk` section of `GET /api/v1/dashboard/summary` MUST report the counts of persisted churn-risk assessments in the `HIGH` and `MEDIUM` bands.
+The `churnRisk` section of `GET /api/v1/dashboard/summary` MUST report the counts of persisted churn-risk assessments in the `HIGH` and `MEDIUM` bands, counting only assessments whose customer code belongs to a portal customer, the same scope as the churn-risk list.
 
 #### Scenario: High and medium risk counts exclude low risk
 
 - **WHEN** persisted churn-risk assessments contain `HIGH`, `MEDIUM`, and `LOW` bands
 - **THEN** `churnRisk.highCount` MUST equal the count of `HIGH` assessments
 - **AND** `churnRisk.mediumCount` MUST equal the count of `MEDIUM` assessments.
+
+#### Scenario: Assessments without a portal customer are not counted
+
+- **WHEN** a persisted churn-risk assessment has a customer code that matches no portal customer
+- **THEN** that assessment MUST NOT be counted in `churnRisk.highCount` or `churnRisk.mediumCount`.
 
 #### Scenario: No churn-risk assessments exist
 

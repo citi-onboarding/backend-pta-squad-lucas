@@ -311,4 +311,53 @@ describe("dashboard PostgreSQL integration (RN-17)", () => {
       },
     });
   });
+
+  it("counts churn risk only for customers known to the portal, like the risk list", async () => {
+    const { database } = testDatabase;
+
+    await database.customer.create({
+      data: customerData({
+        erpId: "C0301",
+        name: "Cliente com risco",
+        state: "PE",
+        erpSellerName: "Patrícia Lins",
+        sellerId: null,
+      }),
+    });
+
+    await database.churnRisk.createMany({
+      data: [
+        {
+          customerCode: "C0301",
+          band: "HIGH",
+          probability: 0.9,
+          mainReason: "Sem pedido há 60 dias",
+          snapshotMonth: "2026-11",
+          calculatedAt: new Date("2026-11-18T03:00:00.000Z"),
+        },
+        {
+          customerCode: "C0399",
+          band: "HIGH",
+          probability: 0.8,
+          mainReason: "Sem pedido há 70 dias",
+          snapshotMonth: "2026-11",
+          calculatedAt: new Date("2026-11-18T03:00:00.000Z"),
+        },
+        {
+          customerCode: "C0398",
+          band: "MEDIUM",
+          probability: 0.5,
+          mainReason: "Queda de volume",
+          snapshotMonth: "2026-11",
+          calculatedAt: new Date("2026-11-18T03:00:00.000Z"),
+        },
+      ],
+    });
+
+    const counts = await new PrismaDashboardRepository(
+      database,
+    ).countChurnRiskByBand();
+
+    expect(counts).toEqual({ highCount: 1, mediumCount: 0 });
+  });
 });

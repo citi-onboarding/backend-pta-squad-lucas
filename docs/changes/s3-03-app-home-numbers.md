@@ -29,7 +29,7 @@ Expose a single manager-only backend endpoint (`GET /api/v1/dashboard/summary`) 
 - Authenticated `MANAGER` requests receive `200` with:
   - `revenue`: `weekStart`, `weekEnd`, `totalCents`, `previousWeekCents`, `changePct` (`null` when `previousWeekCents === 0`), and `bySeller`.
   - `overdue`: `customerCount` (distinct customers with unpaid receivables strictly before today in `America/Recife`) and `totalOverdueCents`.
-  - `churnRisk`: `highCount` and `mediumCount` from `churn_risks`.
+  - `churnRisk`: `highCount` and `mediumCount` from `churn_risks`, counting only risks of portal customers (the same `JOIN customers` scope as the churn-risk list), so the app home and the list agree.
 
 ## Impact
 

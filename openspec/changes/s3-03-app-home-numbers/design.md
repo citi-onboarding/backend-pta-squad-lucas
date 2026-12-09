@@ -22,7 +22,7 @@ Extend the existing `src/modules/dashboard/` module with `GET /api/v1/dashboard/
    - `dashboard.service.ts` compares each receivable's `dueDate` calendar day (`toCalendarDayKey`) against today's `America/Recife` calendar day (`recifeCalendarDay(now())`), matching `ADR-0007` and `overdue-customers.service.ts`.
    - Aggregates distinct `customerId` values into `customerCount` and sums `amountCents` into `totalOverdueCents`.
 3. **Churn Risk (`churnRisk`):**
-   - `PrismaDashboardRepository.countChurnRiskByBand()` queries `this.database.churnRisk.groupBy({ by: ["band"], _count: { _all: true } })` (or filters `band: { in: ["HIGH", "MEDIUM"] }`) and returns `{ highCount, mediumCount }`.
+   - `PrismaDashboardRepository.countChurnRiskByBand()` counts `HIGH` and `MEDIUM` rows of `churn_risks` joined to `customers` on the ERP code, the same scope as the churn-risk list, and returns `{ highCount, mediumCount }`. Risks whose code matches no portal customer are left out so the app home and the list agree.
    - Runs concurrently with weekly revenue and unpaid receivable queries via `Promise.all`.
 
 ## Contract & Compatibility

@@ -130,22 +130,19 @@ export class PrismaDashboardRepository implements DashboardRepository {
     });
   }
 
+  // Same scope as the churn risk list: only risks of customers in the portal.
   async countChurnRiskByBand(): Promise<ChurnRiskCounts> {
-    const groups = await this.database.churnRisk.groupBy({
-      by: ["band"],
-      _count: { _all: true },
-    });
-
-    let highCount = 0;
-    let mediumCount = 0;
-    for (const group of groups) {
-      if (group.band === "HIGH") {
-        highCount = group._count._all;
-      } else if (group.band === "MEDIUM") {
-        mediumCount = group._count._all;
-      }
-    }
-
-    return { highCount, mediumCount };
+    const [row] = await this.database.$queryRaw<
+      { highCount: number; mediumCount: number }[]
+    >`
+      SELECT COUNT(*) FILTER (WHERE r.band = 'HIGH')::int AS "highCount",
+             COUNT(*) FILTER (WHERE r.band = 'MEDIUM')::int AS "mediumCount"
+      FROM churn_risks r
+      JOIN customers c ON c.erp_id = r.customer_code
+    `;
+    return {
+      highCount: row?.highCount ?? 0,
+      mediumCount: row?.mediumCount ?? 0,
+    };
   }
 }

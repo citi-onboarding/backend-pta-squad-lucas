@@ -38,9 +38,6 @@ function createDatabaseForRole(role: Role | null) {
     user: {
       findMany: vi.fn().mockResolvedValue([]),
     },
-    churnRisk: {
-      groupBy: vi.fn().mockResolvedValue([]),
-    },
   } as unknown as Database;
 }
 
