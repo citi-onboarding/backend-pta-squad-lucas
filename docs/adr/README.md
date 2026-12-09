@@ -23,6 +23,7 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 | Number | Title                                                                                                                                                                     | Status   | Superseded by |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------- |
+| 0020   | [A credit-blocked order stays a draft until forwarded, and the approval is read from the status history](0020-finance-approval-state-model.md)                            | Proposed | —             |
 | 0019   | [The weekly churn recalculation runs as a Railway cron service next to the database](0019-weekly-churn-recalculation-as-railway-cron.md)                                  | Accepted | —             |
 | 0018   | [Record each triage agent run, without document content, and estimate its cost](0018-record-triage-agent-runs.md)                                                         | Accepted | —             |
 | 0017   | [Triage proposes order drafts and code links lines to the catalog](0017-triage-proposes-and-code-links-the-catalog.md)                                                    | Proposed | —             |

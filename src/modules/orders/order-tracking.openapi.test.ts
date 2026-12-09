@@ -174,6 +174,8 @@ describe("order tracking detail OpenAPI contract", () => {
       "history",
       "id",
       "items",
+      "justification",
+      "rejectionReason",
       "reviewedTotalCents",
       "status",
       "totalCents",
@@ -182,6 +184,11 @@ describe("order tracking detail OpenAPI contract", () => {
     expect(order?.properties?.erpTotalCents?.type).toEqual(["integer", "null"]);
     expect(order?.properties?.erpOrderNumber?.type).toEqual([
       "integer",
+      "null",
+    ]);
+    expect(order?.properties?.justification?.type).toEqual(["string", "null"]);
+    expect(order?.properties?.rejectionReason?.type).toEqual([
+      "string",
       "null",
     ]);
     expect(required(item)).toEqual([

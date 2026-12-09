@@ -1049,6 +1049,8 @@ describe("order detail content", () => {
       },
       totalCents: 10_500,
       reviewedTotalCents: 10_000,
+      justification: null,
+      rejectionReason: null,
       erpTotalCents: 10_500,
       erpOrderNumber: 4321,
       items: [itemEntry(first, earlier), itemEntry(second, later)],

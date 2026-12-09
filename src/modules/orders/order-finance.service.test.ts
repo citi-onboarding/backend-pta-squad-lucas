@@ -1,0 +1,468 @@
+import { describe, expect, it, vi } from "vitest";
+
+import type { Role } from "../../shared/database/generated/enums.js";
+import { draftRevisionOf } from "./draft-revision.js";
+import type {
+  FinanceQueueRow,
+  OrderFinanceRepository,
+} from "./order-finance.service.js";
+import { OrderFinanceService } from "./order-finance.service.js";
+import type { StoredOutcome } from "./order-send.schemas.js";
+import type {
+  HistoryEntry,
+  SendChange,
+  SendState,
+} from "./order-send.service.js";
+
+// Invented identifiers, used only by this in-memory fake.
+const SELLER_ID = "0b0f6d1e-6d1c-4c43-9a40-6a1f7c1d0001";
+const OTHER_SELLER_ID = "0b0f6d1e-6d1c-4c43-9a40-6a1f7c1d0002";
+const MANAGER_ID = "0b0f6d1e-6d1c-4c43-9a40-6a1f7c1d0003";
+const FINANCE_ID = "0b0f6d1e-6d1c-4c43-9a40-6a1f7c1d0004";
+const ORDER_ID = "0b0f6d1e-6d1c-4c43-9a40-6a1f7c1d0010";
+
+const seller = { id: SELLER_ID, role: "SELLER" as Role };
+const otherSeller = { id: OTHER_SELLER_ID, role: "SELLER" as Role };
+const manager = { id: MANAGER_ID, role: "MANAGER" as Role };
+const finance = { id: FINANCE_ID, role: "FINANCE" as Role };
+
+const insufficientCredit: StoredOutcome = {
+  code: "order-credit-blocked",
+  creditDecision: {
+    kind: "insufficient-credit",
+    excessCents: 5_000,
+    totalCents: 15_000,
+    availableCreditCents: 10_000,
+  },
+};
+
+function orderState(overrides: Partial<SendState> = {}): SendState {
+  return {
+    id: ORDER_ID,
+    status: "DRAFT",
+    totalCents: 15_000,
+    erpOrderNumber: null,
+    erpTotalCents: null,
+    erpPriceDiffers: false,
+    sendAttempt: 1,
+    sendClaimedAt: null,
+    dispatchedAt: null,
+    priceReview: null,
+    sendOutcome: insufficientCredit,
+    customer: { erpId: "C-001", sellerId: SELLER_ID },
+    items: [
+      {
+        id: "item-1",
+        productId: "product-1",
+        quantity: 15,
+        unitPriceCents: 1_000,
+        product: { erpId: "P-001" },
+      },
+    ],
+    statusHistory: [],
+    ...overrides,
+  };
+}
+
+// Applies each change as the database would, and keeps what was written.
+function createRepository(initial: SendState | null) {
+  let state = initial;
+  const fields: Record<string, unknown>[] = [];
+  const history: HistoryEntry[] = [];
+  const queue: FinanceQueueRow[] = [];
+  const repository: OrderFinanceRepository = {
+    change: <T>(
+      _orderId: string,
+      decide: (current: SendState) => { change?: SendChange; value: T },
+    ) => {
+      if (!state) {
+        return Promise.resolve(null);
+      }
+      const { change, value } = decide(state);
+      if (change?.data) {
+        fields.push(change.data);
+        state = { ...state, ...change.data };
+      }
+      if (change?.history) {
+        history.push(change.history);
+        state = {
+          ...state,
+          statusHistory: [...state.statusHistory, change.history],
+        };
+      }
+      return Promise.resolve({ state, value });
+    },
+    listAwaiting: () => Promise.resolve(queue),
+  };
+  return {
+    repository,
+    fields,
+    history,
+    queue,
+    current: () => state,
+  };
+}
+
+function createSender() {
+  return {
+    sendApproved: vi.fn((_actor: unknown, orderId: string) =>
+      Promise.resolve({ orderId, status: "SENT_TO_ERP" }),
+    ),
+  };
+}
+
+function setup(initial: SendState | null = orderState()) {
+  const store = createRepository(initial);
+  const sender = createSender();
+  const service = new OrderFinanceService(
+    store.repository,
+    sender as unknown as ConstructorParameters<typeof OrderFinanceService>[1],
+  );
+  return { ...store, sender, service };
+}
+
+async function problemOf(promise: Promise<unknown>) {
+  try {
+    await promise;
+  } catch (error) {
+    return error as { status: number; type?: string };
+  }
+  throw new Error("Expected a problem.");
+}
+
+const revision = draftRevisionOf(orderState());
+
+describe("OrderFinanceService.forward", () => {
+  it("moves a credit-blocked draft to AWAITING_FINANCE with the justification and history", async () => {
+    const { service, fields, history, current } = setup();
+
+    const result = await service.forward(seller, ORDER_ID, {
+      draftRevision: revision,
+      justification: "Customer pays on Friday",
+    });
+
+    expect(result).toEqual({
+      orderId: ORDER_ID,
+      status: "AWAITING_FINANCE",
+      justification: "Customer pays on Friday",
+    });
+    expect(fields).toEqual([
+      { status: "AWAITING_FINANCE", justification: "Customer pays on Friday" },
+    ]);
+    expect(history).toEqual([
+      {
+        previousStatus: "DRAFT",
+        nextStatus: "AWAITING_FINANCE",
+        actorId: SELLER_ID,
+        occurredAt: expect.any(Date) as Date,
+        reason: "finance-forwarded",
+      },
+    ]);
+    expect(current()?.status).toBe("AWAITING_FINANCE");
+  });
+
+  it("lets a manager forward any blocked draft", async () => {
+    const { service, history } = setup();
+
+    await service.forward(manager, ORDER_ID, {
+      draftRevision: revision,
+      justification: "Approved by the commercial area",
+    });
+
+    expect(history[0]?.actorId).toBe(MANAGER_ID);
+  });
+
+  it.each<[string, Partial<SendState>]>([
+    ["a draft without a refusal", { sendOutcome: null }],
+    [
+      "a draft refused for another reason",
+      { sendOutcome: { code: "order-send-unavailable" } },
+    ],
+    [
+      "a block for an inactive customer",
+      {
+        sendOutcome: {
+          code: "order-credit-blocked",
+          creditDecision: {
+            kind: "customer-not-active",
+            customerStatus: "INACTIVE",
+          },
+        },
+      },
+    ],
+    ["an order already waiting", { status: "AWAITING_FINANCE" }],
+    ["a rejected order", { status: "REJECTED" }],
+    ["an order sent to the ERP", { status: "SENT_TO_ERP" }],
+  ])("refuses to forward %s", async (_case, overrides) => {
+    const { service, fields, history } = setup(orderState(overrides));
+
+    const problem = await problemOf(
+      service.forward(seller, ORDER_ID, {
+        draftRevision: revision,
+        justification: "Please",
+      }),
+    );
+
+    expect(problem.status).toBe(409);
+    expect(problem.type).toMatch(/order-not-forwardable$/);
+    expect(fields).toEqual([]);
+    expect(history).toEqual([]);
+  });
+
+  it("refuses a revision that differs from the current draft", async () => {
+    const { service, history } = setup();
+
+    const problem = await problemOf(
+      service.forward(seller, ORDER_ID, {
+        draftRevision: "another-revision",
+        justification: "Please",
+      }),
+    );
+
+    expect(problem.status).toBe(409);
+    expect(problem.type).toMatch(/order-draft-changed$/);
+    expect(history).toEqual([]);
+  });
+
+  it("answers another seller's order like a missing one", async () => {
+    const { service, history } = setup();
+
+    const problem = await problemOf(
+      service.forward(otherSeller, ORDER_ID, {
+        draftRevision: revision,
+        justification: "Please",
+      }),
+    );
+
+    expect(problem.status).toBe(404);
+    expect(history).toEqual([]);
+  });
+
+  it("answers a missing order with 404", async () => {
+    const { service } = setup(null);
+
+    const problem = await problemOf(
+      service.forward(seller, ORDER_ID, {
+        draftRevision: revision,
+        justification: "Please",
+      }),
+    );
+
+    expect(problem.status).toBe(404);
+  });
+
+  it.each(["FINANCE", "ADMIN"] as const)("refuses a %s user", async (role) => {
+    const { service, history } = setup();
+
+    const problem = await problemOf(
+      service.forward({ id: FINANCE_ID, role }, ORDER_ID, {
+        draftRevision: revision,
+        justification: "Please",
+      }),
+    );
+
+    expect(problem.status).toBe(403);
+    expect(history).toEqual([]);
+  });
+});
+
+describe("OrderFinanceService.approve", () => {
+  it("records the approval by finance and submits through the send flow", async () => {
+    const { service, sender, fields, history } = setup(
+      orderState({ status: "AWAITING_FINANCE" }),
+    );
+
+    const result = await service.approve(finance, ORDER_ID);
+
+    expect(fields).toEqual([{ status: "APPROVED" }]);
+    expect(history).toEqual([
+      {
+        previousStatus: "AWAITING_FINANCE",
+        nextStatus: "APPROVED",
+        actorId: FINANCE_ID,
+        occurredAt: expect.any(Date) as Date,
+        reason: "finance-approved",
+      },
+    ]);
+    expect(sender.sendApproved).toHaveBeenCalledTimes(1);
+    expect(sender.sendApproved).toHaveBeenCalledWith(finance, ORDER_ID);
+    expect(result).toEqual({ orderId: ORDER_ID, status: "SENT_TO_ERP" });
+  });
+
+  it("resumes the submission of an order left in APPROVED without a new approval", async () => {
+    const { service, sender, history } = setup(
+      orderState({ status: "APPROVED" }),
+    );
+
+    await service.approve(finance, ORDER_ID);
+
+    expect(history).toEqual([]);
+    expect(sender.sendApproved).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    "DRAFT",
+    "REJECTED",
+    "SENDING",
+    "SENT_TO_ERP",
+    "SEND_ERROR",
+  ] as const)("refuses an order in %s", async (status) => {
+    const { service, sender, history } = setup(orderState({ status }));
+
+    const problem = await problemOf(service.approve(finance, ORDER_ID));
+
+    expect(problem.status).toBe(409);
+    expect(problem.type).toMatch(/order-not-awaiting-finance$/);
+    expect(history).toEqual([]);
+    expect(sender.sendApproved).not.toHaveBeenCalled();
+  });
+
+  it.each(["SELLER", "MANAGER", "ADMIN"] as const)(
+    "refuses a %s user",
+    async (role) => {
+      const { service, sender, history } = setup(
+        orderState({ status: "AWAITING_FINANCE" }),
+      );
+
+      const problem = await problemOf(
+        service.approve({ id: SELLER_ID, role }, ORDER_ID),
+      );
+
+      expect(problem.status).toBe(403);
+      expect(history).toEqual([]);
+      expect(sender.sendApproved).not.toHaveBeenCalled();
+    },
+  );
+
+  it("answers a missing order with 404", async () => {
+    const { service, sender } = setup(null);
+
+    const problem = await problemOf(service.approve(finance, ORDER_ID));
+
+    expect(problem.status).toBe(404);
+    expect(sender.sendApproved).not.toHaveBeenCalled();
+  });
+});
+
+describe("OrderFinanceService.reject", () => {
+  it("records the reason and moves the order to REJECTED", async () => {
+    const { service, fields, history } = setup(
+      orderState({ status: "AWAITING_FINANCE" }),
+    );
+
+    const result = await service.reject(finance, ORDER_ID, {
+      reason: "Customer has overdue invoices",
+    });
+
+    expect(result).toEqual({
+      orderId: ORDER_ID,
+      status: "REJECTED",
+      rejectionReason: "Customer has overdue invoices",
+    });
+    expect(fields).toEqual([
+      { status: "REJECTED", rejectionReason: "Customer has overdue invoices" },
+    ]);
+    expect(history).toEqual([
+      {
+        previousStatus: "AWAITING_FINANCE",
+        nextStatus: "REJECTED",
+        actorId: FINANCE_ID,
+        occurredAt: expect.any(Date) as Date,
+        reason: "finance-rejected",
+      },
+    ]);
+  });
+
+  it.each(["DRAFT", "APPROVED", "REJECTED", "SENT_TO_ERP"] as const)(
+    "refuses an order in %s",
+    async (status) => {
+      const { service, history } = setup(orderState({ status }));
+
+      const problem = await problemOf(
+        service.reject(finance, ORDER_ID, { reason: "No" }),
+      );
+
+      expect(problem.status).toBe(409);
+      expect(problem.type).toMatch(/order-not-awaiting-finance$/);
+      expect(history).toEqual([]);
+    },
+  );
+
+  it.each(["SELLER", "MANAGER", "ADMIN"] as const)(
+    "refuses a %s user",
+    async (role) => {
+      const { service, history } = setup(
+        orderState({ status: "AWAITING_FINANCE" }),
+      );
+
+      const problem = await problemOf(
+        service.reject({ id: SELLER_ID, role }, ORDER_ID, { reason: "No" }),
+      );
+
+      expect(problem.status).toBe(403);
+      expect(history).toEqual([]);
+    },
+  );
+});
+
+describe("OrderFinanceService.queue", () => {
+  const forwardedAt = (iso: string) => ({
+    occurredAt: new Date(iso),
+    actor: { id: SELLER_ID, name: "Ana Souza" },
+  });
+
+  function row(id: string, iso: string): FinanceQueueRow {
+    return {
+      id,
+      totalCents: 15_000,
+      justification: "Customer pays on Friday",
+      sendOutcome: insufficientCredit,
+      customer: { id: "customer-1", erpId: "C-001", name: "Loja Centro" },
+      seller: { id: SELLER_ID, name: "Ana Souza" },
+      forwarded: forwardedAt(iso),
+    };
+  }
+
+  it("lists the waiting orders, the first forwarded at the top, with the credit snapshot", async () => {
+    const { service, queue } = setup();
+    queue.push(
+      row("order-late", "2026-12-09T15:00:00.000Z"),
+      row("order-early", "2026-12-09T09:00:00.000Z"),
+    );
+
+    const result = await service.queue(finance);
+
+    expect(result.orders.map((order) => order.id)).toEqual([
+      "order-early",
+      "order-late",
+    ]);
+    expect(result.orders[0]).toEqual({
+      id: "order-early",
+      customer: { id: "customer-1", erpId: "C-001", name: "Loja Centro" },
+      seller: { id: SELLER_ID, name: "Ana Souza" },
+      totalCents: 15_000,
+      availableCreditCents: 10_000,
+      excessCents: 5_000,
+      justification: "Customer pays on Friday",
+      forwardedAt: "2026-12-09T09:00:00.000Z",
+      forwardedBy: { id: SELLER_ID, name: "Ana Souza" },
+    });
+  });
+
+  it("answers an empty list when nothing waits", async () => {
+    const { service } = setup();
+
+    await expect(service.queue(finance)).resolves.toEqual({ orders: [] });
+  });
+
+  it.each(["SELLER", "MANAGER", "ADMIN"] as const)(
+    "refuses a %s user",
+    async (role) => {
+      const { service } = setup();
+
+      const problem = await problemOf(service.queue({ id: SELLER_ID, role }));
+
+      expect(problem.status).toBe(403);
+    },
+  );
+});

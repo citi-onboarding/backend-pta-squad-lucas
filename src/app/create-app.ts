@@ -24,6 +24,8 @@ import { createDashboardRouter } from "../modules/dashboard/dashboard.router.js"
 import { createDashboardService } from "../modules/dashboard/dashboard.service.js";
 import { createErpSyncRouter } from "../modules/erp-sync/erp-sync.router.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
+import { PrismaOrderFinanceRepository } from "../modules/orders/order-finance.repository.js";
+import { OrderFinanceService } from "../modules/orders/order-finance.service.js";
 import { PrismaOrderSendRepository } from "../modules/orders/order-send.repository.js";
 import { OrderSendService } from "../modules/orders/order-send.service.js";
 import { PrismaOrderTrackingRepository } from "../modules/orders/order-tracking.repository.js";
@@ -302,17 +304,24 @@ export function createApp(options: CreateAppOptions): Express {
 
   const limitOrderSends =
     options.limitOrderSends ?? environment.NODE_ENV !== "test";
+  const sendService = new OrderSendService(
+    new PrismaOrderSendRepository(database),
+    createErpSendSessions({
+      baseUrl: environment.ERP_API_URL,
+      apiKey: environment.ERP_API_KEY,
+      logger,
+      ...(options.erpClock ? { now: options.erpClock } : {}),
+    }),
+  );
   const orders = {
     accessGuard: requireRole("SELLER", "MANAGER"),
+    financeGuard: requireRole("FINANCE"),
     ...(limitOrderSends ? { sendLimiter: createOrderSendLimiter() } : {}),
-    sendService: new OrderSendService(
-      new PrismaOrderSendRepository(database),
-      createErpSendSessions({
-        baseUrl: environment.ERP_API_URL,
-        apiKey: environment.ERP_API_KEY,
-        logger,
-        ...(options.erpClock ? { now: options.erpClock } : {}),
-      }),
+    sendService,
+    // Approval reuses the same send service (RN-07).
+    financeService: new OrderFinanceService(
+      new PrismaOrderFinanceRepository(database),
+      sendService,
     ),
     trackingService: new OrderTrackingService(
       new PrismaOrderTrackingRepository(database),

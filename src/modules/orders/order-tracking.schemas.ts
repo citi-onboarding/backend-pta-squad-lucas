@@ -46,6 +46,9 @@ export const trackedOrderSchema = z.strictObject({
   updatedAt: z.iso.datetime(),
   reviewedTotalCents: z.int(),
   erpTotalCents: z.int().nullable(),
+  // Sent to finance with the forward, and given by finance on a rejection.
+  justification: z.string().nullable(),
+  rejectionReason: z.string().nullable(),
   items: z.array(draftItemSchema),
   history: z.array(orderHistoryEntrySchema),
 });

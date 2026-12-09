@@ -1097,6 +1097,18 @@
               "null"
             ]
           },
+          "justification": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rejectionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "items": {
             "type": "array",
             "items": {
@@ -1240,6 +1252,8 @@
           "updatedAt",
           "reviewedTotalCents",
           "erpTotalCents",
+          "justification",
+          "rejectionReason",
           "items",
           "history"
         ],
@@ -5830,6 +5844,18 @@
                         "null"
                       ]
                     },
+                    "justification": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rejectionReason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "items": {
                       "type": "array",
                       "items": {
@@ -5973,6 +5999,8 @@
                     "updatedAt",
                     "reviewedTotalCents",
                     "erpTotalCents",
+                    "justification",
+                    "rejectionReason",
                     "items",
                     "history"
                   ],
