@@ -31,7 +31,7 @@ Sellers, the commercial manager, and finance need to find a customer quickly and
 
 - Without a valid session both routes answer `401`; `ADMIN` gets `403`.
 - A seller finds and reads only the customers of their portfolio. A customer outside it, or without a seller, answers `404` like a customer that does not exist. `MANAGER` and `FINANCE` reach every customer.
-- The search trims `q`. Fewer than 2 characters answer an empty list and more than 100, or a NUL character, answer `400`. An unknown query parameter answers `400`.
+- The search trims `q`. An empty text lists the caller's scope (at most 100), 1 character answers an empty list, and more than 100 characters, or a NUL character, answer `400`. An unknown query parameter answers `400`.
 - Results are ordered by name and then customer code, at most 20, each customer once. Customers of every status appear.
 - On the card, any receivable that is not `PAID` is unpaid. It is overdue when its due day is before today in Recife, and open when it is due today or later. The available credit may be negative.
 - The overdue list is ordered by days overdue, largest first, then by receivable number.
@@ -100,7 +100,7 @@ The `/correcao-pr` review found no blocker. Its fixes:
 ## Usage
 
 - Sign in as a seller, sales manager, or finance user, with the Bearer access token or the session cookie.
-- `GET /api/v1/customers?q=<text>` answers `{ "customers": [...] }`. When 20 results come back, refine the text.
+- `GET /api/v1/customers?q=<text>` answers `{ "customers": [...] }`. When 20 results come back, refine the text. Without `q`, or with an empty one, it lists the caller's customers, at most 100.
 - `GET /api/v1/customers/<id>` answers the card of one customer, with the `id` taken from the search.
 
 ## Implementation notes

@@ -1,4 +1,6 @@
-import { differenceInCalendarDays, subDays } from "date-fns";
+import { differenceInCalendarDays } from "date-fns";
+
+import { noticeDeadline } from "../../shared/contracts/contract-days.js";
 
 export type ContractStatus =
   | { kind: "EXPIRED" }
@@ -13,7 +15,7 @@ export function getContractStatus(
   noticeDays: number,
   today: Date,
 ): ContractStatus {
-  const deadline = subDays(endDate, noticeDays);
+  const deadline = noticeDeadline(endDate, noticeDays);
 
   if (differenceInCalendarDays(today, endDate) > 0) {
     return { kind: "EXPIRED" };

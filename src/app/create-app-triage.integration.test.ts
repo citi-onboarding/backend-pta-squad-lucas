@@ -845,3 +845,93 @@ describe("POST /api/v1/triage with the model configured by environment variables
     expect(await snapshot()).toEqual(before);
   });
 });
+
+// ---- contract proposal (US-020, RN-10) ----
+
+function contractAnswer(cnpj: string): ModelResponse {
+  return {
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify({
+          classification: "contract",
+          reason: "Supply contract.",
+          cnpjs: [cnpj],
+          customerName: null,
+          notes: [],
+          contract: {
+            number: `CF-${randomUUID()}`,
+            customerName: null,
+            customerCnpj: cnpj,
+            signingDate: "Recife, 10 de dezembro de 2025.",
+            start: null,
+            end: null,
+            term: "12 (doze) meses, contados da data de sua assinatura",
+            noticePeriod: "15 (quinze) dias",
+            paymentTerms: "boleto bancário em 28 dias",
+            minMonthlyVolume: "R$ 35.000,00",
+            renewal: null,
+            statesAutomaticRenewal: false,
+            amendments: [],
+          },
+        }),
+      },
+    ],
+  };
+}
+
+describe("a contract triage proposes the registration and stores nothing", () => {
+  it("answers a manager with the proposal, confirmed customer, and computed dates", async () => {
+    newModel();
+    const signInApp = buildApp(true);
+    const { authorization } = await signIn(signInApp, "MANAGER");
+    const customer = await newCustomer(null);
+    newModel(() => Promise.resolve(contractAnswer(customer.cnpj)));
+    const contractsBefore = await testDatabase.database.contract.count();
+    const app = buildApp(true);
+
+    const response = await triageAs(app, authorization);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      classification: "contract",
+      contractProposal: {
+        proposed: {
+          customer: {
+            outcome: "confirmed",
+            match: option(customer),
+            options: [],
+          },
+          startDate: "2025-12-10",
+          endDate: "2026-12-09",
+          noticeDays: 15,
+          noticeDeadline: "2026-11-24",
+          minVolumeCents: 3_500_000,
+        },
+      },
+    });
+    expect(await testDatabase.database.contract.count()).toBe(contractsBefore);
+  });
+
+  it("does not find another seller's customer as the contracting party", async () => {
+    newModel();
+    const signInApp = buildApp(true);
+    const { authorization } = await signIn(signInApp, "SELLER");
+    const hidden = await newCustomer((await newSeller()).id);
+    newModel(() => Promise.resolve(contractAnswer(hidden.cnpj)));
+    const app = buildApp(true);
+
+    const response = await triageAs(app, authorization);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      contractProposal: {
+        proposed: {
+          customer: { outcome: "not_found", match: null, options: [] },
+        },
+      },
+    });
+    expect(response.text).not.toContain(hidden.id);
+    expect(response.text).not.toContain(hidden.name);
+  });
+});

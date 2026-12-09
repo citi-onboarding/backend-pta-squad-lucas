@@ -94,6 +94,7 @@ model User {
   invitations     UserInvitation[]
   unreadDocuments UnreadDocument[]
   orderChanges    OrderStatusHistory[]
+  churnContacts   ChurnContact[]
 
   @@map("users")
 }
@@ -150,6 +151,7 @@ model Customer {
   receivables Receivable[]
   orders      Order[]
   contracts   Contract[]
+  churnContacts ChurnContact[]
 
   @@index([cnpj])
   @@index([sellerId])
@@ -400,6 +402,20 @@ model ChurnRisk {
 
   @@index([band])
   @@map("churn_risks")
+}
+
+model ChurnContact {
+  id           String   @id @default(uuid())
+  customerId   String   @map("customer_id")
+  recordedById String   @map("recorded_by_id")
+  contactedAt  DateTime @map("contacted_at")
+
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  recordedBy User     @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([customerId, contactedAt])
+  @@index([recordedById])
+  @@map("churn_contacts")
 }
 
 // ---------------------------------------------------------------------------
