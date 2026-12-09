@@ -38,6 +38,9 @@ function createDatabaseForRole(role: Role | null) {
     user: {
       findMany: vi.fn().mockResolvedValue([]),
     },
+    churnRisk: {
+      groupBy: vi.fn().mockResolvedValue([]),
+    },
   } as unknown as Database;
 }
 
@@ -99,4 +102,52 @@ describe("createApp /api/v1/dashboard/weekly-revenue role access", () => {
       });
     },
   );
+});
+
+describe("createApp /api/v1/dashboard/summary role access", () => {
+  it("answers 401 without credentials", async () => {
+    const response = await request(createTestApp(null)).get(
+      "/api/v1/dashboard/summary",
+    );
+    expect(response.status).toBe(401);
+  });
+
+  it.each(["FINANCE", "SELLER", "ADMIN"] as const)(
+    "answers 403 for %s role",
+    async (role) => {
+      const token = createSessionToken();
+      const response = await request(createTestApp(role))
+        .get("/api/v1/dashboard/summary")
+        .set("Authorization", `Bearer ${token}`);
+
+      expect(response.status).toBe(403);
+    },
+  );
+
+  it("answers 200 for MANAGER role with revenue, overdue, and churnRisk sections", async () => {
+    const token = createSessionToken();
+    const response = await request(createTestApp("MANAGER"))
+      .get("/api/v1/dashboard/summary")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      revenue: {
+        weekStart: "2026-11-16",
+        weekEnd: "2026-11-22",
+        totalCents: 0,
+        previousWeekCents: 0,
+        changePct: null,
+        bySeller: [],
+      },
+      overdue: {
+        customerCount: 0,
+        totalOverdueCents: 0,
+      },
+      churnRisk: {
+        highCount: 0,
+        mediumCount: 0,
+      },
+    });
+  });
 });

@@ -24,6 +24,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  await testDatabase.database.churnRisk.deleteMany();
   await testDatabase.database.historicalReceivable.deleteMany();
   await testDatabase.database.receivable.deleteMany();
   await testDatabase.database.customer.deleteMany();
@@ -162,6 +163,152 @@ describe("dashboard PostgreSQL integration (RN-17)", () => {
         { state: "CE", revenueCents: 250_000, sharePct: 50 },
         { state: "PE", revenueCents: 250_000, sharePct: 50 },
       ],
+    });
+  });
+
+  it("computes the consolidated manager summary from receivables, historical receivables, and churn_risks", async () => {
+    const { database } = testDatabase;
+
+    const patricia = await database.user.create({
+      data: userData({
+        name: "Patrícia Lins",
+        role: "SELLER",
+        erpSellerName: "Patrícia Lins",
+      }),
+    });
+
+    const customerA = await database.customer.create({
+      data: customerData({
+        erpId: "C0201",
+        name: "Cliente A",
+        state: "PE",
+        erpSellerName: "Patrícia Lins",
+        sellerId: patricia.id,
+      }),
+    });
+
+    const customerB = await database.customer.create({
+      data: customerData({
+        erpId: "C0202",
+        name: "Cliente B",
+        state: "CE",
+        erpSellerName: "Juliana Freitas",
+        sellerId: null,
+      }),
+    });
+
+    // Reference date: 2026-11-19 (Thursday of 2026-11-16..2026-11-22)
+    await database.receivable.createMany({
+      data: [
+        // Previous week revenue (paid, not overdue)
+        receivableData({
+          erpId: 990_001,
+          customerId: customerA.id,
+          amountCents: 200_000,
+          issuedAt: new Date("2026-11-10T00:00:00.000Z"),
+          dueDate: new Date("2026-11-12T00:00:00.000Z"),
+          paidAt: new Date("2026-11-12T00:00:00.000Z"),
+          status: "PAID",
+        }),
+        // Current week revenue + overdue unpaid (customer A, title 1)
+        receivableData({
+          erpId: 990_002,
+          customerId: customerA.id,
+          amountCents: 150_000,
+          issuedAt: new Date("2026-11-17T00:00:00.000Z"),
+          dueDate: new Date("2026-11-18T00:00:00.000Z"),
+          paidAt: null,
+          status: "OVERDUE",
+        }),
+        // Older overdue unpaid (customer A, title 2 -> same distinct customer)
+        receivableData({
+          erpId: 990_003,
+          customerId: customerA.id,
+          amountCents: 50_000,
+          issuedAt: new Date("2026-10-15T00:00:00.000Z"),
+          dueDate: new Date("2026-11-01T00:00:00.000Z"),
+          paidAt: null,
+          status: "OVERDUE",
+        }),
+        // Current week revenue + due today (NOT overdue)
+        receivableData({
+          erpId: 990_004,
+          customerId: customerB.id,
+          amountCents: 100_000,
+          issuedAt: new Date("2026-11-18T00:00:00.000Z"),
+          dueDate: new Date("2026-11-19T00:00:00.000Z"),
+          paidAt: null,
+          status: "OPEN",
+        }),
+      ],
+    });
+
+    await database.churnRisk.createMany({
+      data: [
+        {
+          customerCode: "C0201",
+          band: "HIGH",
+          probability: 0.88,
+          mainReason: "Sem pedido há 45 dias",
+          snapshotMonth: "2026-11",
+          calculatedAt: new Date("2026-11-18T03:00:00.000Z"),
+        },
+        {
+          customerCode: "C0202",
+          band: "MEDIUM",
+          probability: 0.55,
+          mainReason: "Queda de volume",
+          snapshotMonth: "2026-11",
+          calculatedAt: new Date("2026-11-18T03:00:00.000Z"),
+        },
+        {
+          customerCode: "C0203",
+          band: "LOW",
+          probability: 0.12,
+          mainReason: "Compra regular",
+          snapshotMonth: "2026-11",
+          calculatedAt: new Date("2026-11-18T03:00:00.000Z"),
+        },
+      ],
+    });
+
+    const service = createDashboardService({
+      repository: new PrismaDashboardRepository(database),
+      now: () => new Date("2026-11-19T15:00:00.000Z"),
+    });
+
+    const summary = await service.getSummary();
+
+    expect(summary).toEqual({
+      revenue: {
+        weekStart: "2026-11-16",
+        weekEnd: "2026-11-22",
+        totalCents: 250_000,
+        previousWeekCents: 200_000,
+        changePct: 25,
+        bySeller: [
+          {
+            sellerId: patricia.id,
+            sellerName: "Patrícia Lins",
+            revenueCents: 150_000,
+            sharePct: 60,
+          },
+          {
+            sellerId: "Juliana Freitas",
+            sellerName: "Juliana Freitas",
+            revenueCents: 100_000,
+            sharePct: 40,
+          },
+        ],
+      },
+      overdue: {
+        customerCount: 1,
+        totalOverdueCents: 200_000,
+      },
+      churnRisk: {
+        highCount: 1,
+        mediumCount: 1,
+      },
     });
   });
 });
