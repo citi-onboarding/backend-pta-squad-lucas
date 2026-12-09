@@ -3426,7 +3426,7 @@
         "tags": [
           "Customers"
         ],
-        "summary": "List customers, or search them by name, customer code or CNPJ",
+        "summary": "List customers, or search them by part of the name or by the start of the customer code or CNPJ",
         "security": [
           {
             "bearerAuth": []
@@ -3440,9 +3440,11 @@
             "schema": {
               "type": "string",
               "maxLength": 100,
-              "default": ""
+              "default": "",
+              "description": "Search text. Matches a customer whose name contains it, whose customer code starts with it (any case), or, when it is made only of digits and the CNPJ punctuation . / - and spaces, whose CNPJ digits start with its digits (at least 2). Empty lists the portfolio."
             },
             "required": false,
+            "description": "Search text. Matches a customer whose name contains it, whose customer code starts with it (any case), or, when it is made only of digits and the CNPJ punctuation . / - and spaces, whose CNPJ digits start with its digits (at least 2). Empty lists the portfolio.",
             "name": "q",
             "in": "query"
           }

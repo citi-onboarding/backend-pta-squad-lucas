@@ -670,3 +670,96 @@ class TestAlreadyLostCustomerLabel:
             assert rows[("C0070", month)].churned_90d is None
         # Active again after Aug 15, then silent until the horizon ends.
         assert rows[("C0070", "2025-08")].churned_90d is True
+
+
+class TestErpInvoicedTitlesAreOrders:
+    """ERP titles carry the purchases made in the ERP since the spreadsheets ended (RN-17)."""
+
+    @staticmethod
+    def _erp_title(
+        title_id: int,
+        order_number: int,
+        issued_at: date,
+        amount_cents: int,
+        customer_code: str = "C0050",
+    ) -> ReceivableInput:
+        return ReceivableInput(
+            title_id=title_id,
+            customer_code=customer_code,
+            issued_at=issued_at,
+            due_date=issued_at,
+            paid_at=issued_at,
+            amount_cents=amount_cents,
+            status="PAID",
+            source="ERP",
+            order_number=order_number,
+        )
+
+    def test_an_erp_order_invoiced_after_the_spreadsheets_resets_the_recency(
+        self,
+    ) -> None:
+        customers = [CustomerRecord(customer_code="C0050", segment="Varejo")]
+        spreadsheet_order = HistoricalOrderItemInput(
+            order_number=7001,
+            customer_code="C0050",
+            order_date=date(2026, 9, 20),
+            total_cents=100_000,
+            status="INVOICED",
+        )
+
+        rows = compute_churn_features(
+            customers=customers,
+            historical_order_items=[spreadsheet_order],
+            erp_orders=[],
+            historical_receivables=[],
+            erp_receivables=[self._erp_title(90001, 7100, date(2026, 11, 10), 80_000)],
+            cutoff_date=date(2026, 12, 9),
+        )
+        december = _by_key(rows)[("C0050", "2026-12")]
+
+        assert december.days_since_last_order == 29  # 2026-12-09 - 2026-11-10
+        assert december.orders_last_3m == 1
+        assert december.revenue_last_3m_cents == 80_000
+
+    def test_the_installments_of_one_erp_order_are_one_purchase(self) -> None:
+        customers = [CustomerRecord(customer_code="C0050", segment="Varejo")]
+
+        rows = compute_churn_features(
+            customers=customers,
+            historical_order_items=[],
+            erp_orders=[],
+            historical_receivables=[],
+            erp_receivables=[
+                self._erp_title(90001, 7100, date(2026, 11, 10), 40_000),
+                self._erp_title(90002, 7100, date(2026, 11, 12), 40_000),
+            ],
+            cutoff_date=date(2026, 11, 30),
+        )
+        november = _by_key(rows)[("C0050", "2026-11")]
+
+        assert november.orders_last_3m == 1
+        assert november.revenue_last_3m_cents == 80_000
+        assert november.days_since_last_order == 20  # from the first issue, 11-10
+
+    def test_an_order_in_both_sources_counts_once_with_the_erp_values(self) -> None:
+        customers = [CustomerRecord(customer_code="C0050", segment="Varejo")]
+        spreadsheet_order = HistoricalOrderItemInput(
+            order_number=7100,
+            customer_code="C0050",
+            order_date=date(2026, 10, 5),
+            total_cents=99_000,
+            status="INVOICED",
+        )
+
+        rows = compute_churn_features(
+            customers=customers,
+            historical_order_items=[spreadsheet_order],
+            erp_orders=[],
+            historical_receivables=[],
+            erp_receivables=[self._erp_title(90001, 7100, date(2026, 10, 6), 80_000)],
+            cutoff_date=date(2026, 10, 31),
+        )
+        october = _by_key(rows)[("C0050", "2026-10")]
+
+        assert october.orders_last_3m == 1
+        assert october.revenue_last_3m_cents == 80_000

@@ -1,9 +1,8 @@
 name: Weekly Churn Risk Recalculation
 
+# Manual only: in production the Railway cron service of data/railway.json runs
+# the weekly recalculation next to the database (ADR-0019).
 on:
-  schedule:
-    # Runs every Monday at 06:00 UTC (03:00 America/Recife)
-    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 permissions:

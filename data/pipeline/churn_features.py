@@ -80,6 +80,8 @@ class ReceivableInput:
     amount_cents: int
     status: str
     source: str
+    # The ERP order the title bills; only ERP titles have it.
+    order_number: int | None = None
 
 
 @dataclass(frozen=True)
@@ -185,8 +187,15 @@ def generate_month_sequence(start_month: str, cutoff_date: date) -> list[str]:
 def unify_invoiced_orders(
     historical_items: Sequence[HistoricalOrderItemInput],
     erp_orders: Sequence[ErpOrderInput],
+    erp_titles: Sequence[ReceivableInput] = (),
 ) -> list[UnifiedOrder]:
-    """Combine historical invoiced items and approved/sent ERP orders without double counting."""
+    """Combine historical invoiced items, ERP-invoiced orders, and approved/sent portal
+    orders without double counting.
+
+    The spreadsheets end in September 2026; since October an issued ERP title is
+    what shows a purchase (RN-17). The titles of one ERP order are one purchase,
+    dated at its first issue and worth the sum of its titles.
+    """
     unified_by_key: dict[str, UnifiedOrder] = {}
 
     invoiced_rows = [
@@ -216,6 +225,21 @@ def unify_invoiced_orders(
             )
 
     # ERP records take precedence when an order number overlaps (RN-09).
+    titles_by_order: dict[tuple[int, str], list[ReceivableInput]] = {}
+    for title in erp_titles:
+        if title.order_number is not None:
+            titles_by_order.setdefault(
+                (title.order_number, title.customer_code), []
+            ).append(title)
+    for (order_number, customer_code), titles in titles_by_order.items():
+        key = f"ORD:{order_number}"
+        unified_by_key[key] = UnifiedOrder(
+            order_key=key,
+            customer_code=customer_code,
+            order_date=min(title.issued_at for title in titles),
+            total_cents=sum(title.amount_cents for title in titles),
+        )
+
     for erp_order in erp_orders:
         if erp_order.status not in INVOICED_ERP_ORDER_STATUSES:
             continue
@@ -379,7 +403,9 @@ def compute_churn_features(
     if not customers or not months:
         return []
 
-    unified_orders = unify_invoiced_orders(historical_order_items, erp_orders)
+    unified_orders = unify_invoiced_orders(
+        historical_order_items, erp_orders, erp_receivables
+    )
     unified_receivables = unify_receivables(historical_receivables, erp_receivables)
 
     orders_by_customer: dict[str, list[UnifiedOrder]] = {}
@@ -571,7 +597,8 @@ class PostgresChurnFeatureStore:
 
                 cur.execute(
                     """
-                    SELECT r.erp_id, c.erp_id, r.issued_at, r.due_date, r.paid_at, r.amount_cents, r.status::text
+                    SELECT r.erp_id, c.erp_id, r.issued_at, r.due_date, r.paid_at, r.amount_cents, r.status::text,
+                           r.erp_order_number
                     FROM receivables r
                     INNER JOIN customers c ON c.id = r.customer_id
                     """
@@ -586,6 +613,7 @@ class PostgresChurnFeatureStore:
                         amount_cents=int(r[5]),
                         status=str(r[6]),
                         source="ERP",
+                        order_number=int(r[7]),
                     )
                     for r in cur.fetchall()
                 ]
