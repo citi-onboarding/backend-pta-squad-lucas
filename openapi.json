@@ -7186,8 +7186,8 @@
         "tags": [
           "Document triage"
         ],
-        "summary": "Classify an uploaded PDF and propose its customer (sellers and managers only)",
-        "description": "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. For a contract it also proposes the registration: the values copied as written, the dates and amounts computed by code, and warnings. Nothing read from the document is saved; a manager saves a contract with POST /api/v1/contracts.",
+        "summary": "Classify an uploaded PDF, propose its customer and, for an order, a draft order proposal (sellers and managers only)",
+        "description": "Reads one PDF and answers its classification with a reason, the customer outcome decided by rules, the notes found in the document, and the steps taken. For a contract it also answers `contractProposal`: the values copied as written, the dates and amounts computed by code, and warnings; a manager saves a contract with POST /api/v1/contracts. For a purchase order it also answers `orderProposal`: the lines as written, linked to the catalog by code with a review status, the proposed items with the ERP price, and the customer alerts. Each proposal is `null` for any other document. Nothing read from the document is saved and the ERP is not called.",
         "security": [
           {
             "bearerAuth": []
@@ -7678,6 +7678,270 @@
                         "warnings"
                       ],
                       "additionalProperties": false
+                    },
+                    "orderProposal": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "lines": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "asWritten": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "quantity": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "unit": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "unitPrice": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "excerpt": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "description",
+                                  "quantity",
+                                  "unit",
+                                  "unitPrice",
+                                  "excerpt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "linked",
+                                  "needs_choice",
+                                  "not_found",
+                                  "inactive_product",
+                                  "unit_mismatch",
+                                  "invalid_quantity"
+                                ]
+                              },
+                              "quantity": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "printedUnitPriceCents": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "priceDiffers": {
+                                "type": "boolean"
+                              },
+                              "candidates": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "productId": {
+                                      "type": "string"
+                                    },
+                                    "erpId": {
+                                      "type": "string"
+                                    },
+                                    "description": {
+                                      "type": "string"
+                                    },
+                                    "unit": {
+                                      "type": "string"
+                                    },
+                                    "listPriceCents": {
+                                      "type": "integer"
+                                    },
+                                    "active": {
+                                      "type": "boolean"
+                                    },
+                                    "unitMatches": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "productId",
+                                    "erpId",
+                                    "description",
+                                    "unit",
+                                    "listPriceCents",
+                                    "active",
+                                    "unitMatches"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "asWritten",
+                              "status",
+                              "quantity",
+                              "printedUnitPriceCents",
+                              "priceDiffers",
+                              "candidates"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "productId": {
+                                "type": "string"
+                              },
+                              "erpId": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "unit": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "integer"
+                              },
+                              "listPriceCents": {
+                                "type": "integer"
+                              },
+                              "subtotalCents": {
+                                "type": "integer"
+                              },
+                              "lineIndexes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer"
+                                }
+                              },
+                              "needsSumConfirmation": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "productId",
+                              "erpId",
+                              "description",
+                              "unit",
+                              "quantity",
+                              "listPriceCents",
+                              "subtotalCents",
+                              "lineIndexes",
+                              "needsSumConfirmation"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "proposedTotalCents": {
+                          "type": "integer"
+                        },
+                        "customerChecks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "customerId": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "availableCreditCents": {
+                                "type": "integer"
+                              },
+                              "overdueCount": {
+                                "type": "integer"
+                              },
+                              "overdueTotalCents": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "customerId",
+                              "status",
+                              "availableCreditCents",
+                              "overdueCount",
+                              "overdueTotalCents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "alerts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "customer_not_active",
+                                  "over_credit_limit",
+                                  "overdue_receivables",
+                                  "inactive_product",
+                                  "price_differs",
+                                  "too_many_items",
+                                  "catalog_incomplete"
+                                ]
+                              },
+                              "customerId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lineIndex": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "customerId",
+                              "lineIndex"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "lines",
+                        "items",
+                        "proposedTotalCents",
+                        "customerChecks",
+                        "alerts"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -7686,7 +7950,8 @@
                     "customer",
                     "notes",
                     "steps",
-                    "contractProposal"
+                    "contractProposal",
+                    "orderProposal"
                   ],
                   "additionalProperties": false
                 }

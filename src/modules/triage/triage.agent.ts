@@ -9,8 +9,14 @@ import { contractReadingAnswerSchema } from "./triage.schemas.js";
 import {
   safeToolName,
   type ToolDefinition,
+  type TriageReadRepository,
   type TriageTools,
 } from "./triage.tools.js";
+import {
+  buildOrderProposal,
+  orderLineReadingSchema,
+  type OrderProposal,
+} from "./triage-order-draft.js";
 import {
   decideCustomer,
   type CustomerDecision,
@@ -82,6 +88,7 @@ export interface TriageResult {
   notes: string[];
   steps: TriageStep[];
   contractProposal: ContractProposal | null;
+  orderProposal: OrderProposal | null;
 }
 
 // Thrown by a model client when the provider says the PDF itself cannot be read
@@ -105,12 +112,20 @@ export interface TriageAgentParams {
   model: AgentModelClient;
   tools: TriageTools;
   customers: CustomerLookup;
+  // The reads that build the order proposal. Their data never goes to the model.
+  orderReads: Pick<TriageReadRepository, "listCatalog" | "readCustomerChecks">;
+  now: () => Date;
   timeoutMs?: number;
 }
 
 // What the model may answer. Unknown fields are dropped. The model only reports
 // what the document says; it never states a customer decision.
-const finalAnswerSchema = z
+const MAX_ORDER_LINES = 100;
+
+// The order reading is checked apart, and only for an order: for any other
+// classification the model's `order` is ignored, even when malformed. The
+// contract reading is required for a contract (S3-04).
+const baseAnswerSchema = z
   .object({
     classification: z.enum(["order", "contract", "other"]),
     reason: z.string().trim().min(1),
@@ -118,16 +133,29 @@ const finalAnswerSchema = z
     customerName: z.string().nullable(),
     notes: z.array(z.string()),
     contract: contractReadingAnswerSchema.nullish(),
+    order: z.unknown().optional(),
   })
   .refine((answer) => answer.classification !== "contract" || answer.contract, {
     path: ["contract"],
     message: "Required for a contract.",
   });
 
-type FinalAnswer = z.infer<typeof finalAnswerSchema>;
+const orderReadingSchema = z.object({
+  lines: z.array(orderLineReadingSchema).max(MAX_ORDER_LINES),
+});
+
+interface FinalAnswer {
+  classification: "order" | "contract" | "other";
+  reason: string;
+  cnpjs: string[];
+  customerName: string | null;
+  notes: string[];
+  contract: z.infer<typeof contractReadingAnswerSchema> | null;
+  order: z.infer<typeof orderReadingSchema> | null;
+}
 
 const ANSWER_SHAPE =
-  "Reply with only one JSON object with the fields classification, reason, cnpjs, customerName, and notes, and, for a contract, the field contract.";
+  "Reply with only one JSON object with the fields classification, reason, cnpjs, customerName, and notes, and, for a contract, the field contract, and for an order also order.lines.";
 
 type ParsedAnswer =
   { ok: true; answer: FinalAnswer } | { ok: false; feedback: string };
@@ -144,17 +172,37 @@ function parseFinalAnswer(text: string): ParsedAnswer {
     };
   }
 
-  const parsed = finalAnswerSchema.safeParse(json);
-  if (parsed.success) {
-    return { ok: true, answer: parsed.data };
+  const base = baseAnswerSchema.safeParse(json);
+  const order =
+    base.success && base.data.classification === "order"
+      ? orderReadingSchema.safeParse(base.data.order)
+      : null;
+
+  if (base.success && (order === null || order.success)) {
+    const { classification, reason, cnpjs, customerName, notes, contract } =
+      base.data;
+    return {
+      ok: true,
+      answer: {
+        classification,
+        reason,
+        cnpjs,
+        customerName,
+        notes,
+        contract: contract ?? null,
+        order: order?.data ?? null,
+      },
+    };
   }
 
+  const paths = [
+    ...(base.success ? [] : base.error.issues.map((issue) => issue.path)),
+    ...(order === null || order.success
+      ? []
+      : order.error.issues.map((issue) => ["order", ...issue.path])),
+  ];
   const fields = [
-    ...new Set(
-      parsed.error.issues.map(
-        (issue) => issue.path.join(".") || "the answer itself",
-      ),
-    ),
+    ...new Set(paths.map((path) => path.join(".") || "the answer itself")),
   ].join(", ");
   return {
     ok: false,
@@ -177,6 +225,42 @@ function customerConclusion(decision: CustomerDecision): string {
     case "not_found":
       return "Nenhum cliente foi encontrado.";
   }
+}
+
+function orderConclusion(proposal: OrderProposal): string {
+  const read = proposal.lines.length;
+  const linked = proposal.lines.filter((line) => line.status === "linked");
+  return `Pedido com ${String(read)} linha(s) lida(s): ${String(linked.length)} ligada(s) ao catálogo e ${String(read - linked.length)} para revisão.`;
+}
+
+// Builds the order proposal from the lines as written, the catalog, and the
+// checks of the customers the decision points to, and adds its counts step.
+async function proposeOrder(
+  params: TriageAgentParams,
+  order: FinalAnswer["order"],
+  customer: CustomerDecision,
+  steps: TriageStep[],
+  signal: AbortSignal,
+): Promise<OrderProposal> {
+  const customerIds =
+    customer.match === null
+      ? customer.options.map((option) => option.id)
+      : [customer.match.id];
+  const [catalog, customerChecks] = await untilAborted(
+    Promise.all([
+      params.orderReads.listCatalog(),
+      params.orderReads.readCustomerChecks(customerIds),
+    ]),
+    signal,
+  );
+  const proposal = buildOrderProposal(
+    { lines: order?.lines ?? [] },
+    catalog,
+    customerChecks,
+    params.now(),
+  );
+  steps.push({ kind: "conclusion", description: orderConclusion(proposal) });
+  return proposal;
 }
 
 // Stops waiting for work that does not honor the deadline (a stuck tool or
@@ -326,6 +410,10 @@ async function runLoop(
         },
         { kind: "conclusion", description: customerConclusion(customer) },
       );
+      const orderProposal =
+        answer.classification === "order"
+          ? await proposeOrder(params, answer.order, customer, steps, signal)
+          : null;
       // A result that became ready only after the deadline is never returned.
       signal.throwIfAborted();
       return {
@@ -334,6 +422,7 @@ async function runLoop(
         customer,
         notes: answer.notes,
         steps,
+        orderProposal,
         contractProposal,
       };
     }

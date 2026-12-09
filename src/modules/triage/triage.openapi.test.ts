@@ -125,10 +125,63 @@ describe("document triage OpenAPI contract", () => {
     expect(committed).toContain('"amendment_order_uncertain"');
   });
 
-  it("documents no credit, overdue, or contract status in the result", () => {
+  it("documents the order proposal, with its lines, items, total, customer checks, and alerts", () => {
     const success = JSON.stringify(responseOf("200"));
 
-    expect(success).not.toMatch(/credit|overdue|noticeStatus/i);
+    for (const value of [
+      "orderProposal",
+      "asWritten",
+      "candidates",
+      "printedUnitPriceCents",
+      "priceDiffers",
+      "unitMatches",
+      "items",
+      "lineIndexes",
+      "needsSumConfirmation",
+      "proposedTotalCents",
+      "customerChecks",
+      "availableCreditCents",
+      "overdueCount",
+      "alerts",
+      "linked",
+      "needs_choice",
+      "not_found",
+      "inactive_product",
+      "unit_mismatch",
+      "invalid_quantity",
+      "customer_not_active",
+      "over_credit_limit",
+      "overdue_receivables",
+      "price_differs",
+    ]) {
+      expect(success).toContain(`"${value}"`);
+    }
+  });
+
+  it("documents no credit, overdue, or contract status outside the order proposal", () => {
+    const response = responseOf("200") as {
+      content: {
+        "application/json": {
+          schema: { properties: Record<string, unknown> };
+        };
+      };
+    };
+    const outside = {
+      ...response.content["application/json"].schema.properties,
+    };
+    const contractProposal = JSON.stringify(outside.contractProposal);
+    delete outside.orderProposal;
+    delete outside.contractProposal;
+
+    expect(Object.keys(outside).sort()).toEqual([
+      "classification",
+      "customer",
+      "notes",
+      "reason",
+      "steps",
+    ]);
+    expect(JSON.stringify(outside)).not.toMatch(/credit|overdue|noticeStatus/i);
+    expect(contractProposal).not.toMatch(/credit|overdue|noticeStatus/i);
   });
 
   it("never mentions the model key or any secret", () => {
@@ -157,6 +210,16 @@ describe("document triage OpenAPI contract", () => {
       "503",
       "504",
     ]);
+  });
+
+  it("has the order proposal in the committed openapi.json", () => {
+    const committed = readFileSync(
+      new URL("../../../openapi.json", import.meta.url),
+      "utf8",
+    );
+
+    expect(committed).toContain('"orderProposal"');
+    expect(committed).toContain('"customerChecks"');
   });
 
   it.each(["generate-openapi.ts", "check-openapi.ts"])(

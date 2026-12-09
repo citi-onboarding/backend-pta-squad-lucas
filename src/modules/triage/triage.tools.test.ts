@@ -78,11 +78,16 @@ function fakeRepository(rows: { count?: number } = {}) {
     listReceivables: many(receivableRow),
     listProducts: many(productRow),
     listContracts: many(contractRow),
+    listCatalog: vi.fn(() => Promise.resolve([])),
+    readCustomerChecks: vi.fn(() => Promise.resolve([])),
   } satisfies TriageReadRepository;
 }
 
 // One valid call per tool, used by the tests that treat all tools alike.
-const validCalls: [string, unknown, keyof TriageReadRepository][] = [
+type ToolReadMethod =
+  "findCustomers" | "listReceivables" | "listProducts" | "listContracts";
+
+const validCalls: [string, unknown, ToolReadMethod][] = [
   ["find_customer", { name: "Alfa" }, "findCustomers"],
   ["list_receivables", { customerId: "cus-1" }, "listReceivables"],
   ["list_products", { search: "rice" }, "listProducts"],

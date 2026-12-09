@@ -14,6 +14,10 @@ import {
   type TriageReadRepository,
 } from "./triage.tools.js";
 import type {
+  CatalogProduct,
+  CustomerForProposal,
+} from "./triage-order-draft.js";
+import type {
   CustomerLookup,
   CustomerRecord,
 } from "./triage-customer-decision.js";
@@ -96,6 +100,7 @@ function answer(overrides: Record<string, unknown> = {}): ModelResponse {
       cnpjs: [validCnpj],
       customerName: null,
       notes: [],
+      order: { lines: [] },
       ...overrides,
     }),
   );
@@ -187,6 +192,10 @@ function fakeRepository() {
     ),
     listProducts: vi.fn(() => Promise.resolve([])),
     listContracts: vi.fn(() => Promise.resolve([])),
+    listCatalog: vi.fn((): Promise<CatalogProduct[]> => Promise.resolve([])),
+    readCustomerChecks: vi.fn((): Promise<CustomerForProposal[]> =>
+      Promise.resolve([]),
+    ),
   } satisfies TriageReadRepository;
 }
 
@@ -198,18 +207,27 @@ function directory(customers: CustomerRecord[]): CustomerLookup {
   };
 }
 
+const TODAY = new Date("2026-12-07T15:00:00Z");
+
 function run(
   model: ScriptedModel,
   options: {
     customers?: CustomerRecord[];
     repository?: ReturnType<typeof fakeRepository>;
+    now?: Date;
   } = {},
 ) {
+  const repository = options.repository ?? fakeRepository();
   return runTriageAgent({
     pdf,
     model: model.client,
-    tools: createTriageTools(options.repository ?? fakeRepository()),
+    tools: createTriageTools(repository),
     customers: directory(options.customers ?? [alfa, salgueiro]),
+    orderReads: {
+      listCatalog: repository.listCatalog,
+      readCustomerChecks: repository.readCustomerChecks,
+    },
+    now: () => options.now ?? TODAY,
   });
 }
 
@@ -319,7 +337,7 @@ describe("the result of a valid answer", () => {
     },
   );
 
-  it("returns exactly classification, reason, customer, notes, steps and contractProposal", async () => {
+  it("returns exactly classification, reason, customer, notes, steps, contractProposal and orderProposal", async () => {
     const result = await run(scriptedModel([answer()]));
 
     expect(Object.keys(result).sort()).toEqual([
@@ -327,6 +345,7 @@ describe("the result of a valid answer", () => {
       "contractProposal",
       "customer",
       "notes",
+      "orderProposal",
       "reason",
       "steps",
     ]);
@@ -625,7 +644,7 @@ describe("the step by step", () => {
     const model = scriptedModel([
       usingTools(toolCall("t1", "find_customer", { name: "Alfa" })),
       usingTools(toolCall("t2", "list_receivables", { customerId: "cus-1" })),
-      answer(),
+      answer({ classification: "other" }),
     ]);
 
     const result = await run(model);
@@ -642,7 +661,9 @@ describe("the step by step", () => {
   });
 
   it("lists no query when the agent answers without tools", async () => {
-    const result = await run(scriptedModel([answer()]));
+    const result = await run(
+      scriptedModel([answer({ classification: "other" })]),
+    );
 
     expect(result.steps.map((step) => step.kind)).toEqual([
       "read",
@@ -707,7 +728,9 @@ describe("the step by step", () => {
   ])(
     "describes the customer outcome %s by what the rules decided",
     async (_outcome, overrides, expected, notExpected) => {
-      const result = await run(scriptedModel([answer(overrides)]));
+      const result = await run(
+        scriptedModel([answer({ classification: "other", ...overrides })]),
+      );
 
       const conclusions = result.steps.filter(
         (step) => step.kind === "conclusion",
@@ -812,6 +835,8 @@ describe("the 60 second limit", () => {
       model: model.client,
       tools: createTriageTools(fakeRepository()),
       customers: lateLookup,
+      orderReads: fakeRepository(),
+      now: () => TODAY,
     });
     const assertion = expect(promise).rejects.toMatchObject({
       code: "deadline_exceeded",
@@ -842,6 +867,8 @@ describe("the 60 second limit", () => {
       model: model.client,
       tools: createTriageTools(fakeRepository()),
       customers: slowButFinishing,
+      orderReads: fakeRepository(),
+      now: () => TODAY,
     });
     const assertion = expect(promise).rejects.toMatchObject({
       code: "deadline_exceeded",
@@ -1045,5 +1072,440 @@ describe("the contract proposal", () => {
       "conclusion",
       "conclusion",
     ]);
+  });
+});
+
+// ---- the order proposal (S3-02) ----
+
+const catalog: CatalogProduct[] = [
+  {
+    id: "prod-14",
+    erpId: "P00014",
+    description: "Disjuntor DIN monopolar 16A",
+    unit: "UN",
+    listPriceCents: 1890,
+    active: true,
+  },
+  {
+    id: "prod-50",
+    erpId: "P00050",
+    description: "Interruptor paralelo",
+    unit: "UN",
+    listPriceCents: 1200,
+    active: false,
+  },
+  {
+    id: "prod-secret",
+    erpId: "P09999",
+    description: "UNIQUE-CATALOG-MARKER",
+    unit: "UN",
+    listPriceCents: 424242,
+    active: true,
+  },
+];
+
+function checksFor(id: string, dueDates: string[]): CustomerForProposal {
+  return {
+    id,
+    status: "ACTIVE",
+    creditLimitCents: 7_777_777,
+    receivables: dueDates.map((dueDate) => ({
+      amountCents: 5000,
+      status: "OPEN" as const,
+      dueDate: new Date(dueDate),
+    })),
+  };
+}
+
+function orderLine(overrides: Record<string, unknown> = {}) {
+  return {
+    code: "P00014",
+    description: "Disjuntor DIN monopolar 16A",
+    quantity: "50",
+    unit: "UN",
+    unitPrice: "R$ 18,90",
+    excerpt: "P00014 Disjuntor DIN monopolar 16A 50 UN R$ 18,90",
+    ...overrides,
+  };
+}
+
+function orderAnswer(
+  lines: unknown[],
+  overrides: Record<string, unknown> = {},
+): ModelResponse {
+  // A contract answer must carry its reading since S3-04.
+  const contract =
+    overrides.classification === "contract" ? { contract: ipojuca() } : {};
+  return answer({ order: { lines }, ...contract, ...overrides });
+}
+
+function repositoryWithCatalog() {
+  const repository = fakeRepository();
+  repository.listCatalog.mockResolvedValue(catalog);
+  return repository;
+}
+
+describe("the order proposal in the result", () => {
+  it("builds the proposal of an order from the catalog and the customer reads, with the injected clock", async () => {
+    const repository = repositoryWithCatalog();
+    // 01:30 UTC of the 8th is 22:30 of the 7th in Recife: only the 6th is overdue.
+    repository.readCustomerChecks.mockResolvedValue([
+      checksFor("cus-1", ["2026-12-06", "2026-12-07"]),
+    ]);
+    const model = scriptedModel([orderAnswer([orderLine()])]);
+
+    const result = await run(model, {
+      repository,
+      now: new Date("2026-12-08T01:30:00Z"),
+    });
+
+    expect(repository.readCustomerChecks).toHaveBeenCalledWith(["cus-1"]);
+    expect(result.orderProposal).toMatchObject({
+      lines: [
+        {
+          asWritten: orderLine(),
+          status: "linked",
+          quantity: 50,
+          printedUnitPriceCents: 1890,
+          priceDiffers: false,
+        },
+      ],
+      items: [{ erpId: "P00014", quantity: 50, subtotalCents: 94500 }],
+      proposedTotalCents: 94500,
+      customerChecks: [
+        { customerId: "cus-1", overdueCount: 1, overdueTotalCents: 5000 },
+      ],
+      alerts: [
+        { code: "overdue_receivables", customerId: "cus-1", lineIndex: null },
+      ],
+    });
+  });
+
+  it("checks every option, in the order of the decision, when a person must choose the customer", async () => {
+    const repository = repositoryWithCatalog();
+    const model = scriptedModel([
+      orderAnswer([orderLine()], { cnpjs: [], customerName: "a" }),
+    ]);
+
+    const result = await run(model, { repository });
+
+    expect(result.customer.outcome).toBe("needs_choice");
+    expect(repository.readCustomerChecks).toHaveBeenCalledWith([
+      "cus-1",
+      "cus-2",
+    ]);
+  });
+
+  it("has no customer check when no customer is found", async () => {
+    const repository = repositoryWithCatalog();
+    const model = scriptedModel([
+      orderAnswer([orderLine()], { cnpjs: [], customerName: null }),
+    ]);
+
+    const result = await run(model, { repository });
+
+    expect(result.orderProposal?.customerChecks).toEqual([]);
+    expect(result.orderProposal?.lines).toHaveLength(1);
+  });
+
+  it("gives an order without readable lines an empty proposal", async () => {
+    const result = await run(scriptedModel([orderAnswer([])]), {
+      repository: repositoryWithCatalog(),
+    });
+
+    expect(result.orderProposal).toMatchObject({
+      lines: [],
+      items: [],
+      proposedTotalCents: 0,
+    });
+  });
+
+  it.each(["contract", "other"] as const)(
+    "gives a %s no proposal even when the model sends order lines",
+    async (classification) => {
+      const repository = repositoryWithCatalog();
+      const model = scriptedModel([
+        orderAnswer([orderLine()], { classification }),
+      ]);
+
+      const result = await run(model, { repository });
+
+      expect(result.classification).toBe(classification);
+      expect(result.orderProposal).toBeNull();
+      expect(result).not.toHaveProperty("order");
+    },
+  );
+
+  it("lists the same steps for a document that is not an order", async () => {
+    const result = await run(
+      scriptedModel([orderAnswer([orderLine()], { classification: "other" })]),
+    );
+
+    expect(result.steps.map((step) => step.kind)).toEqual([
+      "read",
+      "conclusion",
+      "conclusion",
+    ]);
+  });
+});
+
+describe("the order lines in the final answer are validated", () => {
+  const SECRET = "SECRET-LINE-TEXT";
+
+  it.each([
+    ["no order field", answer({ order: undefined })],
+    ["an order without the lines field", answer({ order: {} })],
+    ["101 lines", orderAnswer(Array.from({ length: 101 }, () => orderLine()))],
+    [
+      "a code of 501 characters",
+      orderAnswer([orderLine({ code: SECRET + "x".repeat(501) })]),
+    ],
+    [
+      "a description of 501 characters",
+      orderAnswer([orderLine({ description: SECRET + "x".repeat(501) })]),
+    ],
+    [
+      "a quantity of 501 characters",
+      orderAnswer([orderLine({ quantity: SECRET + "x".repeat(501) })]),
+    ],
+    [
+      "a unit price of 501 characters",
+      orderAnswer([orderLine({ unitPrice: SECRET + "x".repeat(501) })]),
+    ],
+    [
+      "an excerpt of 501 characters",
+      orderAnswer([orderLine({ excerpt: SECRET + "x".repeat(501) })]),
+    ],
+    ["an empty description", orderAnswer([orderLine({ description: "" })])],
+    ["an empty excerpt", orderAnswer([orderLine({ excerpt: "" })])],
+    ["a quantity that is not text", orderAnswer([orderLine({ quantity: 50 })])],
+    [
+      "a missing unit price field",
+      orderAnswer([orderLine({ unitPrice: undefined })]),
+    ],
+  ])(
+    "sends %s back with feedback that names the field and repeats no content",
+    async (_label, invalid) => {
+      const model = scriptedModel([invalid, orderAnswer([orderLine()])]);
+
+      const result = await run(model, { repository: repositoryWithCatalog() });
+
+      expect(model.requests).toHaveLength(2);
+      expect(result.orderProposal?.lines).toHaveLength(1);
+      const feedback = textOf(requestAt(model, 1));
+      expect(feedback).toContain("order");
+      expect(feedback).not.toContain(SECRET);
+    },
+  );
+
+  it.each([
+    [
+      "contract",
+      "101 order lines",
+      orderAnswer(
+        Array.from({ length: 101 }, () => orderLine()),
+        { classification: "contract" },
+      ),
+    ],
+    [
+      "other",
+      "an order line with an empty description",
+      orderAnswer([orderLine({ description: "" })], {
+        classification: "other",
+      }),
+    ],
+    [
+      "other",
+      "an order that is not an object",
+      answer({ classification: "other", order: "garbage" }),
+    ],
+  ])(
+    "ignores malformed order lines on a %s answer (%s): one turn, no proposal",
+    async (classification, _label, malformed) => {
+      const model = scriptedModel([malformed]);
+
+      const result = await run(model, { repository: repositoryWithCatalog() });
+
+      expect(model.requests).toHaveLength(1);
+      expect(result.classification).toBe(classification);
+      expect(result.orderProposal).toBeNull();
+    },
+  );
+
+  it("accepts a line that states no code, quantity, unit, or price, as null", async () => {
+    const result = await run(
+      scriptedModel([
+        orderAnswer([
+          orderLine({
+            code: null,
+            quantity: null,
+            unit: null,
+            unitPrice: null,
+          }),
+        ]),
+      ]),
+      { repository: repositoryWithCatalog() },
+    );
+
+    expect(result.orderProposal?.lines[0]?.asWritten).toEqual(
+      orderLine({ code: null, quantity: null, unit: null, unitPrice: null }),
+    );
+  });
+
+  it("accepts exactly 100 lines and texts of exactly 500 characters", async () => {
+    const lines = Array.from({ length: 100 }, () =>
+      orderLine({ excerpt: "x".repeat(500) }),
+    );
+    const model = scriptedModel([orderAnswer(lines)]);
+
+    const result = await run(model, { repository: repositoryWithCatalog() });
+
+    expect(model.requests).toHaveLength(1);
+    expect(result.orderProposal?.lines).toHaveLength(100);
+  });
+});
+
+describe("the last step of an order states only counts", () => {
+  it("counts the lines read, linked, and left for review, with no line content", async () => {
+    const lines = [
+      orderLine({ quantity: "777", unitPrice: "R$ 123,45" }),
+      orderLine({ quantity: "778" }),
+      orderLine({ code: "P00050", quantity: "779" }),
+      orderLine({
+        code: null,
+        description: "SECRET-DESCRIPTION-NOT-IN-CATALOG",
+        quantity: "780",
+      }),
+      orderLine({ code: null, description: "SECRET-OTHER-LINE", unit: "kg" }),
+    ];
+    const model = scriptedModel([orderAnswer(lines)]);
+
+    const result = await run(model, { repository: repositoryWithCatalog() });
+
+    const last = result.steps.at(-1);
+    expect(last?.kind).toBe("conclusion");
+    // 5 read, 2 linked (the two P00014 lines), 3 left for review.
+    expect(last?.description).toContain("5");
+    expect(last?.description).toContain("2");
+    expect(last?.description).toContain("3");
+    for (const secret of [
+      "777",
+      "778",
+      "779",
+      "780",
+      "123,45",
+      "SECRET",
+      "P00014",
+      "Disjuntor",
+    ]) {
+      expect(last?.description).not.toContain(secret);
+    }
+    // The customer conclusion still comes right before it.
+    expect(result.steps.at(-2)?.description).toMatch(/cliente/i);
+  });
+
+  it("states zero lines for an order with none", async () => {
+    const result = await run(scriptedModel([orderAnswer([])]), {
+      repository: repositoryWithCatalog(),
+    });
+
+    expect(result.steps.at(-1)?.kind).toBe("conclusion");
+    expect(result.steps).toHaveLength(4);
+  });
+});
+
+describe("the proposal never reaches the model and changes nothing", () => {
+  it("never sends the catalog or the customer data to the model, and still offers only the four tools", async () => {
+    const repository = repositoryWithCatalog();
+    repository.readCustomerChecks.mockResolvedValue([
+      checksFor("cus-1", ["2026-12-01"]),
+    ]);
+    const model = scriptedModel([
+      usingTools(toolCall("t1", "list_products", { search: "rice" })),
+      orderAnswer([orderLine()]),
+    ]);
+
+    await run(model, { repository });
+
+    const everythingSent = JSON.stringify(model.requests);
+    for (const secret of ["UNIQUE-CATALOG-MARKER", "424242", "7777777"]) {
+      expect(everythingSent).not.toContain(secret);
+    }
+    for (const request of model.requests) {
+      expect(request.tools.map((tool) => tool.name).sort()).toEqual([
+        "find_customer",
+        "list_contracts",
+        "list_products",
+        "list_receivables",
+      ]);
+    }
+  });
+
+  it("reads the catalog once and only for an order", async () => {
+    const order = repositoryWithCatalog();
+    await run(scriptedModel([orderAnswer([orderLine()])]), {
+      repository: order,
+    });
+    expect(order.listCatalog).toHaveBeenCalledTimes(1);
+
+    const contract = repositoryWithCatalog();
+    await run(
+      scriptedModel([
+        orderAnswer([orderLine()], { classification: "contract" }),
+      ]),
+      { repository: contract },
+    );
+    expect(contract.listCatalog).not.toHaveBeenCalled();
+    expect(contract.readCustomerChecks).not.toHaveBeenCalled();
+  });
+
+  it("lets a failure of the catalog read through, and passes no result", async () => {
+    const repository = repositoryWithCatalog();
+    repository.listCatalog.mockRejectedValue(new Error("database down"));
+
+    await expect(
+      run(scriptedModel([orderAnswer([orderLine()])]), { repository }),
+    ).rejects.toThrow("database down");
+  });
+
+  it("lets a failure of the customer checks read through", async () => {
+    const repository = repositoryWithCatalog();
+    repository.readCustomerChecks.mockRejectedValue(new Error("database down"));
+
+    await expect(
+      run(scriptedModel([orderAnswer([orderLine()])]), { repository }),
+    ).rejects.toThrow("database down");
+  });
+
+  it("fails with deadline_exceeded at 60 s when the catalog read never answers", async () => {
+    vi.useFakeTimers();
+    const repository = repositoryWithCatalog();
+    repository.listCatalog.mockReturnValue(new Promise(() => undefined));
+
+    const promise = run(scriptedModel([orderAnswer([orderLine()])]), {
+      repository,
+    });
+    const assertion = expect(promise).rejects.toMatchObject({
+      code: "deadline_exceeded",
+    });
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await assertion;
+  });
+});
+
+describe("the prompt asks for the order lines as written", () => {
+  it("asks for the lines copied exactly as written, the code only when printed, and the excerpt, with no conversion", async () => {
+    const model = scriptedModel([answer()]);
+
+    await run(model);
+
+    const system = requestAt(model, 0).system.toLowerCase();
+    expect(system).toContain("lines");
+    expect(system).toContain("exactly as written");
+    expect(system).toContain("excerpt");
+    expect(system).toContain("printed");
+    expect(system).toMatch(/do not (convert|complete|compute)/);
+    expect(system).toContain("unitprice");
   });
 });
