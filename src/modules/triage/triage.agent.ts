@@ -24,7 +24,7 @@ import {
 } from "./triage-customer-decision.js";
 
 const MAX_TURNS = 6;
-const DEFAULT_TIMEOUT_MS = 60_000;
+export const DEFAULT_TIMEOUT_MS = 60_000;
 
 export interface TextBlock {
   type: "text";
@@ -66,8 +66,15 @@ export interface ModelRequest {
   signal: AbortSignal;
 }
 
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export interface ModelResponse {
   content: (TextBlock | ToolUseBlock)[];
+  // Absent when a model client reports no count.
+  usage?: TokenUsage;
 }
 
 // The only thing the agent knows about the model provider. It must honor the
@@ -100,8 +107,20 @@ export class DocumentRejectedError extends Error {
   }
 }
 
+// Thrown by a model client for any other failure of the provider. The message is
+// fixed, so nothing the provider wrote travels with it.
+export class ProviderFailedError extends Error {
+  constructor() {
+    super("The model provider failed.");
+    this.name = "ProviderFailedError";
+  }
+}
+
 export class TriageAgentError extends Error {
-  constructor(public readonly code: "turns_exhausted" | "deadline_exceeded") {
+  constructor(
+    public readonly code:
+      "turns_exhausted" | "invalid_answer" | "deadline_exceeded",
+  ) {
     super(code);
     this.name = "TriageAgentError";
   }
@@ -359,6 +378,8 @@ async function runLoop(
     },
   ];
 
+  let previousAnswerInvalid = false;
+
   for (let turn = 0; turn < MAX_TURNS; turn += 1) {
     signal.throwIfAborted();
     const response = await params.model.createMessage({
@@ -373,6 +394,7 @@ async function runLoop(
     );
 
     if (calls.length > 0) {
+      previousAnswerInvalid = false;
       messages.push({ role: "assistant", content: response.content });
       const results = await executeToolCalls(
         params.tools,
@@ -426,6 +448,12 @@ async function runLoop(
         contractProposal,
       };
     }
+
+    // Two invalid answers in a row: another correction is not worth its cost.
+    if (previousAnswerInvalid) {
+      throw new TriageAgentError("invalid_answer");
+    }
+    previousAnswerInvalid = true;
 
     messages.push({
       role: "assistant",

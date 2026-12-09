@@ -415,6 +415,7 @@ export const ModelName = {
   ChurnRisk: 'ChurnRisk',
   ChurnContact: 'ChurnContact',
   UnreadDocument: 'UnreadDocument',
+  AgentRun: 'AgentRun',
   ExampleItem: 'ExampleItem'
 } as const
 
@@ -431,7 +432,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderStatusHistory" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "churnFeature" | "churnRisk" | "churnContact" | "unreadDocument" | "exampleItem"
+    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderStatusHistory" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "churnFeature" | "churnRisk" | "churnContact" | "unreadDocument" | "agentRun" | "exampleItem"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1767,6 +1768,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    AgentRun: {
+      payload: Prisma.$AgentRunPayload<ExtArgs>
+      fields: Prisma.AgentRunFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AgentRunFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AgentRunPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AgentRunFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AgentRunPayload>
+        }
+        findFirst: {
+          args: Prisma.AgentRunFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AgentRunPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AgentRunFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AgentRunPayload>
+        }
+        findMany: {
+          args: Prisma.AgentRunFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AgentRunPayload>[]
+        }
+        create: {
+          args: Prisma.AgentRunCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AgentRunPayload>
+        }
+        createMany: {
+          args: Prisma.AgentRunCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.AgentRunCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AgentRunPayload>[]
+        }
+        delete: {
+          args: Prisma.AgentRunDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AgentRunPayload>
+        }
+        update: {
+          args: Prisma.AgentRunUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AgentRunPayload>
+        }
+        deleteMany: {
+          args: Prisma.AgentRunDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AgentRunUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.AgentRunUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AgentRunPayload>[]
+        }
+        upsert: {
+          args: Prisma.AgentRunUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AgentRunPayload>
+        }
+        aggregate: {
+          args: Prisma.AgentRunAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAgentRun>
+        }
+        groupBy: {
+          args: Prisma.AgentRunGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AgentRunGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AgentRunCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AgentRunCountAggregateOutputType> | number
+        }
+      }
+    }
     ExampleItem: {
       payload: Prisma.$ExampleItemPayload<ExtArgs>
       fields: Prisma.ExampleItemFieldRefs
@@ -2166,6 +2241,24 @@ export const UnreadDocumentScalarFieldEnum = {
 export type UnreadDocumentScalarFieldEnum = (typeof UnreadDocumentScalarFieldEnum)[keyof typeof UnreadDocumentScalarFieldEnum]
 
 
+export const AgentRunScalarFieldEnum = {
+  id: 'id',
+  startedAt: 'startedAt',
+  documentType: 'documentType',
+  result: 'result',
+  toolsCalled: 'toolsCalled',
+  toolsRefused: 'toolsRefused',
+  durationMs: 'durationMs',
+  steps: 'steps',
+  documentSha256: 'documentSha256',
+  inputTokens: 'inputTokens',
+  outputTokens: 'outputTokens',
+  estimatedCostMicrocents: 'estimatedCostMicrocents'
+} as const
+
+export type AgentRunScalarFieldEnum = (typeof AgentRunScalarFieldEnum)[keyof typeof AgentRunScalarFieldEnum]
+
+
 export const ExampleItemScalarFieldEnum = {
   id: 'id',
   name: 'name',
@@ -2440,6 +2533,48 @@ export type EnumUnreadDocumentReasonFieldRefInput<$PrismaModel> = FieldRefInputT
 export type ListEnumUnreadDocumentReasonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'UnreadDocumentReason[]'>
     
 
+
+/**
+ * Reference to a field of type 'AgentRunDocumentType'
+ */
+export type EnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AgentRunDocumentType'>
+    
+
+
+/**
+ * Reference to a field of type 'AgentRunDocumentType[]'
+ */
+export type ListEnumAgentRunDocumentTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AgentRunDocumentType[]'>
+    
+
+
+/**
+ * Reference to a field of type 'AgentRunResult'
+ */
+export type EnumAgentRunResultFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AgentRunResult'>
+    
+
+
+/**
+ * Reference to a field of type 'AgentRunResult[]'
+ */
+export type ListEnumAgentRunResultFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AgentRunResult[]'>
+    
+
+
+/**
+ * Reference to a field of type 'BigInt'
+ */
+export type BigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt'>
+    
+
+
+/**
+ * Reference to a field of type 'BigInt[]'
+ */
+export type ListBigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt[]'>
+    
+
 /**
  * Batch Payload for updateMany & deleteMany & createMany
  */
@@ -2609,6 +2744,7 @@ export type GlobalOmitConfig = {
   churnRisk?: Prisma.ChurnRiskOmit
   churnContact?: Prisma.ChurnContactOmit
   unreadDocument?: Prisma.UnreadDocumentOmit
+  agentRun?: Prisma.AgentRunOmit
   exampleItem?: Prisma.ExampleItemOmit
 }
 

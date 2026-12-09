@@ -4,7 +4,15 @@ import type { AddressInfo } from "node:net";
 
 import type { Express } from "express";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import {
   contractData,
@@ -19,10 +27,11 @@ import {
 } from "../../tests/support/test-database.js";
 import { createTestEnvironment } from "../../tests/support/test-environment.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
-import type {
-  AgentModelClient,
-  ModelRequest,
-  ModelResponse,
+import {
+  ProviderFailedError,
+  type AgentModelClient,
+  type ModelRequest,
+  type ModelResponse,
 } from "../modules/triage/triage.agent.js";
 import { parseEnvironment } from "../shared/config/env.js";
 import { hashPassword } from "../shared/security/password.js";
@@ -887,6 +896,337 @@ describe("POST /api/v1/triage with the model configured by environment variables
     expect(response.text).not.toContain(KEY_SENTINEL);
     expect(await snapshot()).toEqual(before);
   });
+});
+
+describe("each triage through the app stores one agent run", () => {
+  interface RunRow {
+    document_type: string | null;
+    result: string;
+    tools_called: string[];
+    tools_refused: string[];
+    input_tokens: number;
+    output_tokens: number;
+    estimated_cost_microcents: bigint | null;
+  }
+
+  const PRICES = {
+    ANTHROPIC_INPUT_CENTS_PER_MILLION_TOKENS: 300,
+    ANTHROPIC_OUTPUT_CENTS_PER_MILLION_TOKENS: 1_500,
+  };
+
+  beforeEach(async () => {
+    // Guarded, so a missing table fails the test that needs it and not here.
+    await testDatabase.database.$executeRawUnsafe(
+      "DO $$ BEGIN IF to_regclass('agent_runs') IS NOT NULL THEN TRUNCATE agent_runs; END IF; END $$",
+    );
+  });
+
+  function buildRecordingApp(
+    options: { prices?: typeof PRICES; withModel?: boolean } = {},
+  ) {
+    const withModel = options.withModel ?? true;
+    return createApp({
+      database: testDatabase.database,
+      environment: createTestEnvironment({
+        DATABASE_URL: testDatabase.databaseUrl,
+        ...(withModel
+          ? { ANTHROPIC_API_KEY: KEY_SENTINEL, ANTHROPIC_MODEL: "test-model" }
+          : {}),
+        ...options.prices,
+      }),
+      erpSyncService: erpDouble(),
+      ...(withModel ? { triageModel: model } : {}),
+    });
+  }
+
+  function answeringWithUsage() {
+    return newModel(() =>
+      Promise.resolve({
+        ...answer(),
+        usage: { inputTokens: 3_700, outputTokens: 450 },
+      }),
+    );
+  }
+
+  function send(
+    app: Express,
+    authorization: string,
+    content: Buffer = validPdf,
+  ) {
+    return request(app)
+      .post("/api/v1/triage")
+      .set("authorization", authorization)
+      .attach("file", content, {
+        filename: "order.pdf",
+        contentType: "application/pdf",
+      });
+  }
+
+  function runRows() {
+    return testDatabase.database.$queryRaw<RunRow[]>`
+      SELECT document_type::text, result::text, tools_called, tools_refused,
+             input_tokens, output_tokens, estimated_cost_microcents
+      FROM agent_runs ORDER BY started_at`;
+  }
+
+  // Every table of the schema, so a write anywhere is seen.
+  async function rowCounts() {
+    const { database } = testDatabase;
+    const tables = await database.$queryRaw<{ name: string }[]>`
+      SELECT tablename::text AS name FROM pg_tables WHERE schemaname = 'public'`;
+    const counts: Record<string, number> = {};
+    for (const { name } of tables) {
+      const [row] = await database.$queryRawUnsafe<{ total: number }[]>(
+        `SELECT count(*)::int AS total FROM "${name}"`,
+      );
+      counts[name] = row?.total ?? 0;
+    }
+    return counts;
+  }
+
+  function newRows(
+    before: Record<string, number>,
+    after: Record<string, number>,
+  ) {
+    return Object.fromEntries(
+      Object.entries(after)
+        .map(([name, total]) => [name, total - (before[name] ?? 0)] as const)
+        .filter(([, added]) => added !== 0),
+    );
+  }
+
+  it("Successful triage stores nothing: exactly one run and no other new record, with its cost from the environment prices", async () => {
+    answeringWithUsage();
+    const app = buildRecordingApp({ prices: PRICES });
+    const { authorization } = await signIn(app, "MANAGER");
+    const before = await rowCounts();
+
+    const response = await send(app, authorization);
+
+    expect(response.status).toBe(200);
+    expect(newRows(before, await rowCounts())).toEqual({ agent_runs: 1 });
+    expect(await runRows()).toEqual([
+      {
+        document_type: "order",
+        result: "success",
+        tools_called: [],
+        tools_refused: [],
+        input_tokens: 3_700,
+        output_tokens: 450,
+        estimated_cost_microcents: 1_785_000n,
+      },
+    ]);
+  });
+
+  it("Prices not configured: the run is still saved, with no cost", async () => {
+    answeringWithUsage();
+    const app = buildRecordingApp();
+    const { authorization } = await signIn(app, "MANAGER");
+
+    const response = await send(app, authorization);
+
+    expect(response.status).toBe(200);
+    expect(await runRows()).toMatchObject([
+      {
+        result: "success",
+        input_tokens: 3_700,
+        output_tokens: 450,
+        estimated_cost_microcents: null,
+      },
+    ]);
+  });
+
+  it("Successful triage while the record cannot be saved: the same answer leaves, after the save was attempted", async () => {
+    const { database } = testDatabase;
+    answeringWithUsage();
+    const app = buildRecordingApp();
+    const { authorization } = await signIn(app, "MANAGER");
+    const expected = await send(app, authorization);
+    // A sequence keeps its value when the insert is rolled back, so it proves
+    // that the save was tried.
+    await database.$executeRawUnsafe("CREATE SEQUENCE agent_run_attempts");
+    await database.$executeRawUnsafe(
+      "CREATE FUNCTION fail_agent_run() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM nextval('agent_run_attempts'); RAISE EXCEPTION 'refused by the test'; END $$",
+    );
+    try {
+      await database.$executeRawUnsafe(
+        "CREATE TRIGGER fail_agent_run BEFORE INSERT ON agent_runs FOR EACH ROW EXECUTE FUNCTION fail_agent_run()",
+      );
+
+      const response = await send(app, authorization);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual(expected.body);
+      expect(
+        await database.$queryRaw`SELECT is_called, last_value FROM agent_run_attempts`,
+      ).toEqual([{ is_called: true, last_value: 1n }]);
+      expect(await runRows()).toHaveLength(1);
+    } finally {
+      await database.$executeRawUnsafe(
+        "DROP FUNCTION IF EXISTS fail_agent_run() CASCADE",
+      );
+      await database.$executeRawUnsafe("DROP SEQUENCE agent_run_attempts");
+    }
+  });
+
+  it("A run entry holds no document content: no stored field carries the file, its text, tool arguments, or the customer", async () => {
+    const text = "SENTINEL-DOCUMENT-TEXT";
+    const customer = await testDatabase.database.customer.create({
+      data: customerData({
+        name: "SENTINEL CUSTOMER LTDA",
+        cnpj: "61636375000137",
+      }),
+    });
+    const pdf = Buffer.from(`%PDF-1.4 ${text}`);
+    const replies: ModelResponse[] = [
+      {
+        content: [
+          {
+            type: "tool_use",
+            id: "t1",
+            name: "find_customer",
+            input: { cnpj: customer.cnpj, name: customer.name },
+          },
+          {
+            type: "tool_use",
+            id: "t2",
+            name: "export\u0000_document",
+            input: { content: text },
+          },
+        ],
+      },
+      {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              classification: "order",
+              reason: text,
+              cnpjs: [customer.cnpj],
+              customerName: customer.name,
+              notes: [text],
+            }),
+          },
+        ],
+      },
+    ];
+    newModel(() => Promise.resolve(replies.shift() ?? answer()));
+    const app = buildRecordingApp();
+    const { user, authorization } = await signIn(app, "MANAGER");
+
+    const response = await send(app, authorization, pdf);
+
+    expect(response.status).toBe(200);
+    const rows = await testDatabase.database.$queryRaw<
+      { stored: string }[]
+    >`SELECT row_to_json(agent_runs)::text AS stored FROM agent_runs`;
+    expect(rows).toHaveLength(1);
+    const stored = rows[0]?.stored ?? "";
+    expect(stored).toContain("export_document");
+    for (const secret of [
+      text,
+      pdf.toString("base64"),
+      customer.name,
+      customer.cnpj,
+      customer.id,
+      user.id,
+      user.email,
+      "order.pdf",
+    ]) {
+      expect(stored).not.toContain(secret);
+    }
+  });
+
+  it.each([
+    [
+      "Two invalid answers in a row",
+      502,
+      "invalid_answer",
+      () =>
+        Promise.resolve<ModelResponse>({
+          content: [{ type: "text", text: "not json" }],
+        }),
+    ],
+    [
+      "Provider unavailable",
+      502,
+      "provider_error",
+      () => Promise.reject(new ProviderFailedError()),
+    ],
+  ])(
+    "%s: the only new record is one run",
+    async (_scenario, status, result, behaviour) => {
+      newModel(behaviour);
+      const app = buildRecordingApp();
+      const { authorization } = await signIn(app, "MANAGER");
+      const before = await rowCounts();
+
+      const response = await send(app, authorization);
+
+      expect(response.status).toBe(status);
+      expect(newRows(before, await rowCounts())).toEqual({ agent_runs: 1 });
+      expect(await runRows()).toMatchObject([{ result, document_type: null }]);
+    },
+  );
+
+  it("Model too slow: the 504 leaves one run and no other new record", async () => {
+    let signal: AbortSignal | undefined;
+    model = {
+      createMessage: vi.fn((asked: ModelRequest) => {
+        signal = asked.signal;
+        return new Promise<ModelResponse>((_resolve, reject) => {
+          asked.signal.addEventListener("abort", () => {
+            reject(new Error("aborted"));
+          });
+        });
+      }),
+    };
+    const app = buildRecordingApp();
+    const { authorization } = await signIn(app, "MANAGER");
+    const before = await rowCounts();
+    // Only the timers are faked, and they still follow real time, so the
+    // database keeps working while the 60 seconds are skipped.
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout"],
+      shouldAdvanceTime: true,
+    });
+    let response: request.Response;
+    try {
+      const pending = send(app, authorization).then((sent) => sent);
+      await vi.waitFor(() => {
+        expect(signal).toBeDefined();
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      response = await pending;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(response.status).toBe(504);
+    // The run of a triage that ends at the limit may be written just after.
+    await vi.waitFor(async () => {
+      expect(newRows(before, await rowCounts())).toEqual({ agent_runs: 1 });
+    });
+    expect(await runRows()).toMatchObject([{ result: "timeout" }]);
+  });
+
+  it.each([
+    [413, true, Buffer.concat([validPdf, Buffer.alloc(10 * MIB)])],
+    [503, false, validPdf],
+  ])(
+    "Failed triage stores no result: a %i leaves no new record",
+    async (status, withModel, content) => {
+      newModel();
+      const app = buildRecordingApp({ withModel });
+      const { authorization } = await signIn(app, "MANAGER");
+      const before = await rowCounts();
+
+      const response = await send(app, authorization, content);
+
+      expect(response.status).toBe(status);
+      expect(newRows(before, await rowCounts())).toEqual({});
+    },
+  );
 });
 
 // ---- contract proposal (US-020, RN-10) ----

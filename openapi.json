@@ -734,6 +734,121 @@
         ],
         "additionalProperties": false
       },
+      "DashboardSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "revenue": {
+            "type": "object",
+            "properties": {
+              "weekStart": {
+                "type": "string",
+                "format": "date"
+              },
+              "weekEnd": {
+                "type": "string",
+                "format": "date"
+              },
+              "totalCents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "previousWeekCents": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "changePct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "bySeller": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sellerId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sellerName": {
+                      "type": "string"
+                    },
+                    "revenueCents": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "sharePct": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "sellerId",
+                    "sellerName",
+                    "revenueCents",
+                    "sharePct"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "weekStart",
+              "weekEnd",
+              "totalCents",
+              "previousWeekCents",
+              "changePct",
+              "bySeller"
+            ],
+            "additionalProperties": false
+          },
+          "overdue": {
+            "type": "object",
+            "properties": {
+              "customerCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totalOverdueCents": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "customerCount",
+              "totalOverdueCents"
+            ],
+            "additionalProperties": false
+          },
+          "churnRisk": {
+            "type": "object",
+            "properties": {
+              "highCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mediumCount": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "highCount",
+              "mediumCount"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "revenue",
+          "overdue",
+          "churnRisk"
+        ],
+        "additionalProperties": false
+      },
       "SyncStatus": {
         "type": "object",
         "properties": {
@@ -3616,6 +3731,166 @@
           },
           "403": {
             "description": "Manager or finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/summary": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Consolidated weekly revenue, overdue customers, and churn risk summary for the manager mobile app",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consolidated weekly revenue, overdue exposure, and churn risk counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revenue": {
+                      "type": "object",
+                      "properties": {
+                        "weekStart": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "weekEnd": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "totalCents": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "previousWeekCents": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "changePct": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "bySeller": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "sellerId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "sellerName": {
+                                "type": "string"
+                              },
+                              "revenueCents": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "sharePct": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "sellerId",
+                              "sellerName",
+                              "revenueCents",
+                              "sharePct"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "weekStart",
+                        "weekEnd",
+                        "totalCents",
+                        "previousWeekCents",
+                        "changePct",
+                        "bySeller"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "overdue": {
+                      "type": "object",
+                      "properties": {
+                        "customerCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "totalOverdueCents": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "customerCount",
+                        "totalOverdueCents"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "churnRisk": {
+                      "type": "object",
+                      "properties": {
+                        "highCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "mediumCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "highCount",
+                        "mediumCount"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "revenue",
+                    "overdue",
+                    "churnRisk"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manager role is required",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8030,6 +8305,192 @@
           },
           "504": {
             "description": "The triage exceeded the 60 second limit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/triage/runs": {
+      "get": {
+        "tags": [
+          "Document triage"
+        ],
+        "summary": "List the latest agent runs and the average cost per document (administrators only)",
+        "description": "Answers the most recent runs of the triage agent, newest first, and the average estimated cost over every recorded run that has a cost, not only the runs listed. Costs are in millionths of a cent. Nothing read from a document is kept in a run.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Average cost per document and the runs, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "averageCostPerDocumentMicrocents": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "description": "Millionths of a US dollar cent, over every run with a cost; null when none has one."
+                    },
+                    "runs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "startedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "documentType": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "order",
+                              "contract",
+                              "other",
+                              null
+                            ]
+                          },
+                          "result": {
+                            "type": "string",
+                            "enum": [
+                              "success",
+                              "unreadable_pdf",
+                              "timeout",
+                              "invalid_answer",
+                              "turns_exhausted",
+                              "provider_error",
+                              "internal_error"
+                            ]
+                          },
+                          "toolsCalled": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "toolsRefused": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Names the model asked for that are not offered, cut to 64 characters. Untrusted text: show it as plain text."
+                          },
+                          "durationMs": {
+                            "type": "integer"
+                          },
+                          "steps": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Model calls that answered."
+                          },
+                          "documentSha256": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^[0-9a-f]{64}$",
+                            "description": "SHA-256 of the PDF, hex: names the document without its content. Null for runs saved before it was recorded."
+                          },
+                          "inputTokens": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "outputTokens": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "estimatedCostMicrocents": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "description": "Millionths of a US dollar cent (the provider bills in USD); null when the prices were not configured."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "startedAt",
+                          "documentType",
+                          "result",
+                          "toolsCalled",
+                          "toolsRefused",
+                          "durationMs",
+                          "steps",
+                          "documentSha256",
+                          "inputTokens",
+                          "outputTokens",
+                          "estimatedCostMicrocents"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "averageCostPerDocumentMicrocents",
+                    "runs"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid limit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Administrator credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator role is required",
             "content": {
               "application/problem+json": {
                 "schema": {
