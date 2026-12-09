@@ -19,7 +19,7 @@ Sellers, the commercial manager, and finance need to find a customer quickly and
 ## Change made
 
 - **New module `src/modules/customers`** (schemas, OpenAPI, router, service, repository, and date helpers), wired in `src/app/create-app.ts` behind `requireRole("SELLER", "MANAGER", "FINANCE")`.
-- **`GET /api/v1/customers?q=`** searches by part of the name (any case), by exact customer code (any case), or by CNPJ digits when the text has at least 4 digits. `%`, `_`, and `\` are escaped, so they are plain text.
+- **`GET /api/v1/customers?q=`** searches by part of the name (any case), by the start of the customer code (any case), or by the start of the stored CNPJ digits when the text is made only of digits and CNPJ punctuation and has at least 2 digits. `%`, `_`, and `\` are escaped, so they are plain text. These code and CNPJ rules were changed after this change by [s2-02-search-by-prefix](s2-02-search-by-prefix.md); before it, the code was an exact match and the CNPJ a "contains" match from 4 digits.
 - **`GET /api/v1/customers/:id`** returns the card: identity, seller, credit amounts, overdue receivables, new order availability, and a reserved `risk` field.
 - **Portfolio scope (`RN-08`).** Built from the session and part of every database query of the module, before the result limit. Only `SELLER` is scoped, by `customers.seller_id` (ADR-0008).
 - **Available credit (`RN-01`)** comes from the shared `getAvailableCreditCents`. Amounts are integer cents (`RN-13`, ADR-0001).
@@ -111,7 +111,7 @@ The `/correcao-pr` review found no blocker. Its fixes:
   - **L1.** The request log contains the search text. An error response repeats the URL in `instance`, and a `500` logs the error object, which may contain the searched text (not tested).
   - **L2.** Receivables issued before 2026-10-01 are missing, so the available credit can be overstated.
   - **L3.** The name search does not fold accents: "eletrica" does not find "Elétrica Suape ME".
-  - **L4.** The digits of a customer code are also compared with CNPJs, so with more than 20 matches the exact code match may be left out.
+  - **L4.** A text made only of digits can match by name, code, and CNPJ at once, and the result is the union. With more than 20 matches, the customer the user meant may be left out, so the text must be refined. A text with letters, such as "C0091", is never compared with CNPJs (rules changed by [s2-02-search-by-prefix](s2-02-search-by-prefix.md)).
 - **Not covered by a test:** a query under 2 characters is not proven to skip the database; the use of `getAvailableCreditCents` is confirmed by reading the service; zero and negative receivable amounts are summed as received (open question in `design.md`).
 - **Possible follow-ups outside this change:** the `orders` product search and the `triage` name lookup probably treat `%` and `_` as wildcards and fail on a NUL byte (not tested); an explicit role allow-list in the service, since today only the route guard keeps `ADMIN` out (`design.md`, D1).
 - The card reads the last ERP synchronization, not the live ERP.
