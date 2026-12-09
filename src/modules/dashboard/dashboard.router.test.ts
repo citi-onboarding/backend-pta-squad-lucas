@@ -11,6 +11,7 @@ import {
 import { createDashboardRouter } from "./dashboard.router.js";
 import type {
   DashboardService,
+  DashboardSummaryResponse,
   WeeklyRevenueResponse,
 } from "./dashboard.service.js";
 
@@ -56,9 +57,39 @@ const denyForbidden: RequestHandler = (_request, _response, next) => {
   );
 };
 
+function sampleSummaryResponse() {
+  return {
+    revenue: {
+      weekStart: "2026-11-16",
+      weekEnd: "2026-11-22",
+      totalCents: 38_561_400,
+      previousWeekCents: 51_621_700,
+      changePct: -25.3,
+      bySeller: [
+        {
+          sellerId: "seller-patricia",
+          sellerName: "Patrícia Lins",
+          revenueCents: 9_991_400,
+          sharePct: 25.91,
+        },
+      ],
+    },
+    overdue: {
+      customerCount: 9,
+      totalOverdueCents: 7_023_300,
+    },
+    churnRisk: {
+      highCount: 3,
+      mediumCount: 4,
+    },
+  };
+}
+
 function createTestApp(options: {
   guard?: RequestHandler;
+  managerGuard?: RequestHandler;
   payload?: unknown;
+  summaryPayload?: unknown;
   onQuery?: (filter: { weekStart?: string }) => void;
 }) {
   const service: DashboardService = {
@@ -68,6 +99,12 @@ function createTestApp(options: {
         (options.payload ?? sampleResponse()) as WeeklyRevenueResponse,
       );
     }),
+    getSummary: vi.fn(() =>
+      Promise.resolve(
+        (options.summaryPayload ??
+          sampleSummaryResponse()) as DashboardSummaryResponse,
+      ),
+    ),
   };
 
   const app = express();
@@ -75,6 +112,7 @@ function createTestApp(options: {
     "/api/v1/dashboard",
     createDashboardRouter({
       accessGuard: options.guard ?? allowAccess,
+      managerGuard: options.managerGuard ?? allowAccess,
       service,
     }),
   );
@@ -139,6 +177,44 @@ describe("GET /api/v1/dashboard/weekly-revenue router", () => {
     expect(response.status).toBe(500);
     expect(JSON.stringify(response.body)).not.toContain(
       "SECRET_INTERNAL_DASHBOARD",
+    );
+  });
+});
+
+describe("GET /api/v1/dashboard/summary router", () => {
+  it("answers 200 with consolidated manager summary payload", async () => {
+    const { app, service } = createTestApp({ managerGuard: allowAccess });
+
+    const response = await request(app).get("/api/v1/dashboard/summary");
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(sampleSummaryResponse());
+    expect(service.getSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it("enforces managerGuard independently of accessGuard before calling getSummary", async () => {
+    const { app, service } = createTestApp({
+      guard: allowAccess,
+      managerGuard: denyForbidden,
+    });
+
+    const response = await request(app).get("/api/v1/dashboard/summary");
+
+    expect(response.status).toBe(403);
+    expect(service.getSummary).not.toHaveBeenCalled();
+  });
+
+  it("answers 500 without leaking when summary output violates schema", async () => {
+    const { app } = createTestApp({
+      managerGuard: allowAccess,
+      summaryPayload: { leaked: "SECRET_INTERNAL_SUMMARY" },
+    });
+
+    const response = await request(app).get("/api/v1/dashboard/summary");
+
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(response.body)).not.toContain(
+      "SECRET_INTERNAL_SUMMARY",
     );
   });
 });

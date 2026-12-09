@@ -103,3 +103,25 @@ export const UnreadDocumentReason = {
 } as const
 
 export type UnreadDocumentReason = (typeof UnreadDocumentReason)[keyof typeof UnreadDocumentReason]
+
+
+export const AgentRunDocumentType = {
+  order: 'order',
+  contract: 'contract',
+  other: 'other'
+} as const
+
+export type AgentRunDocumentType = (typeof AgentRunDocumentType)[keyof typeof AgentRunDocumentType]
+
+
+export const AgentRunResult = {
+  success: 'success',
+  unreadable_pdf: 'unreadable_pdf',
+  timeout: 'timeout',
+  invalid_answer: 'invalid_answer',
+  turns_exhausted: 'turns_exhausted',
+  provider_error: 'provider_error',
+  internal_error: 'internal_error'
+} as const
+
+export type AgentRunResult = (typeof AgentRunResult)[keyof typeof AgentRunResult]

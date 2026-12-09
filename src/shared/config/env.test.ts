@@ -242,3 +242,49 @@ describe("parseEnvironment admin token", () => {
     expect(String(error)).not.toContain(shortToken);
   });
 });
+
+describe("parseEnvironment triage token prices", () => {
+  const input = "ANTHROPIC_INPUT_CENTS_PER_MILLION_TOKENS";
+  const output = "ANTHROPIC_OUTPUT_CENTS_PER_MILLION_TOKENS";
+
+  it.each([
+    ["300", "1500", 300, 1_500],
+    ["0", "0", 0, 0],
+    ["1000000", "1000000", 1_000_000, 1_000_000],
+  ])(
+    "Cost with configured prices: reads %s and %s as whole numbers",
+    (inputValue, outputValue, expectedInput, expectedOutput) => {
+      expect(
+        parseEnvironment({
+          ...validEnvironment,
+          [input]: inputValue,
+          [output]: outputValue,
+        }),
+      ).toMatchObject({ [input]: expectedInput, [output]: expectedOutput });
+    },
+  );
+
+  it.each([
+    ["absent", {}],
+    ["empty, as copied from .env.example", { [input]: "", [output]: "" }],
+  ])("Prices not configured: leaves both undefined when %s", (_label, set) => {
+    expect(parseEnvironment({ ...validEnvironment, ...set })).toMatchObject({
+      [input]: undefined,
+      [output]: undefined,
+    });
+  });
+
+  it.each(
+    [input, output].flatMap((setting) =>
+      ["3.5", "-1", "abc", "1000001"].map((value) => [setting, value] as const),
+    ),
+  )("Malformed price stops the startup: %s=%s", (setting, value) => {
+    const parse = () =>
+      parseEnvironment({ ...validEnvironment, [setting]: value });
+
+    expect(parse).toThrow(new RegExp(setting));
+    const error = captureError(parse);
+    expect(String(error)).not.toContain(value);
+    expect(JSON.stringify(error)).not.toContain(value);
+  });
+});

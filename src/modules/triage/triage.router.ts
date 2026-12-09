@@ -1,16 +1,29 @@
 import { Router } from "express";
 import type { RequestHandler, Router as ExpressRouter } from "express";
 import multer from "multer";
+import type { ZodType } from "zod";
 
 import { HttpProblem } from "../../shared/http/problem.js";
 import { getRequestIdentity } from "../../shared/http/request-identity.js";
-import { MAX_UPLOAD_BYTES, uploadedFileSchema } from "./triage.schemas.js";
+import type { StoredAgentRun } from "./triage.agent-runs.repository.js";
+import type { AgentRunHistoryService } from "./triage.agent-runs.service.js";
+import {
+  agentRunHistorySchema,
+  agentRunsQuerySchema,
+  MAX_UPLOAD_BYTES,
+  uploadedFileSchema,
+} from "./triage.schemas.js";
 import type { TriageService } from "./triage.service.js";
 import "./triage.openapi.js";
 
 export interface TriageRouterOptions {
   service: TriageService;
   accessGuard: RequestHandler;
+  // The run history route exists only when this is given.
+  history?: {
+    adminGuard: RequestHandler;
+    service: AgentRunHistoryService;
+  };
 }
 
 const BAD_UPLOAD = "Send exactly one PDF file in the field file.";
@@ -46,10 +59,28 @@ const readUpload: RequestHandler = (request, response, next) => {
   });
 };
 
+// A response that breaks its own contract is a server bug: answer 500 and leak
+// nothing, instead of the 400 a ZodError would become.
+function serialize<T>(schema: ZodType<T>, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    throw new HttpProblem(
+      500,
+      "Internal Server Error",
+      "An unexpected error occurred.",
+    );
+  }
+  return parsed.data;
+}
+
+function serializeRun(run: StoredAgentRun) {
+  return { ...run, startedAt: run.startedAt.toISOString() };
+}
+
 export function createTriageRouter(
   options: TriageRouterOptions,
 ): ExpressRouter {
-  const { service, accessGuard } = options;
+  const { service, accessGuard, history } = options;
   const router = Router();
 
   // The guard runs first: nobody is read, parsed, or recorded before it passes.
@@ -64,6 +95,21 @@ export function createTriageRouter(
     );
     response.json(result);
   });
+
+  if (history !== undefined) {
+    // The guard runs before the query is read.
+    router.get("/runs", history.adminGuard, async (request, response) => {
+      const { limit } = agentRunsQuerySchema.parse(request.query);
+      const { averageCostPerDocumentMicrocents, runs } =
+        await history.service.read(limit);
+      response.json(
+        serialize(agentRunHistorySchema, {
+          averageCostPerDocumentMicrocents,
+          runs: runs.map(serializeRun),
+        }),
+      );
+    });
+  }
 
   return router;
 }
