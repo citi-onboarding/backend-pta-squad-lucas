@@ -3,8 +3,13 @@ import type { RequestHandler, Router as ExpressRouter } from "express";
 import type { ZodType } from "zod";
 
 import { HttpProblem } from "../../shared/http/problem.js";
-import { contractListSchema } from "./contracts.schemas.js";
-import type { ContractsService } from "./contracts.service.js";
+import { validate } from "../../shared/http/validate.js";
+import {
+  contractListItemSchema,
+  contractListSchema,
+  createContractBodySchema,
+} from "./contracts.schemas.js";
+import type { ContractsService, NewContract } from "./contracts.service.js";
 import "./contracts.openapi.js";
 
 export interface ContractsRouterOptions {
@@ -37,6 +42,16 @@ export function createContractsRouter(
   router.get("/", async (_request, response) => {
     response.json(serialize(contractListSchema, await service.list()));
   });
+
+  // The manager's explicit Save (RN-10). The guard above runs first.
+  router.post(
+    "/",
+    validate({ body: createContractBodySchema }),
+    async (request, response) => {
+      const created = await service.create(request.body as NewContract);
+      response.status(201).json(serialize(contractListItemSchema, created));
+    },
+  );
 
   return router;
 }

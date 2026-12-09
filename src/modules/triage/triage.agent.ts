@@ -1,6 +1,11 @@
 import { z } from "zod";
 
+import {
+  buildContractProposal,
+  type ContractProposal,
+} from "./triage-contract-proposal.js";
 import { TRIAGE_SYSTEM_PROMPT } from "./triage.prompt.js";
+import { contractReadingAnswerSchema } from "./triage.schemas.js";
 import {
   safeToolName,
   type ToolDefinition,
@@ -82,6 +87,7 @@ export interface TriageResult {
   customer: CustomerDecision;
   notes: string[];
   steps: TriageStep[];
+  contractProposal: ContractProposal | null;
   orderProposal: OrderProposal | null;
 }
 
@@ -117,15 +123,22 @@ export interface TriageAgentParams {
 const MAX_ORDER_LINES = 100;
 
 // The order reading is checked apart, and only for an order: for any other
-// classification the model's `order` is ignored, even when malformed.
-const baseAnswerSchema = z.object({
-  classification: z.enum(["order", "contract", "other"]),
-  reason: z.string().trim().min(1),
-  cnpjs: z.array(z.string()),
-  customerName: z.string().nullable(),
-  notes: z.array(z.string()),
-  order: z.unknown().optional(),
-});
+// classification the model's `order` is ignored, even when malformed. The
+// contract reading is required for a contract (S3-04).
+const baseAnswerSchema = z
+  .object({
+    classification: z.enum(["order", "contract", "other"]),
+    reason: z.string().trim().min(1),
+    cnpjs: z.array(z.string()),
+    customerName: z.string().nullable(),
+    notes: z.array(z.string()),
+    contract: contractReadingAnswerSchema.nullish(),
+    order: z.unknown().optional(),
+  })
+  .refine((answer) => answer.classification !== "contract" || answer.contract, {
+    path: ["contract"],
+    message: "Required for a contract.",
+  });
 
 const orderReadingSchema = z.object({
   lines: z.array(orderLineReadingSchema).max(MAX_ORDER_LINES),
@@ -137,11 +150,12 @@ interface FinalAnswer {
   cnpjs: string[];
   customerName: string | null;
   notes: string[];
+  contract: z.infer<typeof contractReadingAnswerSchema> | null;
   order: z.infer<typeof orderReadingSchema> | null;
 }
 
 const ANSWER_SHAPE =
-  "Reply with only one JSON object with the fields classification, reason, cnpjs, customerName, and notes, and for an order also order.lines.";
+  "Reply with only one JSON object with the fields classification, reason, cnpjs, customerName, and notes, and, for a contract, the field contract, and for an order also order.lines.";
 
 type ParsedAnswer =
   { ok: true; answer: FinalAnswer } | { ok: false; feedback: string };
@@ -165,7 +179,8 @@ function parseFinalAnswer(text: string): ParsedAnswer {
       : null;
 
   if (base.success && (order === null || order.success)) {
-    const { classification, reason, cnpjs, customerName, notes } = base.data;
+    const { classification, reason, cnpjs, customerName, notes, contract } =
+      base.data;
     return {
       ok: true,
       answer: {
@@ -174,6 +189,7 @@ function parseFinalAnswer(text: string): ParsedAnswer {
         cnpjs,
         customerName,
         notes,
+        contract: contract ?? null,
         order: order?.data ?? null,
       },
     };
@@ -295,6 +311,30 @@ async function executeToolCalls(
   return results;
 }
 
+// Only a contract gets a proposal. Its customer is decided by the same rules
+// and the same lookup as the triage customer, from the contracting party alone.
+async function proposeContract(
+  answer: FinalAnswer,
+  customers: CustomerLookup,
+  signal: AbortSignal,
+): Promise<ContractProposal | null> {
+  const reading = answer.contract;
+  if (answer.classification !== "contract" || !reading) {
+    return null;
+  }
+  const customer = await untilAborted(
+    decideCustomer(
+      {
+        cnpjs: reading.customerCnpj === null ? [] : [reading.customerCnpj],
+        customerName: reading.customerName,
+      },
+      customers,
+    ),
+    signal,
+  );
+  return buildContractProposal(reading, customer);
+}
+
 async function runLoop(
   params: TriageAgentParams,
   signal: AbortSignal,
@@ -358,6 +398,11 @@ async function runLoop(
         ),
         signal,
       );
+      const contractProposal = await proposeContract(
+        answer,
+        params.customers,
+        signal,
+      );
       steps.push(
         {
           kind: "conclusion",
@@ -378,6 +423,7 @@ async function runLoop(
         notes: answer.notes,
         steps,
         orderProposal,
+        contractProposal,
       };
     }
 

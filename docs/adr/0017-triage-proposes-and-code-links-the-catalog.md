@@ -1,5 +1,5 @@
 ---
-title: ADR-0016
+title: ADR-0017
 status: proposed
 date: 2026-12-07
 owners: []
@@ -12,7 +12,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# 0016: Triage proposes order drafts and code links lines to the catalog
+# 0017: Triage proposes order drafts and code links lines to the catalog
 
 ## Context
 

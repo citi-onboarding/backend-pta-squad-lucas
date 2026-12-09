@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import { HttpProblem } from "../../shared/http/problem.js";
 import { createContractsService } from "./contracts.service.js";
-import type { ContractRecord } from "./contracts.service.js";
+import type {
+  ContractRecord,
+  ContractsRepository,
+  NewContract,
+  NewContractRecord,
+} from "./contracts.service.js";
 
 // Stored dates are UTC-midnight calendar days.
 function day(value: string): Date {
@@ -66,7 +72,11 @@ const CLIENT_CONTRACTS: ContractRecord[] = [
 
 function serviceAt(now: string, records: ContractRecord[]) {
   return createContractsService({
-    repository: { listWithCustomer: () => Promise.resolve(records) },
+    repository: {
+      listWithCustomer: () => Promise.resolve(records),
+      customerExists: () => Promise.resolve(true),
+      create: () => Promise.resolve(null),
+    },
     now: () => new Date(now),
   });
 }
@@ -186,5 +196,150 @@ describe("reference day", () => {
       daysUntilDeadline: -1,
       status: { kind: "NOTICE_OVERDUE" },
     });
+  });
+});
+
+// ---- registration ----
+
+const IPOJUCA: NewContract = {
+  number: "CF-2025-019",
+  customerId: "4f9d5c1e-2b7a-4c3e-9a51-0d6f1e2a3b4c",
+  startDate: "2025-12-10",
+  endDate: "2026-12-09",
+  noticeDays: 15,
+  autoRenew: false,
+  hasAmendment: false,
+  paymentTerms: "Boleto em 28 dias",
+  minVolumeCents: 3_500_000,
+};
+
+// An in-memory repository that stores what it is given, with the customer
+// C0093, and answers null for a number it already holds.
+function registry(options: { customerExists?: boolean } = {}) {
+  const stored: NewContractRecord[] = [];
+  const repository: ContractsRepository = {
+    listWithCustomer: () => Promise.resolve([]),
+    customerExists: () => Promise.resolve(options.customerExists ?? true),
+    create(data) {
+      if (stored.some((item) => item.number === data.number)) {
+        return Promise.resolve(null);
+      }
+      stored.push(data);
+      return Promise.resolve({
+        id: "new-id",
+        number: data.number,
+        endDate: data.endDate,
+        noticeDays: data.noticeDays,
+        autoRenew: data.autoRenew,
+        hasAmendment: data.hasAmendment,
+        customer: { erpId: "C0093", name: "Construções Ipojuca S.A." },
+      });
+    },
+  };
+  return { repository, stored };
+}
+
+function registrationAt(now: string, repository: ContractsRepository) {
+  return createContractsService({ repository, now: () => new Date(now) });
+}
+
+describe("contract registration", () => {
+  it("answers the saved Ipojuca contract as a list entry with its status", async () => {
+    const { repository } = registry();
+
+    const item = await registrationAt(REFERENCE_NOW, repository).create(
+      IPOJUCA,
+    );
+
+    expect(item).toEqual({
+      id: "new-id",
+      number: "CF-2025-019",
+      customer: { code: "C0093", name: "Construções Ipojuca S.A." },
+      endDate: "2026-12-09",
+      noticeDays: 15,
+      noticeDeadline: "2026-11-24",
+      autoRenew: false,
+      hasAmendment: false,
+      status: { kind: "NOTIFY_BY" },
+      daysUntilDeadline: 2,
+    });
+  });
+
+  it("stores the calendar days at UTC midnight with every other value", async () => {
+    const { repository, stored } = registry();
+
+    await registrationAt(REFERENCE_NOW, repository).create(IPOJUCA);
+
+    expect(stored).toEqual([
+      {
+        number: "CF-2025-019",
+        customerId: IPOJUCA.customerId,
+        startDate: new Date("2025-12-10T00:00:00.000Z"),
+        endDate: new Date("2026-12-09T00:00:00.000Z"),
+        noticeDays: 15,
+        autoRenew: false,
+        hasAmendment: false,
+        paymentTerms: "Boleto em 28 dias",
+        minVolumeCents: 3_500_000,
+      },
+    ]);
+  });
+
+  it("uses the same deadline rule for automatic renewal (Palmares)", async () => {
+    const { repository } = registry();
+
+    const item = await registrationAt(REFERENCE_NOW, repository).create({
+      ...IPOJUCA,
+      number: "CF-2026-005",
+      startDate: "2026-03-01",
+      endDate: "2027-02-28",
+      noticeDays: 60,
+      autoRenew: true,
+    });
+
+    expect(item).toMatchObject({
+      endDate: "2027-02-28",
+      noticeDeadline: "2026-12-30",
+      autoRenew: true,
+      status: { kind: "ON_TRACK" },
+    });
+  });
+
+  it("counts 22:30 in Recife as the same day", async () => {
+    const { repository } = registry();
+
+    const item = await registrationAt(
+      "2026-11-23T01:30:00.000Z",
+      repository,
+    ).create(IPOJUCA);
+
+    expect(item).toMatchObject({ endDate: "2026-12-09", daysUntilDeadline: 2 });
+  });
+
+  it("refuses an unknown customer with 404 and stores nothing", async () => {
+    const { repository, stored } = registry({ customerExists: false });
+
+    const attempt = registrationAt(REFERENCE_NOW, repository).create(IPOJUCA);
+
+    await expect(attempt).rejects.toBeInstanceOf(HttpProblem);
+    await expect(attempt).rejects.toMatchObject({
+      status: 404,
+      message: "Customer not found.",
+    });
+    expect(stored).toEqual([]);
+  });
+
+  it("refuses a number that is already registered with 409", async () => {
+    const { repository, stored } = registry();
+    const service = registrationAt(REFERENCE_NOW, repository);
+    await service.create(IPOJUCA);
+
+    const attempt = service.create({ ...IPOJUCA, paymentTerms: "Other" });
+
+    await expect(attempt).rejects.toMatchObject({
+      status: 409,
+      message: "A contract with this number already exists.",
+    });
+    expect(stored).toHaveLength(1);
   });
 });

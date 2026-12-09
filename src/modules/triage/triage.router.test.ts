@@ -66,6 +66,22 @@ const accessGuard: RequestHandler = (incoming, response, next) => {
 
 // ---- the simulated model ----
 
+const emptyContract = {
+  number: null,
+  customerName: null,
+  customerCnpj: null,
+  signingDate: null,
+  start: null,
+  end: null,
+  term: null,
+  noticePeriod: null,
+  paymentTerms: null,
+  minMonthlyVolume: null,
+  renewal: null,
+  statesAutomaticRenewal: false,
+  amendments: [],
+};
+
 function answerWith(overrides: Record<string, unknown> = {}): ModelResponse {
   return {
     content: [
@@ -239,7 +255,7 @@ const NOT_COMPLETED = "The triage could not be completed. Try again.";
 // ---- tests ----
 
 describe("a readable PDF is triaged", () => {
-  it("answers 200 with the six documented fields, the confirmed customer, and an empty order proposal", async () => {
+  it("answers 200 with the six documented fields, the confirmed customer, no contract proposal, and an empty order proposal", async () => {
     const { app, entries } = createTestApp();
 
     const response = await upload(app, { content: validPdf });
@@ -252,6 +268,7 @@ describe("a readable PDF is triaged", () => {
       customer: { outcome: "confirmed", match: alfa, options: [] },
       notes: [],
       steps: expect.any(Array) as unknown,
+      contractProposal: null,
       orderProposal: {
         lines: [],
         items: [],
@@ -391,7 +408,14 @@ describe("the order proposal in the response", () => {
     async (classification) => {
       const { app } = createTestApp({
         model: modelReturning(
-          answerWith({ classification, order: { lines: [line] } }),
+          answerWith({
+            classification,
+            order: { lines: [line] },
+            // A contract answer must carry its reading since S3-04.
+            ...(classification === "contract"
+              ? { contract: emptyContract }
+              : {}),
+          }),
         ),
       });
 
@@ -1062,5 +1086,98 @@ describe("logs hold no document content or personal data", () => {
     const everything = logLines.join(" ");
     expect(everything).not.toContain("SECRET");
     expect(everything).toContain("find_customer");
+  });
+});
+
+describe("a contract is triaged with a registration proposal", () => {
+  const ipojuca: CustomerRecord = {
+    id: "cus-3",
+    erpId: "C0093",
+    name: "Construções Ipojuca S.A.",
+    cnpj: "39098671000172",
+  };
+  const reading = {
+    number: "CF-2025-019",
+    customerName: "CONSTRUÇÕES IPOJUCA S.A.",
+    customerCnpj: "39.098.671/0001-72",
+    signingDate: "Recife, 10 de dezembro de 2025.",
+    start: null,
+    end: null,
+    term: "12 (doze) meses, contados da data de sua assinatura",
+    noticePeriod: "15 (quinze) dias",
+    paymentTerms:
+      "boleto bancário em 28 dias, contados da emissão da nota fiscal",
+    minMonthlyVolume: "R$ 35.000,00 (trinta e cinco mil reais)",
+    renewal: "A renovação deste contrato dependerá de termo aditivo",
+    statesAutomaticRenewal: false,
+    amendments: [],
+  };
+  const contractAnswer = answerWith({
+    classification: "contract",
+    reason: "Supply contract.",
+    cnpjs: ["39.098.671/0001-72"],
+    customerName: "CONSTRUÇÕES IPOJUCA S.A.",
+    contract: reading,
+  });
+
+  it("answers 200 with the proposal and records nothing", async () => {
+    const { app, entries } = createTestApp({
+      model: modelReturning(contractAnswer),
+      customers: directory([ipojuca]),
+    });
+
+    const response = await upload(app, { content: validPdf });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      classification: "contract",
+      contractProposal: {
+        asWritten: reading,
+        proposed: {
+          number: "CF-2025-019",
+          customer: { outcome: "confirmed", match: ipojuca, options: [] },
+          startDate: "2025-12-10",
+          endDate: "2026-12-09",
+          noticeDays: 15,
+          noticeDeadline: "2026-11-24",
+          autoRenew: false,
+          hasAmendment: false,
+          minVolumeCents: 3_500_000,
+        },
+        warnings: [
+          { code: "start_date_from_signing", field: "startDate" },
+          { code: "end_date_from_term", field: "endDate" },
+        ],
+      },
+    });
+    expect(entries).toHaveLength(0);
+  });
+
+  it("logs no value of the proposal", async () => {
+    const { app, logLines } = createTestApp({
+      model: modelReturning(contractAnswer),
+      customers: directory([ipojuca]),
+    });
+
+    const response = await upload(app, { content: validPdf });
+
+    expect(response.status).toBe(200);
+    const everything = logLines.join("\n");
+    for (const value of [
+      "CF-2025-019",
+      "IPOJUCA",
+      "Ipojuca",
+      "39098671000172",
+      "39.098.671/0001-72",
+      "dezembro",
+      "2025-12-10",
+      "2026-12-09",
+      "2026-11-24",
+      "boleto",
+      "35.000",
+      "3500000",
+    ]) {
+      expect(everything).not.toContain(value);
+    }
   });
 });

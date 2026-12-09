@@ -14,9 +14,11 @@ const CUSTOMER_ID = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
 // Records the scope of each call; it never holds customers.
 function createRecordingRepository() {
   const scopes: CustomerScope[] = [];
+  const searches: { criteria: unknown; limit: number }[] = [];
   const repository: CustomersRepository = {
-    searchCustomers: (scope) => {
+    searchCustomers: (scope, criteria, limit) => {
       scopes.push(scope);
+      searches.push({ criteria, limit });
       return Promise.resolve([]);
     },
     findCustomer: (scope) => {
@@ -24,7 +26,7 @@ function createRecordingRepository() {
       return Promise.resolve(null);
     },
   };
-  return { repository, scopes };
+  return { repository, scopes, searches };
 }
 
 function reader(role: CustomerReader["role"]): CustomerReader {
@@ -37,7 +39,11 @@ function startService() {
     recording.repository,
     () => new Date("2026-12-05T12:00:00.000Z"),
   );
-  return { service, scopes: recording.scopes };
+  return {
+    service,
+    scopes: recording.scopes,
+    searches: recording.searches,
+  };
 }
 
 async function expectForbidden(pending: Promise<unknown>) {
@@ -78,4 +84,79 @@ describe("customer rules by role", () => {
       expect(scopes).toEqual([expected, expected]);
     },
   );
+});
+
+it("includes the calculated risk when reading a customer card", async () => {
+  const calculatedAt = new Date("2026-11-23T06:00:00.000Z");
+  const storedCustomer = {
+    id: CUSTOMER_ID,
+    erpId: "C0001",
+    name: "Test customer",
+    cnpj: "00000000000001",
+    city: "Recife",
+    state: "PE",
+    segment: "Retail",
+    status: "ACTIVE" as const,
+    seller: null,
+    erpSellerName: null,
+    creditLimitCents: 0,
+    receivables: [],
+    risk: { band: "HIGH" as const, mainReason: "Comprou menos.", calculatedAt },
+  };
+  const repository: CustomersRepository = {
+    searchCustomers: () => Promise.resolve([]),
+    findCustomer: () => Promise.resolve(storedCustomer),
+  };
+  const service = new CustomersService(repository, () => calculatedAt);
+
+  const card = await service.readCard(reader("MANAGER"), CUSTOMER_ID);
+  expect(card.risk).toEqual({
+    band: "HIGH",
+    mainReason: "Comprou menos.",
+    calculatedAt: calculatedAt.toISOString(),
+  });
+});
+
+describe("customer search text", () => {
+  it.each([
+    ["SELLER", { sellerId: READER_ID }],
+    ["MANAGER", "all"],
+    ["FINANCE", "all"],
+  ] as const)(
+    "lists the scope of a %s, up to 100, for an empty text",
+    async (role, expected) => {
+      const { service, scopes, searches } = startService();
+
+      await service.search(reader(role), "");
+
+      expect(scopes).toEqual([expected]);
+      expect(searches).toEqual([{ criteria: null, limit: 100 }]);
+    },
+  );
+
+  it("refuses the list to a role outside the three reading roles", async () => {
+    const { service, scopes } = startService();
+
+    await expectForbidden(service.search(reader("ADMIN"), ""));
+
+    expect(scopes).toEqual([]);
+  });
+
+  it("reads nothing for a text of one character", async () => {
+    const { service, scopes } = startService();
+
+    await expect(service.search(reader("MANAGER"), "a")).resolves.toEqual([]);
+
+    expect(scopes).toEqual([]);
+  });
+
+  it("keeps the limit of 20 for a search", async () => {
+    const { service, searches } = startService();
+
+    await service.search(reader("MANAGER"), "ar");
+
+    expect(searches).toEqual([
+      { criteria: { text: "ar", cnpjDigits: null }, limit: 20 },
+    ]);
+  });
 });

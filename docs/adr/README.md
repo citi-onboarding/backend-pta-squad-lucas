@@ -21,24 +21,25 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 ## Index
 
-| Number | Title                                                                                                                                    | Status   | Superseded by |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------- |
-| 0016   | [Triage proposes order drafts and code links lines to the catalog](0016-triage-proposes-and-code-links-the-catalog.md)                   | Proposed | —             |
-| 0015   | [Order tracking follows authorship within the current portfolio](0015-order-tracking-authorship-within-portfolio.md)                     | Proposed | —             |
-| 0013   | [Retry, classify and reconcile ERP order submissions](0013-reconcile-uncertain-erp-order-submissions.md)                                 | Proposed | —             |
-| 0014   | [Churn risk prediction model, risk-band thresholds, and weekly recalculation architecture](0014-churn-risk-model.md)                     | Proposed | —             |
-| 0012   | [Document triage agent architecture](0012-document-triage-agent-architecture.md)                                                         | Proposed | —             |
-| 0011   | [Authorize submission only on a completed current ERP credit check](0011-authorize-submission-on-completed-erp-credit-check.md)          | Proposed | —             |
-| 0010   | [Separate draft authorship from seller assignment](0010-separate-draft-authorship-from-seller-assignment.md)                             | Proposed | —             |
-| 0009   | [Draft order identity and edit-to-send boundary](0009-draft-order-identity-and-edit-to-send-boundary.md)                                 | Proposed | —             |
-| 0008   | [Reconcile customer portfolio authorization in one transaction](0008-customer-portfolio-authorization.md)                                | Proposed | —             |
-| 0001   | Sprint 1 data model                                                                                                                      | Accepted | —             |
-| 0002   | [ERP API access contract, retry policy, and error handling](0002-erp-api-access.md)                                                      | Proposed | —             |
-| 0003   | [ERP synchronization strategy and run results](0003-erp-sync-strategy.md)                                                                | Proposed | —             |
-| 0004   | Opaque session tokens for authentication, delivered per client                                                                           | Proposed | —             |
-| 0005   | [Account activation through invitations, with an optional password and a digest-only token](0005-invitation-based-account-activation.md) | Proposed | —             |
-| 0006   | [Historical data ingestion pipeline in Python with pandas](0006-historical-data-pipeline.md)                                             | Proposed | —             |
-| 0007   | [Contract days are read as UTC calendar days and the query day is counted in America/Recife](0007-contract-day-time-zone-convention.md)  | Proposed | —             |
+| Number | Title                                                                                                                                                                     | Status   | Superseded by |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------- |
+| 0017   | [Triage proposes order drafts and code links lines to the catalog](0017-triage-proposes-and-code-links-the-catalog.md)                                                    | Proposed | —             |
+| 0016   | [Contract days and the notice deadline live in `src/shared`, and a term in months ends the day before its anniversary](0016-shared-contract-days-and-end-of-term-rule.md) | Proposed | —             |
+| 0015   | [Order tracking follows authorship within the current portfolio](0015-order-tracking-authorship-within-portfolio.md)                                                      | Proposed | —             |
+| 0013   | [Retry, classify and reconcile ERP order submissions](0013-reconcile-uncertain-erp-order-submissions.md)                                                                  | Proposed | —             |
+| 0014   | [Churn risk prediction model, risk-band thresholds, and weekly recalculation architecture](0014-churn-risk-model.md)                                                      | Proposed | —             |
+| 0012   | [Document triage agent architecture](0012-document-triage-agent-architecture.md)                                                                                          | Proposed | —             |
+| 0011   | [Authorize submission only on a completed current ERP credit check](0011-authorize-submission-on-completed-erp-credit-check.md)                                           | Proposed | —             |
+| 0010   | [Separate draft authorship from seller assignment](0010-separate-draft-authorship-from-seller-assignment.md)                                                              | Proposed | —             |
+| 0009   | [Draft order identity and edit-to-send boundary](0009-draft-order-identity-and-edit-to-send-boundary.md)                                                                  | Proposed | —             |
+| 0008   | [Reconcile customer portfolio authorization in one transaction](0008-customer-portfolio-authorization.md)                                                                 | Proposed | —             |
+| 0001   | Sprint 1 data model                                                                                                                                                       | Accepted | —             |
+| 0002   | [ERP API access contract, retry policy, and error handling](0002-erp-api-access.md)                                                                                       | Proposed | —             |
+| 0003   | [ERP synchronization strategy and run results](0003-erp-sync-strategy.md)                                                                                                 | Proposed | —             |
+| 0004   | Opaque session tokens for authentication, delivered per client                                                                                                            | Proposed | —             |
+| 0005   | [Account activation through invitations, with an optional password and a digest-only token](0005-invitation-based-account-activation.md)                                  | Proposed | —             |
+| 0006   | [Historical data ingestion pipeline in Python with pandas](0006-historical-data-pipeline.md)                                                                              | Proposed | —             |
+| 0007   | [Contract days are read as UTC calendar days and the query day is counted in America/Recife](0007-contract-day-time-zone-convention.md)                                   | Proposed | —             |
 
 <!--
 Add one row per ADR, newest first.

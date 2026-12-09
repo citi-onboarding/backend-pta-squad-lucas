@@ -4,7 +4,7 @@ date: 2026-12-07
 status: in-progress
 owners: [João]
 tags: [triage, orders, ai-agent]
-related_adrs: [ADR-0012, ADR-0016]
+related_adrs: [ADR-0012, ADR-0017]
 openspec_change: openspec/changes/s3-02-triage-order-draft/
 ---
 
@@ -90,8 +90,8 @@ tools are unchanged.
 - Coordination: `S3-04-triage-contract-proposal` touches the same files and the
   same `document-triage` requirement. Whichever merges second rebases and keeps
   both `contractProposal` and `orderProposal`. If it also adds an ADR, the number
-  of ADR-0016 may change.
-- ADR decision: ADR-0016 (proposed) records that the triage only proposes while
+  of ADR-0017 may change.
+- ADR decision: ADR-0017 (proposed) records that the triage only proposes while
   the owning module saves, and that code links lines to the catalog, which is
   read whole and never sent to the model. Triggers: a durable module boundary
   (D1) and a privacy invariant (D3), reused by S3-04.
@@ -122,7 +122,7 @@ uncommitted review fixes (documents, OpenAPI text, one integration assertion):
   in the same change
 - Tasks: `openspec/changes/s3-02-triage-order-draft/tasks.md`
 - ADRs: `docs/adr/0012-document-triage-agent-architecture.md` and
-  `docs/adr/0016-triage-proposes-and-code-links-the-catalog.md`
+  `docs/adr/0017-triage-proposes-and-code-links-the-catalog.md`
 
 ## Usage
 

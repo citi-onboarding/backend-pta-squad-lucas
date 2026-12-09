@@ -11,6 +11,7 @@ import type {
   ModelResponse,
 } from "../src/modules/triage/triage.agent.js";
 import { orderLineReadingSchema } from "../src/modules/triage/triage-order-draft.js";
+import { contractReadingAnswerSchema } from "../src/modules/triage/triage.schemas.js";
 
 const MAX_ORDER_LINES = 100;
 const NO_READING_REASON = "No simulated reading for this document.";
@@ -23,6 +24,7 @@ const readingSchema = z
     cnpjs: z.array(z.string()),
     customerName: z.string().nullable(),
     notes: z.array(z.string()),
+    contract: contractReadingAnswerSchema.nullish(),
     order: z
       .object({
         lines: z.array(orderLineReadingSchema).max(MAX_ORDER_LINES),
@@ -106,6 +108,33 @@ const UNKNOWN_READING = {
   notes: [],
 };
 
+// A contract answer must carry its reading (S3-04). A transcription without it
+// answers every value as not stated, so the proposal only warns.
+const UNSTATED_CONTRACT = {
+  number: null,
+  customerName: null,
+  customerCnpj: null,
+  signingDate: null,
+  start: null,
+  end: null,
+  term: null,
+  noticePeriod: null,
+  paymentTerms: null,
+  minMonthlyVolume: null,
+  renewal: null,
+  statesAutomaticRenewal: false,
+  amendments: [],
+};
+
+function withContractReading(
+  reading: SimulatedReadingBody | typeof UNKNOWN_READING,
+): object {
+  return reading.classification === "contract" &&
+    !("contract" in reading && reading.contract)
+    ? { ...reading, contract: UNSTATED_CONTRACT }
+    : reading;
+}
+
 function firstDocumentHash(request: ModelRequest): string | null {
   const first = request.messages.find((message) => message.role === "user");
   const document = first?.content.find((block) => block.type === "document");
@@ -133,7 +162,9 @@ export function createSimulatedModelClient(
       const reading =
         (hash === null ? undefined : byHash.get(hash)) ?? UNKNOWN_READING;
       return Promise.resolve({
-        content: [{ type: "text", text: JSON.stringify(reading) }],
+        content: [
+          { type: "text", text: JSON.stringify(withContractReading(reading)) },
+        ],
       });
     },
   };
