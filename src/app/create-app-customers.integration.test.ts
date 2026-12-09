@@ -520,6 +520,20 @@ describe("customer search criteria", () => {
     await expectFound("55", [byCode, byCnpj, byName]);
   });
 
+  it.each(["55,7", "55_7"])(
+    "does not compare the text %j with CNPJs",
+    async (q) => {
+      // Only the CNPJ could match: neither the name nor the code holds the text.
+      await createSearchable({
+        erpId: "Z1",
+        name: "Alfa",
+        cnpj: "55794120000100",
+      });
+
+      await expectFound(q, []);
+    },
+  );
+
   it("returns a customer that matches two criteria once", async () => {
     const match = await createSearchable({
       name: "Loja 55",
@@ -774,7 +788,7 @@ describe("customer search criteria", () => {
       await createSearchable({
         erpId: `P${number}`,
         name: `Alfa ${number}`,
-        cnpj: `88${number}00000000`,
+        cnpj: `88${number}000000000`,
       });
     }
 
