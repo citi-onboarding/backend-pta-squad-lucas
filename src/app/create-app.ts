@@ -334,10 +334,14 @@ export function createApp(options: CreateAppOptions): Express {
       accessGuard: requireRole("SELLER", "MANAGER"),
       service: createPortfolioTriageService({
         model: resolveTriageModel(options),
-        readsFor: (scope) => ({
-          tools: createTriageTools(createTriageReadRepository(database, scope)),
-          customers: createCustomerLookup(database, scope),
-        }),
+        readsFor: (scope) => {
+          const repository = createTriageReadRepository(database, scope);
+          return {
+            tools: createTriageTools(repository),
+            customers: createCustomerLookup(database, scope),
+            orderReads: repository,
+          };
+        },
         unreadDocuments: createUnreadDocumentRepository(database),
         logger,
       }),

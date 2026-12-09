@@ -22,6 +22,83 @@ export const triageStepSchema = z.strictObject({
   description: z.string().min(1),
 });
 
+const orderLineAsWrittenSchema = z.strictObject({
+  code: z.string().nullable(),
+  description: z.string(),
+  quantity: z.string().nullable(),
+  unit: z.string().nullable(),
+  unitPrice: z.string().nullable(),
+  excerpt: z.string(),
+});
+
+const orderCandidateSchema = z.strictObject({
+  productId: z.string(),
+  erpId: z.string(),
+  description: z.string(),
+  unit: z.string(),
+  listPriceCents: z.number().int(),
+  active: z.boolean(),
+  unitMatches: z.boolean(),
+});
+
+const orderLineSchema = z.strictObject({
+  asWritten: orderLineAsWrittenSchema,
+  status: z.enum([
+    "linked",
+    "needs_choice",
+    "not_found",
+    "inactive_product",
+    "unit_mismatch",
+    "invalid_quantity",
+  ]),
+  quantity: z.number().int().nullable(),
+  printedUnitPriceCents: z.number().int().nullable(),
+  priceDiffers: z.boolean(),
+  candidates: z.array(orderCandidateSchema),
+});
+
+const orderItemSchema = z.strictObject({
+  productId: z.string(),
+  erpId: z.string(),
+  description: z.string(),
+  unit: z.string(),
+  quantity: z.number().int(),
+  listPriceCents: z.number().int(),
+  subtotalCents: z.number().int(),
+  lineIndexes: z.array(z.number().int()),
+  needsSumConfirmation: z.boolean(),
+});
+
+const orderCustomerCheckSchema = z.strictObject({
+  customerId: z.string(),
+  status: z.string(),
+  availableCreditCents: z.number().int(),
+  overdueCount: z.number().int(),
+  overdueTotalCents: z.number().int(),
+});
+
+const orderAlertSchema = z.strictObject({
+  code: z.enum([
+    "customer_not_active",
+    "over_credit_limit",
+    "overdue_receivables",
+    "inactive_product",
+    "price_differs",
+    "too_many_items",
+    "catalog_incomplete",
+  ]),
+  customerId: z.string().nullable(),
+  lineIndex: z.number().int().nullable(),
+});
+
+export const orderProposalSchema = z.strictObject({
+  lines: z.array(orderLineSchema),
+  items: z.array(orderItemSchema),
+  proposedTotalCents: z.number().int(),
+  customerChecks: z.array(orderCustomerCheckSchema),
+  alerts: z.array(orderAlertSchema),
+});
+
 // A contract value copied exactly as written: untrusted text, never converted.
 const writtenText = z.string().max(500).nullable();
 
@@ -112,6 +189,9 @@ export const triageResultSchema = z.strictObject({
   // Null unless the classification is contract. The only part of the result
   // with dates and amounts, all computed by code (RN-19).
   contractProposal: contractProposalSchema.nullable(),
+  // Null unless the classification is order. Lines as written, linked to the
+  // catalog by code; nothing is saved (S3-02).
+  orderProposal: orderProposalSchema.nullable(),
 });
 
 export type TriageResultBody = z.infer<typeof triageResultSchema>;

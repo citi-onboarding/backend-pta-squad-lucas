@@ -23,6 +23,7 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 | Number | Title                                                                                                                                                                     | Status   | Superseded by |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------- |
+| 0017   | [Triage proposes order drafts and code links lines to the catalog](0017-triage-proposes-and-code-links-the-catalog.md)                                                    | Proposed | —             |
 | 0016   | [Contract days and the notice deadline live in `src/shared`, and a term in months ends the day before its anniversary](0016-shared-contract-days-and-end-of-term-rule.md) | Proposed | —             |
 | 0015   | [Order tracking follows authorship within the current portfolio](0015-order-tracking-authorship-within-portfolio.md)                                                      | Proposed | —             |
 | 0013   | [Retry, classify and reconcile ERP order submissions](0013-reconcile-uncertain-erp-order-submissions.md)                                                                  | Proposed | —             |
