@@ -30,6 +30,7 @@ to date as the change evolves.
 
 | Change ID                                 | Title                                                  | Status      | Related ADRs                                               |
 | ----------------------------------------- | ------------------------------------------------------ | ----------- | ---------------------------------------------------------- |
+| s3-11-monthly-revenue                     | Monthly commercial revenue endpoints                   | in-progress | ADR-0004, ADR-0006, ADR-0007, ADR-0008                     |
 | fix-churn-snapshot-and-partial-month      | Churn features: spreadsheet snapshot and partial month | in-progress | ADR-0014, ADR-0006                                         |
 | fix-churn-erp-invoiced-orders             | Count ERP-invoiced orders in churn features            | in-progress | ADR-0014, ADR-0006                                         |
 | churn-weekly-railway-cron                 | Weekly churn recalculation as a Railway cron           | in-progress | ADR-0019, ADR-0014                                         |
