@@ -116,6 +116,7 @@ describe("getIssuedReceivables (RN-17)", () => {
       historical: [
         {
           titleId: 8001,
+          orderNumber: 8001,
           customerCode: "C0010",
           amountCents: 150_000,
           issuedAt: utcDay("2026-09-14"),
@@ -123,6 +124,7 @@ describe("getIssuedReceivables (RN-17)", () => {
         },
         {
           titleId: 8002,
+          orderNumber: 8002,
           customerCode: "C0020",
           amountCents: 200_000,
           issuedAt: utcDay("2026-09-16"),
@@ -130,6 +132,7 @@ describe("getIssuedReceivables (RN-17)", () => {
         },
         {
           titleId: 8003,
+          orderNumber: 8003,
           customerCode: "C0030",
           amountCents: 90_000,
           issuedAt: utcDay("2026-09-20"),
@@ -137,6 +140,7 @@ describe("getIssuedReceivables (RN-17)", () => {
         },
         {
           titleId: 8004,
+          orderNumber: 8004,
           customerCode: "C0010",
           amountCents: 500_000,
           issuedAt: utcDay("2026-09-18"),
@@ -154,6 +158,8 @@ describe("getIssuedReceivables (RN-17)", () => {
     expect(items).toEqual([
       {
         titleNumber: 8001,
+        orderNumber: 8001,
+        customerCode: "C0010",
         source: "HISTORICAL",
         amountCents: 150_000,
         issuedDay: "2026-09-14",
@@ -162,6 +168,8 @@ describe("getIssuedReceivables (RN-17)", () => {
       },
       {
         titleNumber: 8002,
+        orderNumber: 8002,
+        customerCode: "C0020",
         source: "HISTORICAL",
         amountCents: 200_000,
         issuedDay: "2026-09-16",
@@ -170,6 +178,8 @@ describe("getIssuedReceivables (RN-17)", () => {
       },
       {
         titleNumber: 8003,
+        orderNumber: 8003,
+        customerCode: "C0030",
         source: "HISTORICAL",
         amountCents: 90_000,
         issuedDay: "2026-09-20",
@@ -185,6 +195,7 @@ describe("getIssuedReceivables (RN-17)", () => {
       erp: [
         {
           erpId: 9101,
+          erpOrderNumber: 9101,
           amountCents: 310_000,
           issuedAt: utcDay("2026-10-05"),
           customer: patriciaCustomer,
@@ -193,6 +204,7 @@ describe("getIssuedReceivables (RN-17)", () => {
       historical: [
         {
           titleId: 9101,
+          orderNumber: 9101,
           customerCode: "C0010",
           amountCents: 299_999,
           issuedAt: utcDay("2026-10-05"),
@@ -200,6 +212,7 @@ describe("getIssuedReceivables (RN-17)", () => {
         },
         {
           titleId: 9102,
+          orderNumber: 9102,
           customerCode: "C0010",
           amountCents: 120_000,
           issuedAt: utcDay("2026-10-07"),
@@ -217,6 +230,8 @@ describe("getIssuedReceivables (RN-17)", () => {
     expect(items).toEqual([
       {
         titleNumber: 9101,
+        orderNumber: 9101,
+        customerCode: "C0010",
         source: "ERP",
         amountCents: 310_000,
         issuedDay: "2026-10-05",
@@ -233,6 +248,7 @@ describe("getIssuedReceivables (RN-17)", () => {
         // Pure pre-cutoff historical title
         {
           titleId: 8901,
+          orderNumber: 8901,
           customerCode: "C0010",
           amountCents: 100_000,
           issuedAt: utcDay("2026-09-28"),
@@ -241,6 +257,7 @@ describe("getIssuedReceivables (RN-17)", () => {
         // Duplicate title 8902: issued 2026-09-30 in spreadsheet, 2026-10-01 in ERP -> ERP must win!
         {
           titleId: 8902,
+          orderNumber: 8902,
           customerCode: "C0020",
           amountCents: 180_000,
           issuedAt: utcDay("2026-09-30"),
@@ -249,6 +266,7 @@ describe("getIssuedReceivables (RN-17)", () => {
         // Historical row on 2026-10-02 -> ignored because >= 2026-10-01 belongs to ERP
         {
           titleId: 8903,
+          orderNumber: 8903,
           customerCode: "C0010",
           amountCents: 999_999,
           issuedAt: utcDay("2026-10-02"),
@@ -258,12 +276,14 @@ describe("getIssuedReceivables (RN-17)", () => {
       erp: [
         {
           erpId: 8902,
+          erpOrderNumber: 8902,
           amountCents: 185_000,
           issuedAt: utcDay("2026-10-01"),
           customer: unlinkedSellerCustomer,
         },
         {
           erpId: 8904,
+          erpOrderNumber: 8904,
           amountCents: 220_000,
           issuedAt: utcDay("2026-10-04"),
           customer: patriciaCustomer,
@@ -280,6 +300,8 @@ describe("getIssuedReceivables (RN-17)", () => {
     expect(items).toEqual([
       {
         titleNumber: 8901,
+        orderNumber: 8901,
+        customerCode: "C0010",
         source: "HISTORICAL",
         amountCents: 100_000,
         issuedDay: "2026-09-28",
@@ -288,6 +310,8 @@ describe("getIssuedReceivables (RN-17)", () => {
       },
       {
         titleNumber: 8902,
+        orderNumber: 8902,
+        customerCode: "C0020",
         source: "ERP",
         amountCents: 185_000,
         issuedDay: "2026-10-01",
@@ -296,6 +320,8 @@ describe("getIssuedReceivables (RN-17)", () => {
       },
       {
         titleNumber: 8904,
+        orderNumber: 8904,
+        customerCode: "C0010",
         source: "ERP",
         amountCents: 220_000,
         issuedDay: "2026-10-04",
@@ -311,6 +337,7 @@ describe("getIssuedReceivables (RN-17)", () => {
       historical: [
         {
           titleId: 8950,
+          orderNumber: 8950,
           customerCode: "C0010",
           amountCents: 400_000,
           issuedAt: utcDay("2026-09-29"),
@@ -320,6 +347,7 @@ describe("getIssuedReceivables (RN-17)", () => {
       erp: [
         {
           erpId: 8950,
+          erpOrderNumber: 8950,
           amountCents: 400_000,
           issuedAt: utcDay("2026-10-06"),
           customer: patriciaCustomer,
@@ -349,6 +377,7 @@ describe("getIssuedReceivables (RN-17)", () => {
       historical: [
         {
           titleId: 7777,
+          orderNumber: 7777,
           customerCode: "C9999",
           amountCents: 75_000,
           issuedAt: utcDay("2026-09-10"),
@@ -366,6 +395,8 @@ describe("getIssuedReceivables (RN-17)", () => {
     expect(items).toEqual([
       {
         titleNumber: 7777,
+        orderNumber: 7777,
+        customerCode: "C9999",
         source: "HISTORICAL",
         amountCents: 75_000,
         issuedDay: "2026-09-10",
