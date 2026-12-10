@@ -18,6 +18,12 @@ Every run of the historical load that writes to the database SHALL record, for e
 - **WHEN** a summary is recorded for a file
 - **THEN** its read count equals loaded + discarded + pending
 
+#### Scenario: Unbalanced counts stop the run
+
+- **GIVEN** the counts of a file do not add up to its read count
+- **WHEN** the load runs
+- **THEN** it stops with an error naming that file, and nothing of the run is written
+
 #### Scenario: Running again does not double the numbers
 
 - **WHEN** the load runs twice with the same three files

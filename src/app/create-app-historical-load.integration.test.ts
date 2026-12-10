@@ -364,6 +364,14 @@ describe("Administrators read one issue with its original row, over HTTP", () =>
         cliente: ROW_SENTINEL,
       },
     });
+    // The spreadsheet column order, which is not the alphabetical one, survives
+    // the response schema and the JSON body.
+    expect(Object.keys(response.body.row)).toEqual([
+      "id_titulo",
+      "id_cliente",
+      "num_pedido",
+      "cliente",
+    ]);
   });
 
   it("Older issue without original row: 200 with an empty outcome and row", async () => {

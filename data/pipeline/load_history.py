@@ -43,6 +43,10 @@ class LoadIssueRecord:
     outcome: str = "pending"
 
 
+class UnbalancedLoadError(ValueError):
+    """A file whose read rows are not loaded + discarded + pending."""
+
+
 @dataclass
 class FileAccount:
     source_file: str
@@ -263,12 +267,24 @@ _ISSUE_OUTCOMES = {
 }
 
 
+def _uuid_run_id(run_id: str) -> str:
+    """ADR-0020: the report reads run ids as UUIDs, so a run id must be one."""
+    try:
+        return str(uuid.UUID(run_id))
+    except (AttributeError, TypeError, ValueError) as error:
+        raise ValueError(f"The load run id must be a UUID: {run_id!r}") from error
+
+
 class PostgresHistoryStore:
     """PostgreSQL idempotent store aligned with s1-01-data-model snake_case schema."""
 
     def __init__(self, conn: Any, run_id: str | None = None) -> None:
         self._conn = conn
-        self._run_id = run_id or str(uuid.uuid4())
+        self._run_id = str(uuid.uuid4()) if run_id is None else _uuid_run_id(run_id)
+
+    @property
+    def run_id(self) -> str:
+        return self._run_id
 
     def upsert_order_item(self, item: HistoricalOrderItemRecord) -> None:
         with self._conn.cursor() as cur:
@@ -968,6 +984,14 @@ def run_pipeline(
     )
 
     all_issues = [*cust_issues, *order_issues, *rec_issues]
+    accounts = [cust_account, order_account, rec_account]
+    # A summary that does not add up would be reported as true, so nothing is
+    # written: read = loaded + discarded + pending.
+    unbalanced = [account.source_file for account in accounts if not account.is_balanced]
+    if unbalanced:
+        raise UnbalancedLoadError(
+            "Read rows are not loaded + discarded + pending for: " + ", ".join(unbalanced)
+        )
 
     for item in order_items:
         store.upsert_order_item(item)
@@ -975,7 +999,6 @@ def run_pipeline(
         store.upsert_receivable(rec)
     for issue in all_issues:
         store.upsert_issue(issue)
-    accounts = [cust_account, order_account, rec_account]
     for account in accounts:
         store.record_file_summary(account)
 

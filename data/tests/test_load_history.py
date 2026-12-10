@@ -1,6 +1,8 @@
+from dataclasses import replace
 from datetime import date, datetime
 
 import pandas as pd
+import pytest
 
 from data.pipeline.load_history import (
     CLIENTES_FILE,
@@ -9,6 +11,8 @@ from data.pipeline.load_history import (
     LoadIssueRecord,
     ErpCatalog,
     InMemoryHistoryStore,
+    PostgresHistoryStore,
+    UnbalancedLoadError,
     audit_customers_sheet,
     calculate_net_sales_cents,
     print_report,
@@ -838,3 +842,54 @@ class TestFileSummaryReachesTheStoreAndTheTerminal:
             f"- {TITULOS_FILE}: lidas=2 | carregadas=1 | corrigidas=0 | "
             "descartadas=0 | pendentes=1 [OK]"
         ) in lines
+
+
+class TestOnlyBalancedRunsAreRecorded:
+    """Spec "Per-file summary of each run": read = loaded + discarded + pending."""
+
+    def test_an_unbalanced_account_stops_the_run_before_anything_is_written(
+        self, monkeypatch
+    ):
+        def unbalanced_receivables(df, erp_catalog):
+            records, issues, account = process_receivables_csv(df, erp_catalog)
+            return records, issues, replace(account, read_count=account.read_count + 1)
+
+        monkeypatch.setattr(
+            "data.pipeline.load_history.process_receivables_csv", unbalanced_receivables
+        )
+        store = InMemoryHistoryStore()
+
+        with pytest.raises(UnbalancedLoadError, match=TITULOS_FILE):
+            run_pipeline(*_corrected_pipeline_frames(), _sample_catalog(), store)
+
+        assert store.summaries == {}
+        assert store.counts() == {"order_items": 0, "receivables": 0, "issues": 0}
+
+    def test_a_balanced_account_is_recorded(self):
+        store = InMemoryHistoryStore()
+
+        run_pipeline(*_corrected_pipeline_frames(), _sample_catalog(), store)
+
+        assert len(store.summaries) == 3
+
+
+class TestTheRunIdIsAUuid:
+    """ADR-0020: the report reads run ids as UUIDs, so a run id is always one."""
+
+    @pytest.mark.parametrize("run_id", ["run-1", "", "  "])
+    def test_a_run_id_that_is_not_a_uuid_is_refused(self, run_id):
+        with pytest.raises(ValueError, match="UUID"):
+            PostgresHistoryStore(conn=None, run_id=run_id)
+
+    def test_a_uuid_run_id_is_kept(self):
+        run_id = "7d2f4c1e-9a3b-4e8d-b6c5-1f0a2e3d4c5b"
+
+        store = PostgresHistoryStore(conn=None, run_id=run_id)
+
+        assert store.run_id == run_id
+
+    def test_without_a_run_id_a_new_uuid_is_drawn(self):
+        first = PostgresHistoryStore(conn=None)
+        second = PostgresHistoryStore(conn=None)
+
+        assert first.run_id != second.run_id

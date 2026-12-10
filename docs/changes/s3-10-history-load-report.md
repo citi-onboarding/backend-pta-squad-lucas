@@ -39,7 +39,7 @@ The historical load (S1-07) printed its per-file numbers only in the terminal an
 
 ## Validations executed
 
-Run on 2026-12-10, Linux, Node 22.22.1, branch `S3-10-history-load-report` at `3c5ac5f`, and again after the column-order cycle (tasks section 5) with the same results except where noted.
+Run on 2026-12-10, Linux, Node 22.22.1, branch `S3-10-history-load-report` at `3c5ac5f`, again after the column-order cycle (tasks section 5) and again after the final review (tasks section 7), with the same results except where noted.
 
 - `pnpm format:check` → exit 0.
 - `pnpm verify` → exit 0: typecheck, lint, `Tests 1337 passed (1337)`, architecture `3 passed (3)`, `Totals: 37 passed, 0 failed (37 items)`, OpenAPI check and skills check.
@@ -47,7 +47,8 @@ Run on 2026-12-10, Linux, Node 22.22.1, branch `S3-10-history-load-report` at `3
 - `pnpm build` → exit 0.
 - `pnpm test:integration` → `Test Files 39 passed (39)`, `Tests 772 passed (772)`; after the column-order cycle, `Tests 774 passed (774)`.
 - `pnpm test:container` → "Production container smoke test passed." (the migration applies in the production image).
-- `data/.venv/bin/python -m pytest data/tests -q` → `169 passed`.
+- `data/.venv/bin/python -m pytest data/tests -q` → `169 passed`; after the final review, `176 passed`.
+- After the final review: `pnpm test:integration` again `Tests 774 passed (774)`; `pnpm test:container` not rerun, since no migration, image or delivery change happened after its last run.
 - End-to-end with a disposable PostgreSQL, the three real spreadsheets and an ERP catalog built from them (two customers with a simulated ERP credit limit, to show RN-09): the load ran twice and printed the same block both times: Clientes `lidas=139 | carregadas=120 | corrigidas=2 | descartadas=16 | pendentes=3`, Pedidos `15359 | 15329 | 777 | 30 | 0`, títulos `8313 | 8216 | 364 | 43 | 54`, all `[OK]`. The database held two runs of three summaries each, and no issue without outcome. As `ADMIN`, the report returned the second run with the same numbers, `correctionsByType` (Pedidos `customer_resolved_by_name` 428, `product_resolved_by_description` 361; títulos `status_reconciled_from_payment_date` 358, `reconciled_with_reversal_entry` 6; Clientes `erp_override_credit_limit` 2) and the issue groups; the detail of row 415 of `titulos.csv` returned `missing_customer_id`, `PENDING` and the whole row, in the CSV header order after the column-order cycle. As `MANAGER`, both routes returned `403`; the id `abc` returned `400`.
 
 ## Related artifacts
@@ -66,5 +67,7 @@ Run the load against the database as before (`data/.venv/bin/python -m data.pipe
 
 - `row_payload` is `json`, not `jsonb`: the end-to-end check showed `jsonb` returning the columns in PostgreSQL's key order, so a short extra cycle (tasks section 5) kept the spreadsheet order. `json` cannot be indexed or compared, which nothing here needs.
 - The `serialize` helper of the router is the same copy found in ten module routers; extracting it is a separate change across modules.
-- The response requires `runId` to be a UUID; the pipeline always creates it with `uuid.uuid4()`.
+- The response requires `runId` to be a UUID; the pipeline creates it with `uuid.uuid4()` and `PostgresHistoryStore` refuses a given run id that is not a UUID (design D7).
+- A run whose counts do not add up for a file (`read = loaded + discarded + pending`) stops with `UnbalancedLoadError` before anything is written, so a wrong summary is never reported (design D7).
+- `row_payload` repeats the original row that `resolution` already held as text, so each recorded row is stored twice; ADR-0020 accepts it to keep the older column untouched.
 - Summaries of every run are kept; there is no retention rule.

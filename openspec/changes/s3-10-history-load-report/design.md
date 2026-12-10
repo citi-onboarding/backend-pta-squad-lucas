@@ -118,7 +118,14 @@ With no summary: `{ "run": null, "files": [] }`. `outcome` and `key` may be `nul
 
 ### D6: ADR
 
-Not needed. The table and columns are additive and local to the historical load, the module follows the existing administrator-route pattern, and nothing here is cross-cutting or hard to reverse. Reevaluated in `citi-close-change`.
+First evaluated as not needed. Reevaluated in `citi-close-change` (task 6.3): the load now writes a fourth table, which changes the invariant of ADR-0006 that it writes only the historical tables and issues, so ADR-0020 records the per-run file summary, the issue outcome and original row, and the UUID run id. The user approved it on 2026-12-10.
+
+### D7: Guards found in the final review
+
+The final code review (2026-12-10) found two invariants that were only conventions; both now stop the run before anything is written, under the user's authorization of 2026-12-10 to decide by recommendation:
+
+- **Balance.** `run_pipeline` raises `UnbalancedLoadError`, naming the files, when a file's read count is not loaded + discarded + pending, before any write. A summary that does not add up would otherwise be reported as true. The terminal's `DESBALANCEADO` mark stays for other callers of `print_report`.
+- **UUID run id.** `PostgresHistoryStore` refuses a run id that is not a UUID. The report reads run ids as UUIDs, so one stray id would turn `GET /report` into a `500` for every administrator.
 
 ## Risks / Trade-offs
 
