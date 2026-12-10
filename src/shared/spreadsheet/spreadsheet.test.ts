@@ -8,7 +8,10 @@ import {
   EXPORT_MAX_ROWS,
   EXPORT_READ_LIMIT,
   exportFileName,
+  FIRST_DATA_ROW,
+  formatDay,
   formatReais,
+  HEADER_ROW,
   reaisCell,
   textCell,
   wholeNumberCell,
@@ -55,7 +58,7 @@ function rowValues(sheet: ExcelJS.Worksheet, row: number, count: number) {
 // One worksheet, one column, one data row: the cell of that row.
 async function onlyCell(cell: SpreadsheetCell) {
   const bytes = await buildSpreadsheet("Teste", columns("Valor"), [[cell]]);
-  return (await onlySheet(bytes)).getCell("A2");
+  return (await onlySheet(bytes)).getCell(`A${FIRST_DATA_ROW}`);
 }
 
 describe("buildSpreadsheet", () => {
@@ -75,7 +78,7 @@ describe("buildSpreadsheet", () => {
     ]);
   });
 
-  it("writes the header first, in bold, then one row per record in order", async () => {
+  it("writes the header in row 5, right under the banner, then one row per record in order", async () => {
     const bytes = await buildSpreadsheet(
       "Clientes",
       columns("Código", "Nome"),
@@ -86,21 +89,131 @@ describe("buildSpreadsheet", () => {
     );
     const sheet = await onlySheet(bytes);
 
-    expect(sheet.rowCount).toBe(3);
-    expect(rowValues(sheet, 1, 2)).toEqual(["Código", "Nome"]);
-    expect(sheet.getCell("A1").font?.bold).toBe(true);
-    expect(sheet.getCell("B1").font?.bold).toBe(true);
-    expect(rowValues(sheet, 2, 2)).toEqual(["C0001", "Alfa"]);
-    expect(rowValues(sheet, 3, 2)).toEqual(["C0002", "Beta"]);
-    expect(sheet.getCell("A2").font?.bold).not.toBe(true);
+    expect(HEADER_ROW).toBe(5);
+    expect(FIRST_DATA_ROW).toBe(6);
+    expect(rowValues(sheet, HEADER_ROW, 2)).toEqual(["Código", "Nome"]);
+    expect(rowValues(sheet, 6, 2)).toEqual(["C0001", "Alfa"]);
+    expect(rowValues(sheet, 7, 2)).toEqual(["C0002", "Beta"]);
   });
 
-  it("writes the header only when there is no record", async () => {
+  it("paints the header navy with bold white text and an orange line", async () => {
     const sheet = await onlySheet(
-      await buildSpreadsheet("Pedidos", columns("Total"), []),
+      await buildSpreadsheet("Clientes", columns("Código"), []),
+    );
+    const header = sheet.getCell(HEADER_ROW, 1);
+
+    expect(header.font?.bold).toBe(true);
+    expect(header.font?.color?.argb).toBe("FFFFFFFF");
+    expect(header.fill).toMatchObject({ fgColor: { argb: "FF0B1633" } });
+    expect(header.border?.bottom?.color?.argb).toBe("FFF4A524");
+  });
+
+  it("writes a navy banner with title, subtitle and the logo above the table", async () => {
+    const workbook = await readBack(
+      await buildSpreadsheet(
+        "Clientes",
+        columns("Código", "Nome", "CNPJ"),
+        [],
+        {
+          title: "Clientes",
+          subtitle: "Exportado em 09/12/2026 · 0 clientes",
+          totalText: "0 clientes",
+        },
+      ),
+    );
+    const sheet = workbook.worksheets[0];
+    if (sheet === undefined) {
+      throw new Error("The workbook holds no worksheet.");
+    }
+    const texts = [1, 2, 3].map((column) => sheet.getCell(2, column).value);
+    const subtitles = [1, 2, 3].map((column) => sheet.getCell(3, column).value);
+
+    expect(texts).toContain("Clientes");
+    expect(subtitles).toContain("Exportado em 09/12/2026 · 0 clientes");
+    expect(sheet.getCell(1, 1).fill).toMatchObject({
+      fgColor: { argb: "FF0B1633" },
+    });
+    expect(sheet.getCell(4, 1).border?.bottom).toBeUndefined();
+    expect(sheet.getImages()).toHaveLength(1);
+  });
+
+  it("alternates the rows with a light stripe", async () => {
+    const sheet = await onlySheet(
+      await buildSpreadsheet("Teste", columns("Nome"), [
+        [textCell("a")],
+        [textCell("b")],
+      ]),
     );
 
-    expect(sheet.rowCount).toBe(1);
+    expect(sheet.getCell(6, 1).fill).toMatchObject({
+      fgColor: { argb: "FFFFFFFF" },
+    });
+    expect(sheet.getCell(7, 1).fill).toMatchObject({
+      fgColor: { argb: "FFF4F6FA" },
+    });
+  });
+
+  it("paints a toned cell with the tone color and leaves the others plain", async () => {
+    const tonedColumns: SpreadsheetColumn<Row>[] = [
+      {
+        header: "Situação",
+        cell: (row) => row[0] ?? null,
+        tone: () => "negative",
+      },
+      { header: "Nome", cell: (row) => row[1] ?? null },
+    ];
+    const sheet = await onlySheet(
+      await buildSpreadsheet("Teste", tonedColumns, [
+        [textCell("Bloqueado"), textCell("Alfa")],
+      ]),
+    );
+
+    expect(sheet.getCell(6, 1).fill).toMatchObject({
+      fgColor: { argb: "FFFDE8E8" },
+    });
+    expect(sheet.getCell(6, 1).font?.color?.argb).toBe("FFB42318");
+    expect(sheet.getCell(6, 1).font?.bold).toBe(true);
+    expect(sheet.getCell(6, 2).font?.bold).not.toBe(true);
+  });
+
+  it("closes the table with a total row after one spacer row", async () => {
+    const sheet = await onlySheet(
+      await buildSpreadsheet(
+        "Clientes",
+        columns("Código", "Nome"),
+        [[textCell("C1"), textCell("Alfa")]],
+        { title: "Clientes", subtitle: "", totalText: "1 cliente" },
+      ),
+    );
+
+    expect(sheet.rowCount).toBe(8);
+    expect(rowValues(sheet, 8, 2)).toEqual(["Total", "1 cliente"]);
+    expect(sheet.getCell(8, 1).font?.bold).toBe(true);
+    expect(sheet.getCell(8, 1).border?.top?.color?.argb).toBe("FFF4A524");
+  });
+
+  it("freezes the banner and header, hides the grid and adds no filter buttons", async () => {
+    const sheet = await onlySheet(
+      await buildSpreadsheet("Clientes", columns("Código", "Nome"), [
+        [textCell("C1"), textCell("Alfa")],
+      ]),
+    );
+
+    expect(sheet.views[0]).toMatchObject({
+      state: "frozen",
+      ySplit: 5,
+      showGridLines: false,
+    });
+    expect(sheet.autoFilter ?? null).toBeNull();
+  });
+
+  it("writes the banner and the total row even when there is no record", async () => {
+    const sheet = await onlySheet(
+      await buildSpreadsheet("Pedidos", columns("Total", "Nome"), []),
+    );
+
+    expect(sheet.rowCount).toBe(7);
+    expect(rowValues(sheet, HEADER_ROW, 1)).toEqual(["Total"]);
   });
 
   it("leaves an empty value as an empty cell", async () => {
@@ -109,8 +222,8 @@ describe("buildSpreadsheet", () => {
     ]);
     const sheet = await onlySheet(bytes);
 
-    expect(sheet.getCell("B2").type).toBe(ExcelJS.ValueType.Null);
-    expect(sheet.getCell("C2").type).toBe(ExcelJS.ValueType.Null);
+    expect(sheet.getCell("B6").type).toBe(ExcelJS.ValueType.Null);
+    expect(sheet.getCell("C6").type).toBe(ExcelJS.ValueType.Null);
   });
 
   it("widens a column to its longest value, beyond the default", async () => {
@@ -142,6 +255,101 @@ describe("buildSpreadsheet", () => {
 
     // "123.456.789,00" is 14 characters.
     expect(sheet.getColumn(1).width).toBe(16);
+  });
+});
+
+describe("alignment, sum and note", () => {
+  const sheetOf = async (
+    cols: SpreadsheetColumn<Row>[],
+    rows: Row[],
+    footnote?: string,
+  ) =>
+    onlySheet(
+      await buildSpreadsheet("Teste", cols, rows, {
+        title: "Teste",
+        subtitle: "",
+        totalText: `${rows.length} linhas`,
+        ...(footnote === undefined ? {} : { footnote }),
+      }),
+    );
+
+  it("aligns a column as asked, with a margin except in the center", async () => {
+    const sheet = await sheetOf(
+      [
+        { header: "Código", cell: (row) => row[0] ?? null, align: "center" },
+        { header: "Nome", cell: (row) => row[1] ?? null },
+        { header: "Total", cell: (row) => row[2] ?? null },
+      ],
+      [[textCell("C1"), textCell("Alfa"), reaisCell(1050)]],
+    );
+
+    // A zero indent is read back as no indent.
+    expect(sheet.getCell(HEADER_ROW, 1).alignment?.horizontal).toBe("center");
+    expect(sheet.getCell(HEADER_ROW, 1).alignment?.indent ?? 0).toBe(0);
+    expect(sheet.getCell(FIRST_DATA_ROW, 1).alignment?.horizontal).toBe(
+      "center",
+    );
+    expect(sheet.getCell(FIRST_DATA_ROW, 1).alignment?.indent ?? 0).toBe(0);
+    expect(sheet.getCell(FIRST_DATA_ROW, 2).alignment).toMatchObject({
+      horizontal: "left",
+      indent: 1,
+    });
+    expect(sheet.getCell(FIRST_DATA_ROW, 3).alignment).toMatchObject({
+      horizontal: "right",
+      indent: 1,
+    });
+  });
+
+  it("makes a column wide enough for its bold Arial header", async () => {
+    const sheet = await sheetOf(
+      [{ header: "Número no ERP", cell: (row) => row[0] ?? null }],
+      [[wholeNumberCell(70049)]],
+    );
+
+    // 13 letters: more than the 7 of the value, and more than 13 + 2.
+    expect(sheet.getColumn(1).width).toBeGreaterThanOrEqual(20);
+  });
+
+  it("writes the sum of an amount column, as a number, in the total row", async () => {
+    const sheet = await sheetOf(
+      [
+        { header: "Nome", cell: (row) => row[0] ?? null },
+        { header: "Total", cell: (row) => row[1] ?? null, sum: true },
+      ],
+      [
+        [textCell("a"), reaisCell(60150)],
+        [textCell("b"), reaisCell(1284090)],
+      ],
+    );
+    const sum = sheet.getCell(FIRST_DATA_ROW + 3, 2);
+
+    expect(sum.value).toBe(13_442.4);
+    expect(sum.numFmt).toBe("#,##0.00");
+    expect(sum.font?.bold).toBe(true);
+    expect(sum.alignment).toMatchObject({ horizontal: "right" });
+  });
+
+  it("writes the note under the total row after one blank row", async () => {
+    const sheet = await sheetOf(
+      [{ header: "Nome", cell: (row) => row[0] ?? null }],
+      [[textCell("a")]],
+      "* nota",
+    );
+
+    // Record 6, spacer 7, total 8, blank 9, note 10.
+    expect(sheet.getCell(8, 1).value).toBe("Total");
+    expect(sheet.getCell(9, 1).value).toBeNull();
+    expect(sheet.getCell(10, 1).value).toBe("* nota");
+    expect(sheet.getCell(10, 1).font?.italic).toBe(true);
+  });
+
+  it("writes no note when there is none", async () => {
+    const sheet = await sheetOf(
+      [{ header: "Nome", cell: (row) => row[0] ?? null }],
+      [[textCell("a")]],
+    );
+
+    expect(sheet.rowCount).toBe(8);
   });
 });
 
@@ -289,6 +497,12 @@ describe("formatReais", () => {
     [-5, "-0,05"],
   ])("shows %i cents as %s", (cents, shown) => {
     expect(formatReais(cents)).toBe(shown);
+  });
+});
+
+describe("formatDay", () => {
+  it("shows the Recife day as dd/mm/aaaa", () => {
+    expect(formatDay(new Date("2026-12-10T01:30:00.000Z"))).toBe("09/12/2026");
   });
 });
 

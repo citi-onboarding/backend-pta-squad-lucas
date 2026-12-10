@@ -90,3 +90,9 @@ First version (CSV, commit `249b3bf`): Red unit 40 of 40 CSV tests failing on as
 - The `'` of a guarded cell is part of the text and visible in Excel.
 - The tests read the files back with `exceljs`; its global `Buffer` type no longer matches Node's, so the test readers cast the bytes when loading.
 - Upgrading `exceljs` must recheck the two overrides and remove each one once `exceljs` asks for a patched release itself.
+
+## Visual finish of the Excel file
+
+The file opens as the approved prototype: a navy banner (rows 1 to 4) with the DistriLux logo, the title and a subtitle (export date, count, search, and a note when the file was cut at the limit); the header right below it in row 5 (navy, white, bold Arial, with an orange line under it); the records from row 6 in Calibri, with striped rows and fine borders; a spacer and a "Total" row with the count (and, in the orders file, the sum of the totals). The banner and header use Arial because it exists on Windows and Mac. Code, CNPJ and status are centered, names left, amounts right with a margin. The status cell is colored: green (customer Ativo; order Enviado ao ERP and Aprovado), red (customer Bloqueado; order Crédito bloqueado, Recusado, Erro de envio), amber (customer Inativo; order Enviando and Aguardando financeiro) and gray (Prospecto, Rascunho). The orders file ends with a footnote that tells Enviado ao ERP from Aprovado. The header is frozen, there are no filter buttons, and the grid is hidden. All of it lives in `src/shared/spreadsheet/spreadsheet.ts`; the logo is `logo.ts` (base64, no file to copy at build).
+
+In the orders file, an order with no ERP number shows a centered dash (—), the same one the web order screen uses, instead of an empty cell.

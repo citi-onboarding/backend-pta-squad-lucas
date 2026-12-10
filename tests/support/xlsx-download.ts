@@ -4,6 +4,11 @@ import ExcelJS from "exceljs";
 import type { Test } from "supertest";
 import { expect } from "vitest";
 
+import {
+  FIRST_DATA_ROW,
+  HEADER_ROW,
+} from "../../src/shared/spreadsheet/spreadsheet.js";
+
 // Reads an export answer as bytes, so the file is checked as it was sent.
 function rawBody(
   response: Stream,
@@ -53,10 +58,11 @@ export async function openSheet(
   return sheet;
 }
 
-// Every row of the worksheet, header first, each cell value or null.
+// The table of the worksheet, header first, each cell value or null. The
+// banner above the header and the spacer and total rows below are left out.
 export function rowsOf(sheet: ExcelJS.Worksheet): unknown[][] {
   const rows: unknown[][] = [];
-  for (let row = 1; row <= sheet.rowCount; row += 1) {
+  for (let row = HEADER_ROW; row <= totalRowNumber(sheet) - 2; row += 1) {
     const values: unknown[] = [];
     for (let column = 1; column <= sheet.columnCount; column += 1) {
       values.push(sheet.getCell(row, column).value ?? null);
@@ -71,6 +77,48 @@ export function columnOf(sheet: ExcelJS.Worksheet, column: number): unknown[] {
   return rowsOf(sheet)
     .slice(1)
     .map((row) => row[column - 1]);
+}
+
+// The row of the "Total" label: the last row of the table's frame. A note may
+// follow it, so it is not simply the last row of the sheet.
+export function totalRowNumber(sheet: ExcelJS.Worksheet): number {
+  for (let row = sheet.rowCount; row > HEADER_ROW; row -= 1) {
+    if (sheet.getCell(row, 1).value === "Total") {
+      return row;
+    }
+  }
+  throw new Error("The worksheet has no total row.");
+}
+
+// The cell at a column of the first data row.
+export function firstRowCell(
+  sheet: ExcelJS.Worksheet,
+  column: number,
+): ExcelJS.Cell {
+  return sheet.getCell(FIRST_DATA_ROW, column);
+}
+
+// The text of the banner (title, subtitle) and of the total row.
+export function bannerOf(sheet: ExcelJS.Worksheet): {
+  title: unknown;
+  subtitle: unknown;
+} {
+  const cell = (row: number) => {
+    for (let column = 1; column <= sheet.columnCount; column += 1) {
+      const value = sheet.getCell(row, column).value;
+      if (value !== null && value !== undefined) {
+        return value;
+      }
+    }
+    return null;
+  };
+  return { title: cell(2), subtitle: cell(3) };
+}
+
+export function totalRowOf(sheet: ExcelJS.Worksheet): unknown[] {
+  return Array.from({ length: sheet.columnCount }, (_, index) => {
+    return sheet.getCell(totalRowNumber(sheet), index + 1).value ?? null;
+  });
 }
 
 export function fileNameOf(file: XlsxDownload): string | undefined {

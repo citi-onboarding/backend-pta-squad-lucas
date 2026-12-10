@@ -26,6 +26,10 @@ import {
   openSheet,
   rowsOf,
 } from "../../tests/support/xlsx-download.js";
+import {
+  FIRST_DATA_ROW,
+  HEADER_ROW,
+} from "../shared/spreadsheet/spreadsheet.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
 import type {
   CustomerStatus,
@@ -225,7 +229,7 @@ describe("customer export row limit", () => {
     const file = await exportCustomers(manager.authorization);
     const sheet = await openSheet(file);
 
-    expect(sheet.rowCount).toBe(5001);
+    expect(columnOf(sheet, NAME)).toHaveLength(5000);
     expect(columnOf(sheet, NAME).at(-1)).toBe("Cliente 5000");
     expect(fileNameOf(file)).toBe("clientes-2026-12-04-incompleto.xlsx");
   });
@@ -236,7 +240,7 @@ describe("customer export row limit", () => {
 
     const file = await exportCustomers(manager.authorization);
 
-    expect((await openSheet(file)).rowCount).toBe(5001);
+    expect(columnOf(await openSheet(file), NAME)).toHaveLength(5000);
     expect(fileNameOf(file)).toBe("clientes-2026-12-04.xlsx");
   });
 
@@ -272,7 +276,7 @@ describe("customer export file", () => {
 
     expect(sheet.name).toBe("Clientes");
     for (let column = 1; column <= HEADER.length; column += 1) {
-      expect(sheet.getCell(1, column).font?.bold).toBe(true);
+      expect(sheet.getCell(HEADER_ROW, column).font?.bold).toBe(true);
     }
   });
 
@@ -296,7 +300,9 @@ describe("customer export file", () => {
       ],
     ]);
     for (let column = 1; column <= HEADER.length; column += 1) {
-      expect(sheet.getCell(2, column).type).toBe(ExcelJS.ValueType.String);
+      expect(sheet.getCell(FIRST_DATA_ROW, column).type).toBe(
+        ExcelJS.ValueType.String,
+      );
     }
   });
 
@@ -309,7 +315,9 @@ describe("customer export file", () => {
 
     const sheet = await exportedSheet(manager.authorization);
 
-    expect(sheet.getCell("C2").value).toBe("00.000.000/0001-91");
+    expect(sheet.getCell(`C${FIRST_DATA_ROW}`).value).toBe(
+      "00.000.000/0001-91",
+    );
   });
 
   it("leaves the seller cell empty for a customer without a seller", async () => {
@@ -318,7 +326,9 @@ describe("customer export file", () => {
 
     const sheet = await exportedSheet(manager.authorization);
 
-    expect(sheet.getCell("E2").type).toBe(ExcelJS.ValueType.Null);
+    expect(sheet.getCell(`E${FIRST_DATA_ROW}`).type).toBe(
+      ExcelJS.ValueType.Null,
+    );
   });
 
   it("widens the name column for a long name", async () => {
@@ -370,7 +380,7 @@ describe("customer export formula injection guard", () => {
     await createCustomer('=HYPERLINK("http://example.test")', null);
 
     const sheet = await exportedSheet(manager.authorization);
-    const cell = sheet.getCell(2, NAME);
+    const cell = sheet.getCell(FIRST_DATA_ROW, NAME);
 
     expect(cell.type).toBe(ExcelJS.ValueType.String);
     expect(cell.value).toBe('\'=HYPERLINK("http://example.test")');
@@ -395,7 +405,7 @@ describe("customer export formula injection guard", () => {
 
     const sheet = await exportedSheet(seller.authorization);
 
-    expect(sheet.getCell("A2").value).toBe("'-C0005");
-    expect(sheet.getCell("E2").value).toBe("'=Vendedor");
+    expect(sheet.getCell(`A${FIRST_DATA_ROW}`).value).toBe("'-C0005");
+    expect(sheet.getCell(`E${FIRST_DATA_ROW}`).value).toBe("'=Vendedor");
   });
 });

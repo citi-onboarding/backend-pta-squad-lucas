@@ -1,5 +1,7 @@
 import ExcelJS from "exceljs";
 
+import { LOGO_PNG_BASE64 } from "./logo.js";
+
 // The Excel files of the list exports (change s3-12-csv-export, ADR-0020).
 // Modules describe columns and rows; this file alone knows the library, the
 // cell types and the styling, so a later visual finish changes one place.
@@ -34,10 +36,38 @@ export type SpreadsheetCell =
   | { readonly kind: "wholeNumber"; readonly value: number }
   | null;
 
+// The color a status cell is painted with, so a blocked customer or a refused
+// order stands out. Neutral is the quiet gray of a state that needs no action.
+export type CellTone = "positive" | "negative" | "warning" | "neutral";
+
+export type CellAlign = "left" | "center" | "right";
+
 export interface SpreadsheetColumn<Row> {
   readonly header: string;
   readonly cell: (row: Row) => SpreadsheetCell;
+  readonly tone?: (row: Row) => CellTone | null;
+  // Where the header and the values sit in the cell. Text defaults to the left
+  // and amounts to the right, always with a small margin; "center" has none.
+  readonly align?: CellAlign;
+  // Writes the sum of an amount column in the total row.
+  readonly sum?: boolean;
 }
+
+// What the banner of the sheet says and what its total row counts.
+export interface SpreadsheetBanner {
+  readonly title: string;
+  readonly subtitle: string;
+  // The text next to "Total" in the last row, such as "5 clientes".
+  readonly totalText: string;
+  // A note written under the total row, after one blank row.
+  readonly footnote?: string;
+}
+
+// The layout of every export: a banner in rows 1 to 4, the header right below
+// it in row 5 and the first record in row 6.
+export const BANNER_ROWS = 4;
+export const HEADER_ROW = 5;
+export const FIRST_DATA_ROW = 6;
 
 // XML 1.0 cannot hold control characters other than tab, line feed and
 // carriage return, and a workbook holding one does not open.
@@ -155,40 +185,273 @@ function shownLength(cell: SpreadsheetCell): number {
   }
 }
 
-function fittedWidth(longest: number): number {
-  return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, longest + WIDTH_PADDING));
+function fittedWidth(longest: number, header: string): number {
+  const headerWidth =
+    Math.ceil(header.length * HEADER_WIDTH_FACTOR) + HEADER_WIDTH_PADDING;
+  return Math.min(
+    MAX_WIDTH,
+    Math.max(MIN_WIDTH, longest + WIDTH_PADDING, headerWidth),
+  );
 }
 
-// One worksheet: a bold header in the first row, one row per record, each
-// column fitted to its longest value. Returns the .xlsx bytes.
+// The alignment of a column: the one it asks for, else the left for text and
+// the right for amounts. Dates and numbers sit in the center.
+function alignmentOf<Row>(
+  column: SpreadsheetColumn<Row>,
+  cell: SpreadsheetCell,
+): CellAlign {
+  if (column.align !== undefined) {
+    return column.align;
+  }
+  if (cell === null || cell.kind === "text") {
+    return "left";
+  }
+  return cell.kind === "reais" ? "right" : "center";
+}
+
+const indentOf = (align: CellAlign): number => (align === "center" ? 0 : 1);
+
+const NAVY = "FF0B1633";
+const ORANGE = "FFF4A524";
+const WHITE = "FFFFFFFF";
+const BANNER_SUBTITLE = "FFB8C2D6";
+const ZEBRA = "FFF4F6FA";
+const GRID = "FFD5DBE5";
+// Calibri for the records, Arial for the banner and the header: Arial exists
+// on Windows and on Mac.
+const FONT = "Calibri";
+const HEADING_FONT = "Arial";
+// A toned cell is bold, so its column gets a little more room.
+const TONE_EXTRA_WIDTH = 3;
+// Arial bold is wider than the Calibri the column widths are measured in.
+const HEADER_WIDTH_FACTOR = 1.25;
+const HEADER_WIDTH_PADDING = 4;
+const FOOTNOTE_COLOR = "FF5B6472";
+
+const TONES: Record<CellTone, { fill: string; text: string }> = {
+  positive: { fill: "FFE3F4E8", text: "FF1B6B3A" },
+  negative: { fill: "FFFDE8E8", text: "FFB42318" },
+  warning: { fill: "FFFEF3C7", text: "FF92400E" },
+  neutral: { fill: "FFEEF1F5", text: "FF475467" },
+};
+
+const LOGO_WIDTH = 158;
+const LOGO_HEIGHT = 45;
+const LOGO_LEFT = 12;
+// Pixels of a column width (Calibri 11) and of one level of indent.
+const PIXELS_PER_WIDTH = 7;
+const COLUMN_PADDING_PIXELS = 5;
+const PIXELS_PER_INDENT = 9;
+const MAX_INDENT = 15;
+
+const solid = (argb: string): ExcelJS.Fill => ({
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb },
+});
+
+const thin = (argb: string): Partial<ExcelJS.Border> => ({
+  style: "thin",
+  color: { argb },
+});
+
+// The calendar day as Excel in Portuguese shows it, dd/mm/aaaa, in Recife.
+export function formatDay(instant: Date): string {
+  const [year = "", month = "", day = ""] = recifeIsoDay
+    .format(instant)
+    .split("-");
+  return `${day}/${month}/${year}`;
+}
+
+// The banner: navy rows with the logo on the left and the title and subtitle
+// to its right, closed by an orange line. The text starts in the column where
+// the logo ends, pushed by an indent to sit right after it.
+function writeBanner(
+  workbook: ExcelJS.Workbook,
+  sheet: ExcelJS.Worksheet,
+  banner: SpreadsheetBanner,
+  widths: readonly number[],
+): void {
+  const columnCount = widths.length;
+  const heights = [10, 28, 20, 10];
+  heights.forEach((height, index) => {
+    const row = sheet.getRow(index + 1);
+    row.height = height;
+    for (let column = 1; column <= columnCount; column += 1) {
+      const cell = row.getCell(column);
+      cell.fill = solid(NAVY);
+    }
+  });
+
+  const logoRight = LOGO_LEFT + LOGO_WIDTH + 16;
+  let textColumn = columnCount;
+  let columnStart = 0;
+  let cursor = 0;
+  for (let index = 0; index < columnCount; index += 1) {
+    const pixels =
+      (widths[index] ?? MIN_WIDTH) * PIXELS_PER_WIDTH + COLUMN_PADDING_PIXELS;
+    if (cursor + pixels >= logoRight) {
+      textColumn = index + 1;
+      columnStart = cursor;
+      break;
+    }
+    cursor += pixels;
+  }
+  const indent = Math.min(
+    MAX_INDENT,
+    Math.max(0, Math.ceil((logoRight - columnStart) / PIXELS_PER_INDENT)),
+  );
+
+  const place = (row: number, text: string, font: Partial<ExcelJS.Font>) => {
+    if (textColumn < columnCount) {
+      sheet.mergeCells(row, textColumn, row, columnCount);
+    }
+    const cell = sheet.getCell(row, textColumn);
+    cell.value = text;
+    cell.font = { name: HEADING_FONT, ...font };
+    cell.alignment = { horizontal: "left", vertical: "middle", indent };
+  };
+  place(2, banner.title, { size: 20, bold: true, color: { argb: WHITE } });
+  if (banner.subtitle !== "") {
+    place(3, banner.subtitle, { size: 11, color: { argb: BANNER_SUBTITLE } });
+  }
+
+  const logo = workbook.addImage({ base64: LOGO_PNG_BASE64, extension: "png" });
+  sheet.addImage(logo, {
+    tl: {
+      col: LOGO_LEFT / (widths[0] ?? MIN_WIDTH) / PIXELS_PER_WIDTH,
+      row: 1.2,
+    },
+    ext: { width: LOGO_WIDTH, height: LOGO_HEIGHT },
+  });
+}
+
+// One worksheet: the banner with the navy header right below it (an orange
+// line under the header), one row per
+// record (zebra stripes, fine borders, a colored status), a total row, the
+// header frozen. Each column is fitted to its longest value.
+// Returns the .xlsx bytes.
 export async function buildSpreadsheet<Row>(
   sheetName: string,
   columns: readonly SpreadsheetColumn<Row>[],
   rows: readonly Row[],
+  banner: SpreadsheetBanner = {
+    title: sheetName,
+    subtitle: "",
+    totalText: String(rows.length),
+  },
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet(sheetName);
-  const longest = columns.map((column) => column.header.length);
+  const sheet = workbook.addWorksheet(sheetName, {
+    views: [{ state: "frozen", ySplit: HEADER_ROW, showGridLines: false }],
+  });
+  const longest = columns.map(() => 0);
+  const sums = columns.map(() => 0);
 
-  const header = sheet.getRow(1);
+  sheet.getRow(HEADER_ROW).height = 24;
+  const header = sheet.getRow(HEADER_ROW);
   columns.forEach((column, index) => {
     const cell = header.getCell(index + 1);
     cell.value = column.header;
-    cell.font = { bold: true };
+    cell.font = { name: HEADING_FONT, bold: true, color: { argb: WHITE } };
+    cell.fill = solid(NAVY);
+    const align = column.align ?? "left";
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: align,
+      indent: indentOf(align),
+    };
+    cell.border = { bottom: { style: "medium", color: { argb: ORANGE } } };
   });
 
   rows.forEach((row, rowIndex) => {
-    const target = sheet.getRow(rowIndex + 2);
+    const target = sheet.getRow(FIRST_DATA_ROW + rowIndex);
+    target.height = 20;
     columns.forEach((column, index) => {
       const cell = column.cell(row);
-      writeCell(target.getCell(index + 1), cell);
+      const written = target.getCell(index + 1);
+      writeCell(written, cell);
+      written.font = { name: FONT };
+      written.fill = solid(rowIndex % 2 === 1 ? ZEBRA : WHITE);
+      written.border = {
+        top: thin(GRID),
+        left: thin(GRID),
+        bottom: thin(GRID),
+        right: thin(GRID),
+      };
+      const align = alignmentOf(column, cell);
+      written.alignment = {
+        vertical: "middle",
+        horizontal: align,
+        indent: indentOf(align),
+      };
+      if (column.sum === true && cell !== null && cell.kind === "reais") {
+        sums[index] = (sums[index] ?? 0) + cell.cents;
+      }
+      const tone = column.tone?.(row);
+      if (tone !== undefined && tone !== null && cell !== null) {
+        written.fill = solid(TONES[tone].fill);
+        written.font = {
+          name: FONT,
+          bold: true,
+          color: { argb: TONES[tone].text },
+        };
+      }
       longest[index] = Math.max(longest[index] ?? 0, shownLength(cell));
     });
   });
 
-  longest.forEach((length, index) => {
-    sheet.getColumn(index + 1).width = fittedWidth(length);
+  const spacerRow = FIRST_DATA_ROW + rows.length;
+  sheet.getRow(spacerRow).height = 8;
+  const totalRow = sheet.getRow(spacerRow + 1);
+  totalRow.height = 22;
+  columns.forEach((column, index) => {
+    const cell = totalRow.getCell(index + 1);
+    const align = column.sum === true ? "right" : (column.align ?? "left");
+    cell.font = { name: FONT, bold: true };
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: align,
+      indent: indentOf(align),
+    };
+    cell.border = { top: { style: "medium", color: { argb: ORANGE } } };
+    cell.fill = solid(WHITE);
+    if (column.sum === true) {
+      cell.value = (sums[index] ?? 0) / 100;
+      cell.numFmt = REAIS_FORMAT;
+      longest[index] = Math.max(
+        longest[index] ?? 0,
+        formatReais(sums[index] ?? 0).length,
+      );
+    }
   });
+  totalRow.getCell(1).value = "Total";
+  if (columns.length > 1 && columns[1]?.sum !== true) {
+    totalRow.getCell(2).value = banner.totalText;
+  }
+  if (banner.footnote !== undefined) {
+    sheet.getRow(spacerRow + 2).height = 16;
+    const note = sheet.getRow(spacerRow + 3).getCell(1);
+    note.value = banner.footnote;
+    note.font = {
+      name: HEADING_FONT,
+      italic: true,
+      size: 9,
+      color: { argb: FOOTNOTE_COLOR },
+    };
+    note.alignment = { vertical: "middle", horizontal: "left" };
+  }
+
+  const widths = longest.map(
+    (length, index) =>
+      fittedWidth(length, columns[index]?.header ?? "") +
+      (columns[index]?.tone === undefined ? 0 : TONE_EXTRA_WIDTH),
+  );
+  widths.forEach((width, index) => {
+    sheet.getColumn(index + 1).width = width;
+  });
+
+  writeBanner(workbook, sheet, banner, widths);
 
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }

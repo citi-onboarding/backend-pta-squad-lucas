@@ -59,7 +59,11 @@ export function createCustomersRouter(
     sendSpreadsheet(
       response,
       exportFileName("clientes", result.generatedAt, result.truncated),
-      await customersSpreadsheet(customers),
+      await customersSpreadsheet(customers, {
+        generatedAt: result.generatedAt,
+        query: q,
+        truncated: result.truncated,
+      }),
     );
   });
 

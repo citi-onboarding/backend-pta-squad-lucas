@@ -105,7 +105,10 @@ export function createOrdersRouter(
     sendSpreadsheet(
       response,
       exportFileName("pedidos", result.generatedAt, result.truncated),
-      await ordersSpreadsheet(orders),
+      await ordersSpreadsheet(orders, {
+        generatedAt: result.generatedAt,
+        truncated: result.truncated,
+      }),
     );
   });
 

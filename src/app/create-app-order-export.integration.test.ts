@@ -30,6 +30,10 @@ import {
   openSheet,
   rowsOf,
 } from "../../tests/support/xlsx-download.js";
+import {
+  FIRST_DATA_ROW,
+  HEADER_ROW,
+} from "../shared/spreadsheet/spreadsheet.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
 import type { OrderStatus, Role } from "../shared/database/generated/enums.js";
 import { createApp } from "./create-app.js";
@@ -43,8 +47,8 @@ const HEADER = [
   "Código do cliente",
   "Nome do cliente",
   "Data de criação",
-  "Situação",
-  "Total",
+  "Situação *",
+  "Total (R$)",
 ];
 const NUMBER = 1;
 const NAME = 3;
@@ -288,7 +292,7 @@ describe("order export row limit", () => {
 
     const file = await exportOrders(seller);
 
-    expect((await openSheet(file)).rowCount).toBe(5001);
+    expect(columnOf(await openSheet(file), NUMBER)).toHaveLength(5000);
     expect(fileNameOf(file)).toBe("pedidos-2026-12-04.xlsx");
   });
 
@@ -326,7 +330,7 @@ describe("order export file", () => {
 
     expect(sheet.name).toBe("Pedidos");
     for (let column = 1; column <= HEADER.length; column += 1) {
-      expect(sheet.getCell(1, column).font?.bold).toBe(true);
+      expect(sheet.getCell(HEADER_ROW, column).font?.bold).toBe(true);
     }
   });
 
@@ -357,14 +361,26 @@ describe("order export file", () => {
         12_500,
       ],
     ]);
-    expect(sheet.getCell(2, NUMBER).type).toBe(ExcelJS.ValueType.Number);
-    expect(sheet.getCell(2, 2).type).toBe(ExcelJS.ValueType.String);
-    expect(sheet.getCell(2, NAME).type).toBe(ExcelJS.ValueType.String);
-    expect(sheet.getCell(2, DATE).type).toBe(ExcelJS.ValueType.Date);
-    expect(sheet.getCell(2, DATE).numFmt).toBe("dd/mm/yyyy");
-    expect(sheet.getCell(2, STATUS).type).toBe(ExcelJS.ValueType.String);
-    expect(sheet.getCell(2, TOTAL).type).toBe(ExcelJS.ValueType.Number);
-    expect(sheet.getCell(2, TOTAL).numFmt).toBe("#,##0.00");
+    expect(sheet.getCell(FIRST_DATA_ROW, NUMBER).type).toBe(
+      ExcelJS.ValueType.Number,
+    );
+    expect(sheet.getCell(FIRST_DATA_ROW, 2).type).toBe(
+      ExcelJS.ValueType.String,
+    );
+    expect(sheet.getCell(FIRST_DATA_ROW, NAME).type).toBe(
+      ExcelJS.ValueType.String,
+    );
+    expect(sheet.getCell(FIRST_DATA_ROW, DATE).type).toBe(
+      ExcelJS.ValueType.Date,
+    );
+    expect(sheet.getCell(FIRST_DATA_ROW, DATE).numFmt).toBe("dd/mm/yyyy");
+    expect(sheet.getCell(FIRST_DATA_ROW, STATUS).type).toBe(
+      ExcelJS.ValueType.String,
+    );
+    expect(sheet.getCell(FIRST_DATA_ROW, TOTAL).type).toBe(
+      ExcelJS.ValueType.Number,
+    );
+    expect(sheet.getCell(FIRST_DATA_ROW, TOTAL).numFmt).toBe("#,##0.00");
   });
 
   it("writes a draft with an empty ERP number and its total with cents", async () => {
@@ -380,10 +396,12 @@ describe("order export file", () => {
 
     const sheet = await exportedSheet(seller);
 
-    expect(sheet.getCell(2, NUMBER).type).toBe(ExcelJS.ValueType.Null);
-    expect(sheet.getCell(2, STATUS).value).toBe("Rascunho");
-    expect(sheet.getCell(2, TOTAL).value).toBe(10.5);
-    expect(sheet.getCell(2, TOTAL).numFmt).toBe("#,##0.00");
+    expect(sheet.getCell(FIRST_DATA_ROW, NUMBER).type).toBe(
+      ExcelJS.ValueType.Null,
+    );
+    expect(sheet.getCell(FIRST_DATA_ROW, STATUS).value).toBe("Rascunho");
+    expect(sheet.getCell(FIRST_DATA_ROW, TOTAL).value).toBe(10.5);
+    expect(sheet.getCell(FIRST_DATA_ROW, TOTAL).numFmt).toBe("#,##0.00");
   });
 
   it("keeps the creation date on the day in America/Recife for an order created at 23:00 there", async () => {
@@ -439,13 +457,13 @@ describe("order export file", () => {
     await createOrder(seller, customer.id, { totalCents: 100_000 });
 
     const sheet = await exportedSheet(seller);
-    const cell = sheet.getCell(2, NAME);
+    const cell = sheet.getCell(FIRST_DATA_ROW, NAME);
 
     expect(cell.type).toBe(ExcelJS.ValueType.String);
     expect(cell.value).toBe('\'=HYPERLINK("http://example.test")');
     expect(cell.formula).toBeUndefined();
     // The amount stays a number, never guarded.
-    expect(sheet.getCell(2, TOTAL).value).toBe(1000);
+    expect(sheet.getCell(FIRST_DATA_ROW, TOTAL).value).toBe(1000);
   });
 
   it("widens the customer name column for a long name", async () => {
