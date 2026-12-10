@@ -734,6 +734,151 @@
         ],
         "additionalProperties": false
       },
+      "MonthlyRevenueResponse": {
+        "type": "object",
+        "properties": {
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "totalCents": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "month",
+                "totalCents"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "months"
+        ],
+        "additionalProperties": false
+      },
+      "MonthlyRevenueDetail": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "totalCents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "previousYearTotalCents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "changePct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "bySeller": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sellerId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sellerName": {
+                  "type": "string"
+                },
+                "revenueCents": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sharePct": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "sellerId",
+                "sellerName",
+                "revenueCents",
+                "sharePct"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "categoryBreakdown": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "HISTORICAL_ORDER_ITEMS",
+                  "PORTAL_ORDER_ITEMS"
+                ]
+              },
+              "coverage": {
+                "type": "string",
+                "enum": [
+                  "AVAILABLE",
+                  "PARTIAL",
+                  "UNAVAILABLE"
+                ]
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "category": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "amountCents": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "category",
+                    "amountCents"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "source",
+              "coverage",
+              "items"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "month",
+          "totalCents",
+          "previousYearTotalCents",
+          "changePct",
+          "bySeller",
+          "categoryBreakdown"
+        ],
+        "additionalProperties": false
+      },
       "DashboardSummaryResponse": {
         "type": "object",
         "properties": {
@@ -3713,6 +3858,262 @@
           },
           "400": {
             "description": "Invalid query parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manager or finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/monthly-revenue": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "List monthly commercial revenue from January 2025 through the current month in Recife",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chronological monthly revenue in cents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "months": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "month": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                          },
+                          "totalCents": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "month",
+                          "totalCents"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "months"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manager or finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/monthly-revenue/{month}": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Read a month's revenue by seller and recorded order amounts by product category",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "required": true,
+            "name": "month",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Monthly seller revenue and the available order-item category amounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                    },
+                    "totalCents": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "previousYearTotalCents": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "changePct": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "bySeller": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sellerId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "sellerName": {
+                            "type": "string"
+                          },
+                          "revenueCents": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "sharePct": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "sellerId",
+                          "sellerName",
+                          "revenueCents",
+                          "sharePct"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "categoryBreakdown": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "HISTORICAL_ORDER_ITEMS",
+                            "PORTAL_ORDER_ITEMS"
+                          ]
+                        },
+                        "coverage": {
+                          "type": "string",
+                          "enum": [
+                            "AVAILABLE",
+                            "PARTIAL",
+                            "UNAVAILABLE"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "category": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "amountCents": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "category",
+                              "amountCents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "coverage",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "totalCents",
+                    "previousYearTotalCents",
+                    "changePct",
+                    "bySeller",
+                    "categoryBreakdown"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid month format or month outside the revenue series",
             "content": {
               "application/problem+json": {
                 "schema": {

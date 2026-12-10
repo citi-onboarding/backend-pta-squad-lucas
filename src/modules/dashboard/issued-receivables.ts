@@ -16,6 +16,7 @@ export interface IssuedCustomerSummary {
 
 export interface ErpReceivableRecord {
   erpId: number;
+  erpOrderNumber: number;
   amountCents: number;
   issuedAt: Date;
   customer: IssuedCustomerSummary;
@@ -24,6 +25,7 @@ export interface ErpReceivableRecord {
 export interface HistoricalReceivableRecord {
   titleId: number;
   customerCode: string;
+  orderNumber: number;
   amountCents: number;
   issuedAt: Date;
   status: "PAID" | "OPEN" | "OVERDUE" | "REVERSED";
@@ -46,6 +48,8 @@ export interface IssuedReceivablesRepository {
 
 export interface UnifiedIssuedReceivable {
   titleNumber: number;
+  orderNumber: number;
+  customerCode: string;
   source: "ERP" | "HISTORICAL";
   amountCents: number;
   issuedDay: string;
@@ -83,6 +87,8 @@ async function readErpSlice(
 
   return erpRows.map((row) => ({
     titleNumber: row.erpId,
+    orderNumber: row.erpOrderNumber,
+    customerCode: row.customer.erpId,
     source: "ERP",
     amountCents: row.amountCents,
     issuedDay: formatStoredUtcDay(row.issuedAt),
@@ -130,6 +136,8 @@ async function readHistoricalSlice(
     const customer = customersByCode.get(row.customerCode);
     return {
       titleNumber: row.titleId,
+      orderNumber: row.orderNumber,
+      customerCode: row.customerCode,
       source: "HISTORICAL",
       amountCents: row.amountCents,
       issuedDay: formatStoredUtcDay(row.issuedAt),
