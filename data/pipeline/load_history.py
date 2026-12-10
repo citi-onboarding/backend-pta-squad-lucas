@@ -366,7 +366,7 @@ class PostgresHistoryStore:
                 )
                 VALUES (
                     %s, %s, %s, %s, %s, %s, %s,
-                    %s::"LoadIssueOutcome", %s::jsonb
+                    %s::"LoadIssueOutcome", %s::json
                 )
                 ON CONFLICT (source_file, row_number, problem_type) DO UPDATE SET
                     run_id = EXCLUDED.run_id,

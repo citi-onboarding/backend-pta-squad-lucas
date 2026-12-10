@@ -370,6 +370,27 @@ describe("load issue outcome and original row", () => {
     expect(found.rowPayload).toEqual(rowPayload);
   });
 
+  it("keeps the column order of the original row", async () => {
+    const rowPayload = {
+      id_titulo: "894362",
+      id_cliente: null,
+      num_pedido: "40718",
+      valor: "7017,28",
+    };
+    const created = await testDatabase.database.loadIssue.create({
+      data: loadIssueData({ rowPayload }),
+    });
+    const found = await testDatabase.database.loadIssue.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(Object.keys(found.rowPayload as object)).toEqual([
+      "id_titulo",
+      "id_cliente",
+      "num_pedido",
+      "valor",
+    ]);
+  });
+
   it("accepts PENDING, DISCARDED and ERP_PREVAILED and rejects any other outcome", async () => {
     const { database } = testDatabase;
     for (const outcome of ["PENDING", "DISCARDED", "ERP_PREVAILED"] as const) {

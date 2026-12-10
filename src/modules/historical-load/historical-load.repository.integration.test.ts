@@ -206,6 +206,21 @@ describe("one issue", () => {
     });
   });
 
+  it("returns the columns of the original row in the spreadsheet order", async () => {
+    const columns = ["id_titulo", "id_cliente", "num_pedido", "valor"];
+    const stored = await recordIssue({
+      rowPayload: {
+        id_titulo: "894362",
+        id_cliente: null,
+        num_pedido: "40718",
+        valor: "7017,28",
+      },
+    });
+
+    const found = await repository().findIssue(stored.id);
+    expect(Object.keys(found?.row ?? {})).toEqual(columns);
+  });
+
   it("Older issue without original row: outcome and row are null", async () => {
     const stored = await testDatabase.database.loadIssue.create({
       data: loadIssueData({

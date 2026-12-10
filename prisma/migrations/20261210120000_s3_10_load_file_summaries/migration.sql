@@ -3,7 +3,7 @@ CREATE TYPE "LoadIssueOutcome" AS ENUM ('PENDING', 'DISCARDED', 'ERP_PREVAILED')
 
 -- AlterTable
 ALTER TABLE "load_issues" ADD COLUMN     "outcome" "LoadIssueOutcome",
-ADD COLUMN     "row_payload" JSONB;
+ADD COLUMN     "row_payload" JSON;
 
 -- CreateTable
 CREATE TABLE "load_file_summaries" (

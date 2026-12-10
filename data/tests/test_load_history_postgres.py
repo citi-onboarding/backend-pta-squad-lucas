@@ -524,6 +524,10 @@ def test_issue_outcome_and_original_row_are_written(migrated_postgres_dsn: str) 
         (9416, run_id, "DISCARDED", discarded.raw_payload),
         (9417, run_id, "ERP_PREVAILED", prevailed.raw_payload),
     ]
+    # The original row keeps the column order of the spreadsheet.
+    assert [list(row[3]) for row in rows] == [
+        list(issue.raw_payload) for issue in (pending, discarded, prevailed)
+    ]
     # raw_value and resolution keep today's shape.
     assert [row[4] for row in rows] == ["894362", "900001", "R$ 375.000,00"]
     assert [json.loads(row[5]) for row in rows] == [

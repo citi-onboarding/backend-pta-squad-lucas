@@ -26,12 +26,17 @@ The system SHALL store a load summary identified by its run id and source file, 
 
 ### Requirement: Load issues keep their outcome and original row
 
-The system SHALL store, for each load issue, an optional outcome of `PENDING`, `DISCARDED` or `ERP_PREVAILED` and an optional original row, kept as a set of column names with text or empty values, and SHALL keep issues recorded before these fields existed valid with both empty.
+The system SHALL store, for each load issue, an optional outcome of `PENDING`, `DISCARDED` or `ERP_PREVAILED` and an optional original row, kept as the column names with their text or empty values in the column order of the spreadsheet row, and SHALL keep issues recorded before these fields existed valid with both empty.
 
 #### Scenario: Issue with outcome and row
 
 - **WHEN** a discarded issue is recorded with its original row
 - **THEN** reading it returns outcome `DISCARDED` and the same row
+
+#### Scenario: Column order of the row is kept
+
+- **WHEN** an issue is recorded with a row whose columns are `id_titulo`, `id_cliente`, `num_pedido`, `valor`
+- **THEN** reading it returns the columns in that same order
 
 #### Scenario: Unknown outcome is rejected
 

@@ -363,7 +363,7 @@ model LoadIssue {
   // Null for issues recorded before S3-10.
   outcome     LoadIssueOutcome?
   // Original row: column name to text or null. Null for issues recorded before S3-10.
-  rowPayload  Json?             @map("row_payload")
+  rowPayload  Json?             @map("row_payload") @db.Json
   createdAt   DateTime          @default(now()) @map("created_at")
 
   @@unique([sourceFile, rowNumber, problemType])

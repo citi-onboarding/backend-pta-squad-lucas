@@ -26,7 +26,7 @@ F12 (S3-10) asks for an administrator report of the load: the numbers of each sp
 The historical load also writes, in the same transaction as the other historical tables:
 
 - `load_file_summaries`: one row per run id and source file with the counts read, loaded, corrected, discarded and pending, and `corrections_by_type` (correction type to number of loaded rows). Unique `(run_id, source_file)`, upserted on conflict; one `CHECK` per count that it is not negative. A run never changes the summaries of an earlier run.
-- Two nullable columns of `load_issues`: `outcome` (`LoadIssueOutcome`: `PENDING`, `DISCARDED`, `ERP_PREVAILED`) and `row_payload` (the original row as column name to text or null), written on insert and on conflict.
+- Two nullable columns of `load_issues`: `outcome` (`LoadIssueOutcome`: `PENDING`, `DISCARDED`, `ERP_PREVAILED`) and `row_payload` (`json`, the original row as column name to text or null in the column order of the spreadsheet), written on insert and on conflict.
 
 Invariants future changes must preserve, in addition to those of ADR-0006:
 

@@ -39,7 +39,7 @@ Alternative rejected: counting from `load_issues` at read time. Loaded and corre
 
 ### D2: Outcome and original row as new columns of `load_issues`
 
-Enum `LoadIssueOutcome` (`PENDING`, `DISCARDED`, `ERP_PREVAILED`) and two nullable columns: `outcome LoadIssueOutcome` and `row_payload JSONB`. The load maps `pending`, `discarded` and `erp_prevailed` to the enum and writes `_safe_payload(row)` to `row_payload`, also on conflict. Issues recorded before this change keep both empty; the report shows only the latest run, which has them once the load runs again.
+Enum `LoadIssueOutcome` (`PENDING`, `DISCARDED`, `ERP_PREVAILED`) and two nullable columns: `outcome LoadIssueOutcome` and `row_payload JSON`. `row_payload` is `json`, not `jsonb`, because `jsonb` reorders the keys and the detail must show the columns in the order of the spreadsheet (found in the end-to-end check on 2026-12-10; the migration was not applied anywhere yet, so it is corrected in place). The load maps `pending`, `discarded` and `erp_prevailed` to the enum and writes `_safe_payload(row)` to `row_payload`, also on conflict. Issues recorded before this change keep both empty; the report shows only the latest run, which has them once the load runs again.
 
 Alternative rejected: reading the row and outcome from `resolution`. It is text whose shape depends on the outcome, so the API contract would depend on an improvised format. `raw_value` and `resolution` are kept as written today so nothing that reads them breaks.
 

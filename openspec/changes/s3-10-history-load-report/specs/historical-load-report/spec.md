@@ -98,12 +98,12 @@ The load SHALL count as corrected each loaded row that carries at least one reco
 
 ### Requirement: Administrators read one issue with its original row
 
-`GET /api/v1/historical-load/issues/{id}` SHALL return the issue with that id: its id, run id, source file, row number, problem type, outcome, key, original row (each column name with its text value or empty). An issue recorded before outcome and original row were kept SHALL be returned with both empty. An id that is not a UUID SHALL receive `400` Problem Details; an unknown id SHALL receive `404` Problem Details.
+`GET /api/v1/historical-load/issues/{id}` SHALL return the issue with that id: its id, run id, source file, row number, problem type, outcome, key, original row (each column name with its text value or empty, in the column order of the spreadsheet). An issue recorded before outcome and original row were kept SHALL be returned with both empty. An id that is not a UUID SHALL receive `400` Problem Details; an unknown id SHALL receive `404` Problem Details.
 
 #### Scenario: Issue detail shows the original row and the reason
 
 - **WHEN** an administrator opens a pending `missing_customer_id` issue of row 415 of `titulos.csv`
-- **THEN** the response is `200` with the problem type `missing_customer_id`, outcome `PENDING`, row number 415 and the original row with every column of that spreadsheet row
+- **THEN** the response is `200` with the problem type `missing_customer_id`, outcome `PENDING`, row number 415 and the original row with every column of that spreadsheet row, in the order of the spreadsheet columns
 
 #### Scenario: Older issue without original row
 
