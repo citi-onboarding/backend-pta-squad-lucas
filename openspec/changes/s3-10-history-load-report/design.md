@@ -56,7 +56,7 @@ Alternative rejected: reading the row and outcome from `resolution`. It is text 
 
 `src/modules/historical-load/` with `historical-load.schemas.ts` (Zod for the id parameter and both responses), `historical-load.repository.ts` (Prisma: latest run, summaries of a run, issues of a run, one issue), `historical-load.service.ts` (orchestrates and groups; receives the repository interface), `historical-load.router.ts` and `historical-load.openapi.ts`. Mounted at `/api/v1/historical-load` in `create-app.ts` with `adminGuard: requireRole("ADMIN")` applied to both routes before the id is parsed.
 
-Grouping is pure code in the service: issues of the latest run are grouped by `(sourceFile, problemType, outcome)`, groups ordered by problem type then outcome, issues by row number. Files are ordered by source file name. Issues of a file with no summary in that run are not shown.
+Grouping is pure code in the service: issues of the latest run are grouped by `(sourceFile, problemType, outcome)`, groups ordered by problem type then outcome (`PENDING`, `DISCARDED`, `ERP_PREVAILED`, empty last: what needs action comes first; decided by the user on 2026-12-10), issues by row number. Files are ordered by source file name. Issues of a file with no summary in that run are not shown.
 
 ### D5: Contract
 

@@ -965,6 +965,223 @@
         ],
         "additionalProperties": false
       },
+      "HistoricalLoadReport": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "runId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "recordedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "runId",
+              "recordedAt"
+            ],
+            "additionalProperties": false
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sourceFile": {
+                  "type": "string"
+                },
+                "readCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "loadedCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "correctedCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "discardedCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "pendingCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "correctionsByType": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "correctionType": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "correctionType",
+                      "count"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "issueGroups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "problemType": {
+                        "type": "string"
+                      },
+                      "outcome": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "PENDING",
+                          "DISCARDED",
+                          "ERP_PREVAILED",
+                          null
+                        ]
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "issues": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "rowNumber": {
+                              "type": "integer"
+                            },
+                            "key": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "rowNumber",
+                            "key"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "problemType",
+                      "outcome",
+                      "count",
+                      "issues"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "sourceFile",
+                "readCount",
+                "loadedCount",
+                "correctedCount",
+                "discardedCount",
+                "pendingCount",
+                "correctionsByType",
+                "issueGroups"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "run",
+          "files"
+        ],
+        "additionalProperties": false
+      },
+      "LoadIssueDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceFile": {
+            "type": "string"
+          },
+          "rowNumber": {
+            "type": "integer"
+          },
+          "problemType": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PENDING",
+              "DISCARDED",
+              "ERP_PREVAILED",
+              null
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "row": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "runId",
+          "sourceFile",
+          "rowNumber",
+          "problemType",
+          "outcome",
+          "key",
+          "row"
+        ],
+        "additionalProperties": false
+      },
       "TrackedOrderSummary": {
         "type": "object",
         "properties": {
@@ -4145,6 +4362,344 @@
           },
           "409": {
             "description": "A synchronization is already in progress"
+          }
+        }
+      }
+    },
+    "/api/v1/historical-load/report": {
+      "get": {
+        "tags": [
+          "Historical Load"
+        ],
+        "summary": "Read what the latest historical load run did per source file (administrators only)",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The latest run with the counts, corrections by type and grouped issues of each source file; an empty run and no files when no run was recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "run": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "runId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "recordedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "runId",
+                        "recordedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sourceFile": {
+                            "type": "string"
+                          },
+                          "readCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "loadedCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "correctedCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "discardedCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "pendingCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "correctionsByType": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "correctionType": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "correctionType",
+                                "count"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "issueGroups": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "problemType": {
+                                  "type": "string"
+                                },
+                                "outcome": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "enum": [
+                                    "PENDING",
+                                    "DISCARDED",
+                                    "ERP_PREVAILED",
+                                    null
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "issues": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "rowNumber": {
+                                        "type": "integer"
+                                      },
+                                      "key": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "rowNumber",
+                                      "key"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "problemType",
+                                "outcome",
+                                "count",
+                                "issues"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "sourceFile",
+                          "readCount",
+                          "loadedCount",
+                          "correctedCount",
+                          "discardedCount",
+                          "pendingCount",
+                          "correctionsByType",
+                          "issueGroups"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "run",
+                    "files"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Administrator credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/historical-load/issues/{id}": {
+      "get": {
+        "tags": [
+          "Historical Load"
+        ],
+        "summary": "Read one historical load issue with its original row (administrators only)",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The issue with its outcome and original row; both are empty for issues recorded before they were kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "runId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "sourceFile": {
+                      "type": "string"
+                    },
+                    "rowNumber": {
+                      "type": "integer"
+                    },
+                    "problemType": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "PENDING",
+                        "DISCARDED",
+                        "ERP_PREVAILED",
+                        null
+                      ]
+                    },
+                    "key": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "row": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "runId",
+                    "sourceFile",
+                    "rowNumber",
+                    "problemType",
+                    "outcome",
+                    "key",
+                    "row"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid issue ID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Administrator credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The issue does not exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }

@@ -59,7 +59,7 @@ The load SHALL count as corrected each loaded row that carries at least one reco
 
 ### Requirement: Administrators read the report of the latest run
 
-`GET /api/v1/historical-load/report` SHALL return the latest run (the run whose summaries were recorded last) with its run id and recording time, and one entry per source file of that run, ordered by source file name, with the counts read, loaded, corrected, discarded and pending and its corrections by type, ordered by count descending and then by type. Each file entry SHALL list the load issues of that run and file grouped by problem type and outcome, groups ordered by problem type, each group with its count and its issues ordered by row number; each issue SHALL carry its id, row number and key. Issues recorded by older runs and not found again by the latest run SHALL NOT appear. When no run has recorded a summary, the response SHALL be `200` with an empty run and no files.
+`GET /api/v1/historical-load/report` SHALL return the latest run (the run whose summaries were recorded last) with its run id and recording time, and one entry per source file of that run, ordered by source file name, with the counts read, loaded, corrected, discarded and pending and its corrections by type, ordered by count descending and then by type. Each file entry SHALL list the load issues of that run and file grouped by problem type and outcome, groups ordered by problem type and, within the same problem type, by outcome in the order `PENDING`, `DISCARDED`, `ERP_PREVAILED`, empty last, each group with its count and its issues ordered by row number; each issue SHALL carry its id, row number and key. Issues recorded by older runs and not found again by the latest run SHALL NOT appear. When no run has recorded a summary, the response SHALL be `200` with an empty run and no files.
 
 #### Scenario: Report shows the numbers of the latest run
 
@@ -75,6 +75,11 @@ The load SHALL count as corrected each loaded row that carries at least one reco
 
 - **WHEN** the latest run recorded two `missing_customer_id` pending issues and one `discarded_duplicate_after_cleaning` discard for the receivables file
 - **THEN** the receivables entry has a group `missing_customer_id` with outcome `PENDING` and count 2, and a group `discarded_duplicate_after_cleaning` with outcome `DISCARDED` and count 1, each issue with its id, row number and key
+
+#### Scenario: Same problem type with two outcomes
+
+- **WHEN** the latest run recorded a `missing_customer_id` issue with outcome `DISCARDED` and another with outcome `PENDING` for the same file
+- **THEN** the file entry lists the `PENDING` group before the `DISCARDED` group
 
 #### Scenario: ERP divergences appear as a problem type
 
