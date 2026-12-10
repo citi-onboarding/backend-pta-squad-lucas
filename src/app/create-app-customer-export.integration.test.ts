@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
+import ExcelJS from "exceljs";
 import request from "supertest";
 import {
   afterAll,
@@ -11,18 +12,20 @@ import {
   vi,
 } from "vitest";
 
-import {
-  csvLines,
-  download,
-  expectProblem,
-  fileNameOf,
-} from "../../tests/support/csv-download.js";
 import { customerData, userData } from "../../tests/support/data-factories.js";
 import {
   startTestDatabase,
   type TestDatabase,
 } from "../../tests/support/test-database.js";
 import { createTestEnvironment } from "../../tests/support/test-environment.js";
+import {
+  columnOf,
+  download,
+  expectProblem,
+  fileNameOf,
+  openSheet,
+  rowsOf,
+} from "../../tests/support/xlsx-download.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
 import type {
   CustomerStatus,
@@ -31,9 +34,11 @@ import type {
 import { createApp } from "./create-app.js";
 
 // Change s3-12-csv-export: the customer export follows the customer search.
+// Second version: an Excel file, read back with the library that writes it.
 // Invented data that exists only inside the isolated test database and app.
 const EXPORT = "/api/v1/customers/export";
-const HEADER = "Código;Nome;CNPJ;Situação;Vendedor";
+const HEADER = ["Código", "Nome", "CNPJ", "Situação", "Vendedor"];
+const NAME = 2;
 const NOON_IN_RECIFE = "2026-12-04T15:00:00.000Z";
 
 let testDatabase: TestDatabase;
@@ -118,9 +123,11 @@ function exportCustomers(
   );
 }
 
-// The name field of each data row, for rows without quoted separators.
-function names(lines: string[]): string[] {
-  return lines.slice(1).map((line) => line.split(";")[1] ?? "");
+async function exportedSheet(
+  authorization: string,
+  query: Record<string, string> = {},
+) {
+  return openSheet(await exportCustomers(authorization, query));
 }
 
 describe("customer export access", () => {
@@ -136,13 +143,13 @@ describe("customer export access", () => {
   });
 
   it.each(["SELLER", "MANAGER", "FINANCE"] as const)(
-    "answers a CSV file to %s",
+    "answers an Excel file to %s",
     async (role) => {
       const user = await createUser(role);
 
-      const lines = csvLines(await exportCustomers(user.authorization));
+      const sheet = await exportedSheet(user.authorization);
 
-      expect(lines[0]).toBe(HEADER);
+      expect(rowsOf(sheet)[0]).toEqual(HEADER);
     },
   );
 });
@@ -156,9 +163,9 @@ describe("customer export scope and search (RN-08)", () => {
     await createCustomer("Alfa Other Ltda", sellerB.id);
     await createCustomer("Alfa Unlinked Ltda", null);
 
-    const lines = csvLines(await exportCustomers(sellerA.authorization));
+    const sheet = await exportedSheet(sellerA.authorization);
 
-    expect(names(lines)).toEqual(["Alfa Own Ltda", "Beta Own Ltda"]);
+    expect(columnOf(sheet, NAME)).toEqual(["Alfa Own Ltda", "Beta Own Ltda"]);
   });
 
   it.each(["MANAGER", "FINANCE"] as const)(
@@ -169,9 +176,9 @@ describe("customer export scope and search (RN-08)", () => {
       await createCustomer("Alfa Ltda", seller.id);
       await createCustomer("Beta Ltda", null);
 
-      const lines = csvLines(await exportCustomers(user.authorization));
+      const sheet = await exportedSheet(user.authorization);
 
-      expect(names(lines)).toEqual(["Alfa Ltda", "Beta Ltda"]);
+      expect(columnOf(sheet, NAME)).toEqual(["Alfa Ltda", "Beta Ltda"]);
     },
   );
 
@@ -181,11 +188,9 @@ describe("customer export scope and search (RN-08)", () => {
     await createCustomer("Padaria Frevo Ltda", null, { erpId: "MAR9" });
     await createCustomer("Loja Centro Ltda", null);
 
-    const lines = csvLines(
-      await exportCustomers(manager.authorization, { q: "mar" }),
-    );
+    const sheet = await exportedSheet(manager.authorization, { q: "mar" });
 
-    expect(names(lines)).toEqual([
+    expect(columnOf(sheet, NAME)).toEqual([
       "Construtora Maracatu Ltda",
       "Padaria Frevo Ltda",
     ]);
@@ -195,11 +200,9 @@ describe("customer export scope and search (RN-08)", () => {
     const manager = await createUser("MANAGER");
     await createCustomer("Construtora Maracatu Ltda", null);
 
-    const lines = csvLines(
-      await exportCustomers(manager.authorization, { q: "zzzz" }),
-    );
+    const sheet = await exportedSheet(manager.authorization, { q: "zzzz" });
 
-    expect(lines).toEqual([HEADER]);
+    expect(rowsOf(sheet)).toEqual([HEADER]);
   });
 
   it("rejects a parameter that would pick another portfolio", async () => {
@@ -220,11 +223,11 @@ describe("customer export row limit", () => {
     await createManyCustomers(5001, null);
 
     const file = await exportCustomers(manager.authorization);
-    const lines = csvLines(file);
+    const sheet = await openSheet(file);
 
-    expect(lines).toHaveLength(5001);
-    expect(names(lines).at(-1)).toBe("Cliente 5000");
-    expect(fileNameOf(file)).toBe("clientes-2026-12-04-incompleto.csv");
+    expect(sheet.rowCount).toBe(5001);
+    expect(columnOf(sheet, NAME).at(-1)).toBe("Cliente 5000");
+    expect(fileNameOf(file)).toBe("clientes-2026-12-04-incompleto.xlsx");
   });
 
   it("keeps the plain name at exactly 5,000 rows", async () => {
@@ -233,8 +236,8 @@ describe("customer export row limit", () => {
 
     const file = await exportCustomers(manager.authorization);
 
-    expect(csvLines(file)).toHaveLength(5001);
-    expect(fileNameOf(file)).toBe("clientes-2026-12-04.csv");
+    expect((await openSheet(file)).rowCount).toBe(5001);
+    expect(fileNameOf(file)).toBe("clientes-2026-12-04.xlsx");
   });
 
   it("applies the limit after the seller's portfolio", async () => {
@@ -245,8 +248,8 @@ describe("customer export row limit", () => {
 
     const file = await exportCustomers(seller.authorization);
 
-    expect(names(csvLines(file))).toEqual(["Zz Own Ltda"]);
-    expect(fileNameOf(file)).toBe("clientes-2026-12-04.csv");
+    expect(columnOf(await openSheet(file), NAME)).toEqual(["Zz Own Ltda"]);
+    expect(fileNameOf(file)).toBe("clientes-2026-12-04.xlsx");
   });
 });
 
@@ -258,35 +261,77 @@ describe("customer export file", () => {
 
     const file = await exportCustomers(manager.authorization);
 
-    expect(fileNameOf(file)).toBe("clientes-2026-12-09.csv");
+    expect(fileNameOf(file)).toBe("clientes-2026-12-09.xlsx");
     expect(file.headers["cache-control"]).toBe("no-store");
   });
 
-  it("writes code, name, masked CNPJ, status label and seller name", async () => {
+  it("holds one worksheet named Clientes with a bold header", async () => {
+    const manager = await createUser("MANAGER");
+
+    const sheet = await exportedSheet(manager.authorization);
+
+    expect(sheet.name).toBe("Clientes");
+    for (let column = 1; column <= HEADER.length; column += 1) {
+      expect(sheet.getCell(1, column).font?.bold).toBe(true);
+    }
+  });
+
+  it("writes code, name, masked CNPJ, status label and seller name as text", async () => {
     const seller = await createUser("SELLER", "Ana Souza");
     await createCustomer("Construtora Maracatu Ltda", seller.id, {
       erpId: "C0001",
       cnpj: "12345678000190",
     });
 
-    const lines = csvLines(await exportCustomers(seller.authorization));
+    const sheet = await exportedSheet(seller.authorization);
 
-    expect(lines).toEqual([
+    expect(rowsOf(sheet)).toEqual([
       HEADER,
-      "C0001;Construtora Maracatu Ltda;12.345.678/0001-90;Ativo;Ana Souza",
+      [
+        "C0001",
+        "Construtora Maracatu Ltda",
+        "12.345.678/0001-90",
+        "Ativo",
+        "Ana Souza",
+      ],
     ]);
+    for (let column = 1; column <= HEADER.length; column += 1) {
+      expect(sheet.getCell(2, column).type).toBe(ExcelJS.ValueType.String);
+    }
   });
 
-  it("leaves the seller field empty for a customer without a seller", async () => {
+  it("keeps the leading zeros of a CNPJ", async () => {
     const manager = await createUser("MANAGER");
     await createCustomer("Sem Carteira Ltda", null, {
       erpId: "C0002",
       cnpj: "00000000000191",
     });
 
-    const lines = csvLines(await exportCustomers(manager.authorization));
+    const sheet = await exportedSheet(manager.authorization);
 
-    expect(lines[1]).toBe("C0002;Sem Carteira Ltda;00.000.000/0001-91;Ativo;");
+    expect(sheet.getCell("C2").value).toBe("00.000.000/0001-91");
+  });
+
+  it("leaves the seller cell empty for a customer without a seller", async () => {
+    const manager = await createUser("MANAGER");
+    await createCustomer("Sem Carteira Ltda", null);
+
+    const sheet = await exportedSheet(manager.authorization);
+
+    expect(sheet.getCell("E2").type).toBe(ExcelJS.ValueType.Null);
+  });
+
+  it("widens the name column for a long name", async () => {
+    const manager = await createUser("MANAGER");
+    await createCustomer(
+      "Construtora e Incorporadora Maracatu do Nordeste Ltda",
+      null,
+    );
+
+    const sheet = await exportedSheet(manager.authorization);
+
+    // The default width of a column is about 8.43 characters.
+    expect(sheet.getColumn(NAME).width).toBeGreaterThan(40);
   });
 
   it("writes every status as the screen labels it, never the code", async () => {
@@ -296,45 +341,40 @@ describe("customer export file", () => {
     await createCustomer("C Inativo", null, { status: "INACTIVE" });
     await createCustomer("D Prospecto", null, { status: "PROSPECT" });
 
-    const lines = csvLines(await exportCustomers(manager.authorization));
+    const sheet = await exportedSheet(manager.authorization);
 
-    expect(lines.slice(1).map((line) => line.split(";")[3])).toEqual([
+    expect(columnOf(sheet, 4)).toEqual([
       "Ativo",
       "Bloqueado",
       "Inativo",
       "Prospecto",
     ]);
-    expect(lines.join("\n")).not.toMatch(/ACTIVE|BLOCKED|INACTIVE|PROSPECT/);
+    expect(JSON.stringify(rowsOf(sheet))).not.toMatch(
+      /ACTIVE|BLOCKED|INACTIVE|PROSPECT/,
+    );
   });
 
-  it("quotes a name holding the separator and quotes", async () => {
+  it("keeps a name holding a separator and quotes as it is", async () => {
     const manager = await createUser("MANAGER");
-    await createCustomer('Silva; Souza "Filial"', null, {
-      erpId: "C0003",
-      cnpj: "11222333000144",
-    });
+    await createCustomer('Silva; Souza "Filial"', null);
 
-    const lines = csvLines(await exportCustomers(manager.authorization));
+    const sheet = await exportedSheet(manager.authorization);
 
-    expect(lines[1]).toBe(
-      'C0003;"Silva; Souza ""Filial""";11.222.333/0001-44;Ativo;',
-    );
+    expect(columnOf(sheet, NAME)).toEqual(['Silva; Souza "Filial"']);
   });
 });
 
 describe("customer export formula injection guard", () => {
-  it("puts a ' before a customer name starting with =", async () => {
+  it("puts a ' before a customer name starting with = and keeps it text", async () => {
     const manager = await createUser("MANAGER");
-    await createCustomer('=HYPERLINK("http://example.test")', null, {
-      erpId: "C0004",
-      cnpj: "11222333000144",
-    });
+    await createCustomer('=HYPERLINK("http://example.test")', null);
 
-    const lines = csvLines(await exportCustomers(manager.authorization));
+    const sheet = await exportedSheet(manager.authorization);
+    const cell = sheet.getCell(2, NAME);
 
-    expect(lines[1]).toBe(
-      'C0004;"\'=HYPERLINK(""http://example.test"")";11.222.333/0001-44;Ativo;',
-    );
+    expect(cell.type).toBe(ExcelJS.ValueType.String);
+    expect(cell.value).toBe('\'=HYPERLINK("http://example.test")');
+    expect(cell.formula).toBeUndefined();
   });
 
   it.each(["+", "-", "@", "  ="])(
@@ -343,23 +383,19 @@ describe("customer export formula injection guard", () => {
       const manager = await createUser("MANAGER");
       await createCustomer(`${start}SUM(1,2)`, null);
 
-      const lines = csvLines(await exportCustomers(manager.authorization));
+      const sheet = await exportedSheet(manager.authorization);
 
-      expect(names(lines)).toEqual([`'${start}SUM(1,2)`]);
+      expect(columnOf(sheet, NAME)).toEqual([`'${start}SUM(1,2)`]);
     },
   );
 
   it("guards the seller name and the customer code too", async () => {
     const seller = await createUser("SELLER", "=Vendedor");
-    await createCustomer("Loja Ltda", seller.id, {
-      erpId: "-C0005",
-      cnpj: "11222333000144",
-    });
+    await createCustomer("Loja Ltda", seller.id, { erpId: "-C0005" });
 
-    const lines = csvLines(await exportCustomers(seller.authorization));
+    const sheet = await exportedSheet(seller.authorization);
 
-    expect(lines[1]).toBe(
-      "'-C0005;Loja Ltda;11.222.333/0001-44;Ativo;'=Vendedor",
-    );
+    expect(sheet.getCell("A2").value).toBe("'-C0005");
+    expect(sheet.getCell("E2").value).toBe("'=Vendedor");
   });
 });

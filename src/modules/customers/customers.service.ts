@@ -1,11 +1,11 @@
 import { getAvailableCreditCents } from "../../shared/credit/available-credit.js";
-import {
-  CSV_EXPORT_READ_LIMIT,
-  cutAtExportLimit,
-} from "../../shared/csv/csv.js";
 import type { CreditReceivable } from "../../shared/credit/available-credit.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import type { RequestIdentity } from "../../shared/http/request-identity.js";
+import {
+  cutAtExportLimit,
+  EXPORT_READ_LIMIT,
+} from "../../shared/spreadsheet/spreadsheet.js";
 import { calendarDate, daysOverdue } from "./customer-dates.js";
 import { NEW_ORDER_BLOCKS, SEARCH_RULES } from "./customers.schemas.js";
 import type { CustomerCard, CustomerSummary } from "./customers.schemas.js";
@@ -195,8 +195,8 @@ export class CustomersService {
     const generatedAt = this.now();
     const { rows, truncated } = cutAtExportLimit(
       await this.find(reader, text, {
-        list: CSV_EXPORT_READ_LIMIT,
-        search: CSV_EXPORT_READ_LIMIT,
+        list: EXPORT_READ_LIMIT,
+        search: EXPORT_READ_LIMIT,
       }),
     );
     return { customers: rows, truncated, generatedAt };

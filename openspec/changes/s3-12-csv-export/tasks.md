@@ -26,3 +26,15 @@ By agreement with the project owner for this change, the three TDD phases run in
 - [x] 5.2 Confirm that the new code writes no log line (no logger or console call in the new files)
 - [x] 5.3 Write `docs/changes/s3-12-csv-export.md` from `docs/templates/change.md`, update `docs/changes/README.md`, and record the ADR as `Not applicable` with the reason in design D8
 - [ ] 5.4 Ask the user for explicit confirmation before archiving the change
+
+## 6. Second version: Excel `.xlsx` in place of CSV
+
+Sections 1 to 5 record the CSV version. The author of the idea asked for `.xlsx` on 2026-12-09, pending confirmation by the squad manager; the same TDD agreement holds (three phases in one run, real evidence).
+
+- [x] 6.1 Read the dependency rules (`CONTRIBUTING.md`, `pnpm-workspace.yaml`, `docs/adr/README.md`) and compare candidate libraries; the author chose `exceljs` 4.4.0
+- [x] 6.2 Install `exceljs@4.4.0 --save-exact`, run `pnpm audit`, apply the `overrides` of design D10 and audit again (39 findings before, 41 after the install, 39 after the overrides; no ignored build script)
+- [x] 6.3 Update `proposal.md`, `design.md`, `specs/list-export/spec.md` and this task list, write ADR-0020, and run `pnpm exec openspec validate s3-12-csv-export --strict --no-interactive`
+- [x] 6.4 Red: the developer rewrites the tests for `.xlsx` before production code, reading the file back with `exceljs`: `src/shared/spreadsheet/spreadsheet.test.ts`, `src/shared/http/spreadsheet-response.test.ts`, both export integration files and the export OpenAPI tests; run them and record that they fail on their assertions
+- [x] 6.5 Green: add the spreadsheet helper, the response and OpenAPI helpers, the module columns and the routes; regenerate `openapi.json`; run the same tests and record that they pass
+- [x] 6.6 Refactor: remove `src/shared/csv/`, the CSV response and OpenAPI helpers and their tests; rerun the tests, typecheck and lint
+- [x] 6.7 Consolidation: `pnpm verify`, `pnpm test:integration`, `pnpm test:coverage`, `pnpm build`, prettier on the changed files, strict validation; update `docs/changes/s3-12-csv-export.md` and the indexes

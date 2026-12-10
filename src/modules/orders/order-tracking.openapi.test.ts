@@ -235,10 +235,17 @@ describe("order export OpenAPI contract", () => {
     ).toEqual(["customerId", "status"]);
   });
 
-  it("documents a CSV attachment with the row limit", () => {
+  it("documents an Excel attachment with the row limit", () => {
     expect(operation()?.responses["200"]).toMatchObject({
-      content: { "text/csv": { schema: { type: "string" } } },
+      content: {
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+          schema: { type: "string", format: "binary" },
+        },
+      },
     });
+    expect(operation()?.responses["200"]?.content).not.toHaveProperty(
+      "text/csv",
+    );
     expect(operation()?.responses["200"]?.headers).toHaveProperty(
       "Content-Disposition",
     );

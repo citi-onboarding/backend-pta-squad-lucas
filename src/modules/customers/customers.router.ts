@@ -2,17 +2,17 @@ import { Router } from "express";
 import type { RequestHandler, Router as ExpressRouter } from "express";
 import type { ZodType } from "zod";
 
-import { csvFileName } from "../../shared/csv/csv.js";
-import { sendCsv } from "../../shared/http/csv-response.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import { getRequestIdentity } from "../../shared/http/request-identity.js";
+import { sendSpreadsheet } from "../../shared/http/spreadsheet-response.js";
+import { exportFileName } from "../../shared/spreadsheet/spreadsheet.js";
 import {
   customerCardSchema,
   customerParamsSchema,
   customerSearchQuerySchema,
   customerSearchResultSchema,
 } from "./customers.schemas.js";
-import { customersCsv } from "./customers.export.js";
+import { customersSpreadsheet } from "./customers.export.js";
 import type { CustomersService } from "./customers.service.js";
 import "./customers.openapi.js";
 
@@ -56,10 +56,10 @@ export function createCustomersRouter(
     const { customers } = serialize(customerSearchResultSchema, {
       customers: result.customers,
     });
-    sendCsv(
+    sendSpreadsheet(
       response,
-      csvFileName("clientes", result.generatedAt, result.truncated),
-      customersCsv(customers),
+      exportFileName("clientes", result.generatedAt, result.truncated),
+      await customersSpreadsheet(customers),
     );
   });
 

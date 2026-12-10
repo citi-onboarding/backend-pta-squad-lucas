@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
+import ExcelJS from "exceljs";
 import request from "supertest";
 import {
   afterAll,
@@ -12,12 +13,6 @@ import {
 } from "vitest";
 
 import {
-  csvLines,
-  download,
-  expectProblem,
-  fileNameOf,
-} from "../../tests/support/csv-download.js";
-import {
   customerData,
   orderData,
   userData,
@@ -27,15 +22,35 @@ import {
   type TestDatabase,
 } from "../../tests/support/test-database.js";
 import { createTestEnvironment } from "../../tests/support/test-environment.js";
+import {
+  columnOf,
+  download,
+  expectProblem,
+  fileNameOf,
+  openSheet,
+  rowsOf,
+} from "../../tests/support/xlsx-download.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
 import type { OrderStatus, Role } from "../shared/database/generated/enums.js";
 import { createApp } from "./create-app.js";
 
-// Change s3-12-csv-export: the order export follows "My orders". Invented data
-// that exists only inside the isolated test database and app.
+// Change s3-12-csv-export: the order export follows "My orders". Second
+// version: an Excel file, read back with the library that writes it.
+// Invented data that exists only inside the isolated test database and app.
 const EXPORT = "/api/v1/orders/mine/export";
-const HEADER =
-  "Número no ERP;Código do cliente;Nome do cliente;Data de criação;Situação;Total";
+const HEADER = [
+  "Número no ERP",
+  "Código do cliente",
+  "Nome do cliente",
+  "Data de criação",
+  "Situação",
+  "Total",
+];
+const NUMBER = 1;
+const NAME = 3;
+const DATE = 4;
+const STATUS = 5;
+const TOTAL = 6;
 const NOON_IN_RECIFE = "2026-12-04T15:00:00.000Z";
 
 let testDatabase: TestDatabase;
@@ -147,8 +162,11 @@ function exportOrders(
   return download(user ? test.set("Authorization", user.authorization) : test);
 }
 
-function field(lines: string[], index: number): string[] {
-  return lines.slice(1).map((line) => line.split(";")[index] ?? "");
+async function exportedSheet(
+  user: TestUser,
+  query: Record<string, string> = {},
+) {
+  return openSheet(await exportOrders(user, query));
 }
 
 describe("order export access", () => {
@@ -163,11 +181,11 @@ describe("order export access", () => {
   });
 
   it.each(["SELLER", "MANAGER"] as const)(
-    "answers a CSV file to %s",
+    "answers an Excel file to %s",
     async (role) => {
       const user = await createUser(role);
 
-      expect(csvLines(await exportOrders(user))[0]).toBe(HEADER);
+      expect(rowsOf(await exportedSheet(user))[0]).toEqual(HEADER);
     },
   );
 
@@ -196,9 +214,9 @@ describe("order export scope and filters", () => {
     // Same portfolio customer, created by someone else.
     await createOrder(otherSeller, customer.id, { erpOrderNumber: 3 });
 
-    const lines = csvLines(await exportOrders(seller));
+    const sheet = await exportedSheet(seller);
 
-    expect(field(lines, 0)).toEqual(["2", "1"]);
+    expect(columnOf(sheet, NUMBER)).toEqual([2, 1]);
   });
 
   it("filters by customer", async () => {
@@ -208,11 +226,9 @@ describe("order export scope and filters", () => {
     await createOrder(seller, first.id, { erpOrderNumber: 1 });
     await createOrder(seller, second.id, { erpOrderNumber: 2 });
 
-    const lines = csvLines(
-      await exportOrders(seller, { customerId: second.id }),
-    );
+    const sheet = await exportedSheet(seller, { customerId: second.id });
 
-    expect(field(lines, 0)).toEqual(["2"]);
+    expect(columnOf(sheet, NUMBER)).toEqual([2]);
   });
 
   it("filters by status", async () => {
@@ -225,11 +241,9 @@ describe("order export scope and filters", () => {
       erpOrderNumber: 2,
     });
 
-    const lines = csvLines(
-      await exportOrders(manager, { status: "SENT_TO_ERP" }),
-    );
+    const sheet = await exportedSheet(manager, { status: "SENT_TO_ERP" });
 
-    expect(field(lines, 0)).toEqual(["2"]);
+    expect(columnOf(sheet, NUMBER)).toEqual([2]);
   });
 
   it("rejects a cursor, since the file has no pages", async () => {
@@ -247,7 +261,7 @@ describe("order export scope and filters", () => {
   it("writes the header only when nothing matches", async () => {
     const seller = await createUser("SELLER");
 
-    expect(csvLines(await exportOrders(seller))).toEqual([HEADER]);
+    expect(rowsOf(await exportedSheet(seller))).toEqual([HEADER]);
   });
 });
 
@@ -258,13 +272,13 @@ describe("order export row limit", () => {
     await createManyOrders(seller, customer.id, 5001);
 
     const file = await exportOrders(seller);
-    const lines = csvLines(file);
+    const numbers = columnOf(await openSheet(file), NUMBER);
 
-    expect(lines).toHaveLength(5001);
+    expect(numbers).toHaveLength(5000);
     // The oldest order, number 1, is the one left out.
-    expect(field(lines, 0)[0]).toBe("5001");
-    expect(field(lines, 0).at(-1)).toBe("2");
-    expect(fileNameOf(file)).toBe("pedidos-2026-12-04-incompleto.csv");
+    expect(numbers[0]).toBe(5001);
+    expect(numbers.at(-1)).toBe(2);
+    expect(fileNameOf(file)).toBe("pedidos-2026-12-04-incompleto.xlsx");
   });
 
   it("keeps the plain name at exactly 5,000 rows", async () => {
@@ -274,8 +288,8 @@ describe("order export row limit", () => {
 
     const file = await exportOrders(seller);
 
-    expect(csvLines(file)).toHaveLength(5001);
-    expect(fileNameOf(file)).toBe("pedidos-2026-12-04.csv");
+    expect((await openSheet(file)).rowCount).toBe(5001);
+    expect(fileNameOf(file)).toBe("pedidos-2026-12-04.xlsx");
   });
 
   it("applies the limit after the user's scope", async () => {
@@ -288,8 +302,8 @@ describe("order export row limit", () => {
 
     const file = await exportOrders(seller);
 
-    expect(field(csvLines(file), 0)).toEqual(["77"]);
-    expect(fileNameOf(file)).toBe("pedidos-2026-12-04.csv");
+    expect(columnOf(await openSheet(file), NUMBER)).toEqual([77]);
+    expect(fileNameOf(file)).toBe("pedidos-2026-12-04.xlsx");
   });
 });
 
@@ -301,11 +315,22 @@ describe("order export file", () => {
 
     const file = await exportOrders(seller);
 
-    expect(fileNameOf(file)).toBe("pedidos-2026-12-09.csv");
+    expect(fileNameOf(file)).toBe("pedidos-2026-12-09.xlsx");
     expect(file.headers["cache-control"]).toBe("no-store");
   });
 
-  it("writes ERP number, customer, date, status label and the ERP total in reais", async () => {
+  it("holds one worksheet named Pedidos with a bold header", async () => {
+    const seller = await createUser("SELLER");
+
+    const sheet = await exportedSheet(seller);
+
+    expect(sheet.name).toBe("Pedidos");
+    for (let column = 1; column <= HEADER.length; column += 1) {
+      expect(sheet.getCell(1, column).font?.bold).toBe(true);
+    }
+  });
+
+  it("writes ERP number, customer, date, status label and the ERP total with real types", async () => {
     const seller = await createUser("SELLER");
     const customer = await createCustomer(seller.id, {
       erpId: "C0001",
@@ -319,12 +344,27 @@ describe("order export file", () => {
       createdAt: new Date("2026-12-04T15:00:00.000Z"),
     });
 
-    const lines = csvLines(await exportOrders(seller));
+    const sheet = await exportedSheet(seller);
 
-    expect(lines).toEqual([
+    expect(rowsOf(sheet)).toEqual([
       HEADER,
-      "40123;C0001;Construtora Maracatu Ltda;04/12/2026;Enviado ao ERP;12.500,00",
+      [
+        40123,
+        "C0001",
+        "Construtora Maracatu Ltda",
+        new Date("2026-12-04T00:00:00.000Z"),
+        "Enviado ao ERP",
+        12_500,
+      ],
     ]);
+    expect(sheet.getCell(2, NUMBER).type).toBe(ExcelJS.ValueType.Number);
+    expect(sheet.getCell(2, 2).type).toBe(ExcelJS.ValueType.String);
+    expect(sheet.getCell(2, NAME).type).toBe(ExcelJS.ValueType.String);
+    expect(sheet.getCell(2, DATE).type).toBe(ExcelJS.ValueType.Date);
+    expect(sheet.getCell(2, DATE).numFmt).toBe("dd/mm/yyyy");
+    expect(sheet.getCell(2, STATUS).type).toBe(ExcelJS.ValueType.String);
+    expect(sheet.getCell(2, TOTAL).type).toBe(ExcelJS.ValueType.Number);
+    expect(sheet.getCell(2, TOTAL).numFmt).toBe("#,##0.00");
   });
 
   it("writes a draft with an empty ERP number and its total with cents", async () => {
@@ -338,24 +378,27 @@ describe("order export file", () => {
       createdAt: new Date("2026-12-03T15:00:00.000Z"),
     });
 
-    const lines = csvLines(await exportOrders(seller));
+    const sheet = await exportedSheet(seller);
 
-    expect(lines[1]).toBe(
-      ";C0002;Padaria Frevo Ltda;03/12/2026;Rascunho;10,50",
-    );
+    expect(sheet.getCell(2, NUMBER).type).toBe(ExcelJS.ValueType.Null);
+    expect(sheet.getCell(2, STATUS).value).toBe("Rascunho");
+    expect(sheet.getCell(2, TOTAL).value).toBe(10.5);
+    expect(sheet.getCell(2, TOTAL).numFmt).toBe("#,##0.00");
   });
 
-  it("writes the creation date as the day in America/Recife", async () => {
+  it("keeps the creation date on the day in America/Recife for an order created at 23:00 there", async () => {
     const seller = await createUser("SELLER");
     const customer = await createCustomer(seller.id);
-    // 23:00 on 2026-12-04 in Recife.
+    // 23:00 on 2026-12-04 in Recife, already 2026-12-05 in UTC.
     await createOrder(seller, customer.id, {
       createdAt: new Date("2026-12-05T02:00:00.000Z"),
     });
 
-    const lines = csvLines(await exportOrders(seller));
+    const sheet = await exportedSheet(seller);
 
-    expect(field(lines, 3)).toEqual(["04/12/2026"]);
+    expect(columnOf(sheet, DATE)).toEqual([
+      new Date("2026-12-04T00:00:00.000Z"),
+    ]);
   });
 
   it("writes every status as the screen labels it, never the code", async () => {
@@ -379,29 +422,42 @@ describe("order export file", () => {
       });
     }
 
-    const lines = csvLines(await exportOrders(seller));
+    const sheet = await exportedSheet(seller);
 
-    expect(field(lines, 4)).toEqual(statuses.map(([, label]) => label));
-    expect(lines.slice(1).join("\n")).not.toMatch(
+    expect(columnOf(sheet, STATUS)).toEqual(statuses.map(([, label]) => label));
+    expect(JSON.stringify(rowsOf(sheet).slice(1))).not.toMatch(
       /DRAFT|SENDING|SENT_TO_ERP|SEND_ERROR|CREDIT_BLOCKED|AWAITING_FINANCE|APPROVED|REJECTED/,
     );
   });
 
-  it("guards and quotes a customer name starting with =", async () => {
+  it("puts a ' before a customer name starting with = and keeps it text", async () => {
     const seller = await createUser("SELLER");
     const customer = await createCustomer(seller.id, {
       erpId: "C0003",
       name: '=HYPERLINK("http://example.test")',
     });
-    await createOrder(seller, customer.id, {
-      totalCents: 100_000,
-      createdAt: new Date("2026-12-04T15:00:00.000Z"),
+    await createOrder(seller, customer.id, { totalCents: 100_000 });
+
+    const sheet = await exportedSheet(seller);
+    const cell = sheet.getCell(2, NAME);
+
+    expect(cell.type).toBe(ExcelJS.ValueType.String);
+    expect(cell.value).toBe('\'=HYPERLINK("http://example.test")');
+    expect(cell.formula).toBeUndefined();
+    // The amount stays a number, never guarded.
+    expect(sheet.getCell(2, TOTAL).value).toBe(1000);
+  });
+
+  it("widens the customer name column for a long name", async () => {
+    const seller = await createUser("SELLER");
+    const customer = await createCustomer(seller.id, {
+      name: "Construtora e Incorporadora Maracatu do Nordeste Ltda",
     });
+    await createOrder(seller, customer.id);
 
-    const lines = csvLines(await exportOrders(seller));
+    const sheet = await exportedSheet(seller);
 
-    expect(lines[1]).toBe(
-      ';C0003;"\'=HYPERLINK(""http://example.test"")";04/12/2026;Rascunho;1.000,00',
-    );
+    // The default width of a column is about 8.43 characters.
+    expect(sheet.getColumn(NAME).width).toBeGreaterThan(40);
   });
 });

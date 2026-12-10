@@ -3161,8 +3161,8 @@
         "tags": [
           "Customers"
         ],
-        "summary": "Download the customer search result as a CSV file",
-        "description": "The customers GET /api/v1/customers returns for the same q and caller, in the same order, without pagination and at most 5000 rows. A cut file is named clientes-AAAA-MM-DD-incompleto.csv. UTF-8 with a byte order mark, \";\" separated, columns Código, Nome, CNPJ, Situação and Vendedor.",
+        "summary": "Download the customer search result as an Excel file",
+        "description": "The customers GET /api/v1/customers returns for the same q and caller, in the same order, without pagination and at most 5000 rows. A cut file is named clientes-AAAA-MM-DD-incompleto.xlsx. One worksheet, Clientes, with a bold header and the text columns Código, Nome, CNPJ, Situação and Vendedor. A text starting with =, +, - or @ gets a leading '.",
         "security": [
           {
             "bearerAuth": []
@@ -3187,19 +3187,20 @@
         ],
         "responses": {
           "200": {
-            "description": "The customers as a CSV attachment",
+            "description": "The customers as an Excel attachment",
             "headers": {
               "Content-Disposition": {
-                "description": "attachment; filename=\"<name>-AAAA-MM-DD.csv\", with \"-incompleto\" before the extension when the row limit cut the file",
+                "description": "attachment; filename=\"<name>-AAAA-MM-DD.xlsx\", with \"-incompleto\" before the extension when the row limit cut the file",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "text/csv": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -5819,8 +5820,8 @@
         "tags": [
           "Orders"
         ],
-        "summary": "Download the user's orders as a CSV file",
-        "description": "The orders GET /api/v1/orders/mine lists for the same filters and user, newest first, without pagination and at most 5000 rows. A cut file is named pedidos-AAAA-MM-DD-incompleto.csv. UTF-8 with a byte order mark, \";\" separated, columns Número no ERP, Código do cliente, Nome do cliente, Data de criação, Situação and Total.",
+        "summary": "Download the user's orders as an Excel file",
+        "description": "The orders GET /api/v1/orders/mine lists for the same filters and user, newest first, without pagination and at most 5000 rows. A cut file is named pedidos-AAAA-MM-DD-incompleto.xlsx. One worksheet, Pedidos, with a bold header and the columns Número no ERP (number), Código do cliente and Nome do cliente (text), Data de criação (date dd/mm/yyyy, day in America/Recife), Situação (text) and Total (number in reais, #,##0.00). A text starting with =, +, - or @ gets a leading '.",
         "security": [
           {
             "bearerAuth": []
@@ -5860,19 +5861,20 @@
         ],
         "responses": {
           "200": {
-            "description": "The user's orders as a CSV attachment",
+            "description": "The user's orders as an Excel attachment",
             "headers": {
               "Content-Disposition": {
-                "description": "attachment; filename=\"<name>-AAAA-MM-DD.csv\", with \"-incompleto\" before the extension when the row limit cut the file",
+                "description": "attachment; filename=\"<name>-AAAA-MM-DD.xlsx\", with \"-incompleto\" before the extension when the row limit cut the file",
                 "schema": {
                   "type": "string"
                 }
               }
             },
             "content": {
-              "text/csv": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }

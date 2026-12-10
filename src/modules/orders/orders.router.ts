@@ -2,11 +2,11 @@ import { Router } from "express";
 import type { RequestHandler, Router as ExpressRouter } from "express";
 import type { ZodType } from "zod";
 
-import { csvFileName } from "../../shared/csv/csv.js";
-import { sendCsv } from "../../shared/http/csv-response.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import { getRequestIdentity } from "../../shared/http/request-identity.js";
-import { ordersCsv } from "./order-export.js";
+import { sendSpreadsheet } from "../../shared/http/spreadsheet-response.js";
+import { exportFileName } from "../../shared/spreadsheet/spreadsheet.js";
+import { ordersSpreadsheet } from "./order-export.js";
 import {
   orderExportQuerySchema,
   orderTrackingQuerySchema,
@@ -102,10 +102,10 @@ export function createOrdersRouter(
       orders: result.orders,
       nextCursor: null,
     });
-    sendCsv(
+    sendSpreadsheet(
       response,
-      csvFileName("pedidos", result.generatedAt, result.truncated),
-      ordersCsv(orders),
+      exportFileName("pedidos", result.generatedAt, result.truncated),
+      await ordersSpreadsheet(orders),
     );
   });
 

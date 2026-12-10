@@ -190,7 +190,7 @@ describe("customer export OpenAPI contract", () => {
     return createOpenApiDocument().paths?.["/api/v1/customers/export"]?.get;
   }
 
-  it("documents GET /api/v1/customers/export with q and a CSV attachment", () => {
+  it("documents GET /api/v1/customers/export with q and an Excel attachment", () => {
     const operation = exportOperation();
 
     expect(operation).toBeDefined();
@@ -198,9 +198,14 @@ describe("customer export OpenAPI contract", () => {
       expect.objectContaining({ name: "q", in: "query" }),
     ]);
     expect(operation?.responses?.["200"]).toMatchObject({
-      content: { "text/csv": { schema: { type: "string" } } },
+      content: {
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+          schema: { type: "string", format: "binary" },
+        },
+      },
       headers: {
         "Content-Disposition": expect.objectContaining({
+          description: expect.stringContaining(".xlsx") as unknown,
           schema: { type: "string" },
         }) as unknown,
       },

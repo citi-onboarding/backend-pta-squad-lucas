@@ -1,7 +1,7 @@
 import {
-  CSV_EXPORT_READ_LIMIT,
   cutAtExportLimit,
-} from "../../shared/csv/csv.js";
+  EXPORT_READ_LIMIT,
+} from "../../shared/spreadsheet/spreadsheet.js";
 import { notFound } from "./not-found.js";
 import { encodeCursor } from "./order-cursor.js";
 import type { CursorPosition } from "./order-cursor.js";
@@ -132,7 +132,7 @@ export class OrderTrackingService {
       await this.repository.list(actor, {
         customerId,
         status,
-        take: CSV_EXPORT_READ_LIMIT,
+        take: EXPORT_READ_LIMIT,
       }),
     );
     return { orders: rows.map(toSummary), truncated, generatedAt };

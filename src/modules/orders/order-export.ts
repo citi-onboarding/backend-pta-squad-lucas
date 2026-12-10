@@ -1,9 +1,11 @@
 import {
-  csvLiteral,
-  formatRecifeDate,
-  formatReais,
-  toCsv,
-} from "../../shared/csv/csv.js";
+  buildSpreadsheet,
+  dateCell,
+  reaisCell,
+  textCell,
+  wholeNumberCell,
+} from "../../shared/spreadsheet/spreadsheet.js";
+import type { SpreadsheetColumn } from "../../shared/spreadsheet/spreadsheet.js";
 import type { OrderStatus } from "./order-send.schemas.js";
 import type { TrackedOrderSummary } from "./order-tracking.schemas.js";
 
@@ -19,27 +21,29 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   REJECTED: "Recusado",
 };
 
-const HEADER = [
-  "Número no ERP",
-  "Código do cliente",
-  "Nome do cliente",
-  "Data de criação",
-  "Situação",
-  "Total",
+const COLUMNS: readonly SpreadsheetColumn<TrackedOrderSummary>[] = [
+  {
+    header: "Número no ERP",
+    cell: (order) => wholeNumberCell(order.erpOrderNumber),
+  },
+  {
+    header: "Código do cliente",
+    cell: (order) => textCell(order.customer.erpId),
+  },
+  { header: "Nome do cliente", cell: (order) => textCell(order.customer.name) },
+  {
+    header: "Data de criação",
+    cell: (order) => dateCell(new Date(order.createdAt)),
+  },
+  {
+    header: "Situação",
+    cell: (order) => textCell(ORDER_STATUS_LABELS[order.status]),
+  },
+  { header: "Total", cell: (order) => reaisCell(order.totalCents) },
 ];
 
-export function ordersCsv(orders: readonly TrackedOrderSummary[]): string {
-  return toCsv(
-    HEADER,
-    orders.map((order) => [
-      csvLiteral(
-        order.erpOrderNumber === null ? "" : String(order.erpOrderNumber),
-      ),
-      order.customer.erpId,
-      order.customer.name,
-      csvLiteral(formatRecifeDate(new Date(order.createdAt))),
-      ORDER_STATUS_LABELS[order.status],
-      csvLiteral(formatReais(order.totalCents)),
-    ]),
-  );
+export function ordersSpreadsheet(
+  orders: readonly TrackedOrderSummary[],
+): Promise<Buffer> {
+  return buildSpreadsheet("Pedidos", COLUMNS, orders);
 }
