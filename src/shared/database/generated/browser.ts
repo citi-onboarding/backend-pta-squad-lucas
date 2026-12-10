@@ -88,6 +88,11 @@ export type HistoricalReceivable = Prisma.HistoricalReceivableModel
  */
 export type LoadIssue = Prisma.LoadIssueModel
 /**
+ * Model LoadFileSummary
+ * 
+ */
+export type LoadFileSummary = Prisma.LoadFileSummaryModel
+/**
  * Model ChurnFeature
  * 
  */

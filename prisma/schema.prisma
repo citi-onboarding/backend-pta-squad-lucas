@@ -352,19 +352,49 @@ model HistoricalReceivable {
 }
 
 model LoadIssue {
-  id          String   @id @default(uuid())
-  runId       String   @map("run_id")
-  sourceFile  String   @map("source_file")
-  rowNumber   Int      @map("row_number")
+  id          String            @id @default(uuid())
+  runId       String            @map("run_id")
+  sourceFile  String            @map("source_file")
+  rowNumber   Int               @map("row_number")
   field       String?
-  problemType String   @map("problem_type")
-  rawValue    String?  @map("raw_value")
+  problemType String            @map("problem_type")
+  rawValue    String?           @map("raw_value")
   resolution  String?
-  createdAt   DateTime @default(now()) @map("created_at")
+  // Null for issues recorded before S3-10.
+  outcome     LoadIssueOutcome?
+  // Original row: column name to text or null. Null for issues recorded before S3-10.
+  rowPayload  Json?             @map("row_payload")
+  createdAt   DateTime          @default(now()) @map("created_at")
 
   @@unique([sourceFile, rowNumber, problemType])
   @@index([runId])
   @@map("load_issues")
+}
+
+enum LoadIssueOutcome {
+  PENDING
+  DISCARDED
+  ERP_PREVAILED
+}
+
+// What the historical load printed for one source file in one run (S3-10, RN-16).
+// The migration adds one CHECK per count that it is >= 0.
+model LoadFileSummary {
+  id                String   @id @default(uuid())
+  runId             String   @map("run_id")
+  sourceFile        String   @map("source_file")
+  readCount         Int      @map("read_count")
+  loadedCount       Int      @map("loaded_count")
+  correctedCount    Int      @map("corrected_count")
+  discardedCount    Int      @map("discarded_count")
+  pendingCount      Int      @map("pending_count")
+  // Correction type to number of rows.
+  correctionsByType Json     @default("{}") @map("corrections_by_type")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@unique([runId, sourceFile])
+  @@index([createdAt])
+  @@map("load_file_summaries")
 }
 
 // Monthly Gold-layer behavioral features and 90-day churn outcome (S1-08, RN-18).

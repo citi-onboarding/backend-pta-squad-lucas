@@ -411,6 +411,7 @@ export const ModelName = {
   HistoricalOrderItem: 'HistoricalOrderItem',
   HistoricalReceivable: 'HistoricalReceivable',
   LoadIssue: 'LoadIssue',
+  LoadFileSummary: 'LoadFileSummary',
   ChurnFeature: 'ChurnFeature',
   ChurnRisk: 'ChurnRisk',
   ChurnContact: 'ChurnContact',
@@ -432,7 +433,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderStatusHistory" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "churnFeature" | "churnRisk" | "churnContact" | "unreadDocument" | "agentRun" | "exampleItem"
+    modelProps: "user" | "userInvitation" | "session" | "customer" | "product" | "receivable" | "syncRun" | "order" | "orderStatusHistory" | "orderItem" | "contract" | "historicalOrderItem" | "historicalReceivable" | "loadIssue" | "loadFileSummary" | "churnFeature" | "churnRisk" | "churnContact" | "unreadDocument" | "agentRun" | "exampleItem"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1472,6 +1473,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    LoadFileSummary: {
+      payload: Prisma.$LoadFileSummaryPayload<ExtArgs>
+      fields: Prisma.LoadFileSummaryFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.LoadFileSummaryFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LoadFileSummaryPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.LoadFileSummaryFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LoadFileSummaryPayload>
+        }
+        findFirst: {
+          args: Prisma.LoadFileSummaryFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LoadFileSummaryPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.LoadFileSummaryFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LoadFileSummaryPayload>
+        }
+        findMany: {
+          args: Prisma.LoadFileSummaryFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LoadFileSummaryPayload>[]
+        }
+        create: {
+          args: Prisma.LoadFileSummaryCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LoadFileSummaryPayload>
+        }
+        createMany: {
+          args: Prisma.LoadFileSummaryCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.LoadFileSummaryCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LoadFileSummaryPayload>[]
+        }
+        delete: {
+          args: Prisma.LoadFileSummaryDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LoadFileSummaryPayload>
+        }
+        update: {
+          args: Prisma.LoadFileSummaryUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LoadFileSummaryPayload>
+        }
+        deleteMany: {
+          args: Prisma.LoadFileSummaryDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.LoadFileSummaryUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.LoadFileSummaryUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LoadFileSummaryPayload>[]
+        }
+        upsert: {
+          args: Prisma.LoadFileSummaryUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$LoadFileSummaryPayload>
+        }
+        aggregate: {
+          args: Prisma.LoadFileSummaryAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateLoadFileSummary>
+        }
+        groupBy: {
+          args: Prisma.LoadFileSummaryGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.LoadFileSummaryGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.LoadFileSummaryCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.LoadFileSummaryCountAggregateOutputType> | number
+        }
+      }
+    }
     ChurnFeature: {
       payload: Prisma.$ChurnFeaturePayload<ExtArgs>
       fields: Prisma.ChurnFeatureFieldRefs
@@ -2180,10 +2255,28 @@ export const LoadIssueScalarFieldEnum = {
   problemType: 'problemType',
   rawValue: 'rawValue',
   resolution: 'resolution',
+  outcome: 'outcome',
+  rowPayload: 'rowPayload',
   createdAt: 'createdAt'
 } as const
 
 export type LoadIssueScalarFieldEnum = (typeof LoadIssueScalarFieldEnum)[keyof typeof LoadIssueScalarFieldEnum]
+
+
+export const LoadFileSummaryScalarFieldEnum = {
+  id: 'id',
+  runId: 'runId',
+  sourceFile: 'sourceFile',
+  readCount: 'readCount',
+  loadedCount: 'loadedCount',
+  correctedCount: 'correctedCount',
+  discardedCount: 'discardedCount',
+  pendingCount: 'pendingCount',
+  correctionsByType: 'correctionsByType',
+  createdAt: 'createdAt'
+} as const
+
+export type LoadFileSummaryScalarFieldEnum = (typeof LoadFileSummaryScalarFieldEnum)[keyof typeof LoadFileSummaryScalarFieldEnum]
 
 
 export const ChurnFeatureScalarFieldEnum = {
@@ -2284,6 +2377,13 @@ export const NullableJsonNullValueInput = {
 } as const
 
 export type NullableJsonNullValueInput = (typeof NullableJsonNullValueInput)[keyof typeof NullableJsonNullValueInput]
+
+
+export const JsonNullValueInput = {
+  JsonNull: JsonNull
+} as const
+
+export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
 
 
 export const QueryMode = {
@@ -2489,6 +2589,20 @@ export type EnumHistoricalReceivableStatusFieldRefInput<$PrismaModel> = FieldRef
  * Reference to a field of type 'HistoricalReceivableStatus[]'
  */
 export type ListEnumHistoricalReceivableStatusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'HistoricalReceivableStatus[]'>
+    
+
+
+/**
+ * Reference to a field of type 'LoadIssueOutcome'
+ */
+export type EnumLoadIssueOutcomeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'LoadIssueOutcome'>
+    
+
+
+/**
+ * Reference to a field of type 'LoadIssueOutcome[]'
+ */
+export type ListEnumLoadIssueOutcomeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'LoadIssueOutcome[]'>
     
 
 
@@ -2740,6 +2854,7 @@ export type GlobalOmitConfig = {
   historicalOrderItem?: Prisma.HistoricalOrderItemOmit
   historicalReceivable?: Prisma.HistoricalReceivableOmit
   loadIssue?: Prisma.LoadIssueOmit
+  loadFileSummary?: Prisma.LoadFileSummaryOmit
   churnFeature?: Prisma.ChurnFeatureOmit
   churnRisk?: Prisma.ChurnRiskOmit
   churnContact?: Prisma.ChurnContactOmit

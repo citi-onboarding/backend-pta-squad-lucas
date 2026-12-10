@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   historicalItemData,
   historicalReceivableData,
+  loadFileSummaryData,
   loadIssueData,
 } from "../../../tests/support/data-factories.js";
 import {
@@ -218,5 +219,180 @@ describe("load issues", () => {
         where: { sourceFile: first.sourceFile },
       }),
     ).toBe(2);
+  });
+});
+
+describe("load file summaries", () => {
+  const sourceFiles = [
+    "Clientes - Comercial.xlsx",
+    "Pedidos 2025-2026 - Comercial.xlsx",
+    "titulos.csv",
+  ];
+
+  function summaryKey(data: { runId: string; sourceFile: string }) {
+    return {
+      runId_sourceFile: { runId: data.runId, sourceFile: data.sourceFile },
+    };
+  }
+
+  async function saveSummary(data: ReturnType<typeof loadFileSummaryData>) {
+    await testDatabase.database.loadFileSummary.upsert({
+      where: summaryKey(data),
+      create: data,
+      update: data,
+    });
+  }
+
+  it("stores the same run and file once, with the counts of the second save", async () => {
+    const first = loadFileSummaryData();
+    const second = {
+      ...first,
+      readCount: 20,
+      loadedCount: 15,
+      correctedCount: 4,
+      discardedCount: 3,
+      pendingCount: 2,
+    };
+    await saveSummary(first);
+    await saveSummary(second);
+    const found = await testDatabase.database.loadFileSummary.findMany({
+      where: { runId: first.runId, sourceFile: first.sourceFile },
+    });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      readCount: 20,
+      loadedCount: 15,
+      correctedCount: 4,
+      discardedCount: 3,
+      pendingCount: 2,
+      correctionsByType: {},
+    });
+    expect(found[0]?.createdAt).toBeInstanceOf(Date);
+  });
+
+  it("rejects a second summary with the same run and file", async () => {
+    const { database } = testDatabase;
+    const first = loadFileSummaryData();
+    await database.loadFileSummary.create({ data: first });
+    await expect(
+      database.loadFileSummary.create({ data: { ...first, readCount: 11 } }),
+    ).rejects.toMatchObject({ code: "P2002" });
+  });
+
+  it("keeps the summaries of an earlier run when a new run is saved for the same three files", async () => {
+    const firstRun = loadFileSummaryData().runId;
+    const secondRun = loadFileSummaryData().runId;
+    for (const sourceFile of sourceFiles) {
+      await saveSummary(loadFileSummaryData({ runId: firstRun, sourceFile }));
+    }
+    for (const sourceFile of sourceFiles) {
+      await saveSummary(
+        loadFileSummaryData({
+          runId: secondRun,
+          sourceFile,
+          readCount: 99,
+          loadedCount: 90,
+          correctedCount: 5,
+          discardedCount: 4,
+          pendingCount: 5,
+        }),
+      );
+    }
+    const { database } = testDatabase;
+    expect(
+      await database.loadFileSummary.count({
+        where: { runId: { in: [firstRun, secondRun] } },
+      }),
+    ).toBe(6);
+    for (const runId of [firstRun, secondRun]) {
+      const files = await database.loadFileSummary.findMany({
+        where: { runId },
+        orderBy: { sourceFile: "asc" },
+      });
+      expect(files.map((summary) => summary.sourceFile)).toEqual(sourceFiles);
+    }
+    const earlier = await database.loadFileSummary.findMany({
+      where: { runId: firstRun },
+    });
+    for (const summary of earlier) {
+      expect(summary).toMatchObject({
+        readCount: 10,
+        loadedCount: 7,
+        correctedCount: 2,
+        discardedCount: 1,
+        pendingCount: 2,
+      });
+    }
+  });
+
+  it("keeps the number of rows per correction type", async () => {
+    const correctionsByType = {
+      customer_resolved_by_name: 3,
+      status_reconciled_from_payment_date: 1,
+    };
+    const data = loadFileSummaryData({ correctionsByType });
+    await testDatabase.database.loadFileSummary.create({ data });
+    const found = await testDatabase.database.loadFileSummary.findUniqueOrThrow(
+      { where: summaryKey(data) },
+    );
+    expect(found.correctionsByType).toEqual(correctionsByType);
+  });
+
+  it.each([
+    "readCount",
+    "loadedCount",
+    "correctedCount",
+    "discardedCount",
+    "pendingCount",
+  ] as const)("rejects a summary with a negative %s", async (count) => {
+    await expect(
+      testDatabase.database.loadFileSummary.create({
+        data: loadFileSummaryData({ [count]: -1 }),
+      }),
+    ).rejects.toThrow("violates check constraint");
+  });
+});
+
+describe("load issue outcome and original row", () => {
+  it("returns the outcome DISCARDED and the same original row of a discarded issue", async () => {
+    const rowPayload = {
+      "Código do Produto": null,
+      Descrição: "Lâmpada LED 9W",
+      Quantidade: "3",
+    };
+    const created = await testDatabase.database.loadIssue.create({
+      data: loadIssueData({ outcome: "DISCARDED" as const, rowPayload }),
+    });
+    const found = await testDatabase.database.loadIssue.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(found.outcome).toBe("DISCARDED");
+    expect(found.rowPayload).toEqual(rowPayload);
+  });
+
+  it("accepts PENDING, DISCARDED and ERP_PREVAILED and rejects any other outcome", async () => {
+    const { database } = testDatabase;
+    for (const outcome of ["PENDING", "DISCARDED", "ERP_PREVAILED"] as const) {
+      const created = await database.loadIssue.create({
+        data: loadIssueData({ outcome }),
+      });
+      expect(created.outcome).toBe(outcome);
+    }
+    await expect(
+      database.loadIssue.create({
+        data: loadIssueData({ outcome: "RESOLVED" as never }),
+      }),
+    ).rejects.toThrow("Expected LoadIssueOutcome");
+  });
+
+  it("stores an issue without outcome and original row with both empty", async () => {
+    const created = await testDatabase.database.loadIssue.create({
+      data: loadIssueData(),
+    });
+    const found = await testDatabase.database.loadIssue.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(found.outcome).toBeNull();
+    expect(found.rowPayload).toBeNull();
   });
 });

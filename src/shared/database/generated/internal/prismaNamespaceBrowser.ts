@@ -65,6 +65,7 @@ export const ModelName = {
   HistoricalOrderItem: 'HistoricalOrderItem',
   HistoricalReceivable: 'HistoricalReceivable',
   LoadIssue: 'LoadIssue',
+  LoadFileSummary: 'LoadFileSummary',
   ChurnFeature: 'ChurnFeature',
   ChurnRisk: 'ChurnRisk',
   ChurnContact: 'ChurnContact',
@@ -314,10 +315,28 @@ export const LoadIssueScalarFieldEnum = {
   problemType: 'problemType',
   rawValue: 'rawValue',
   resolution: 'resolution',
+  outcome: 'outcome',
+  rowPayload: 'rowPayload',
   createdAt: 'createdAt'
 } as const
 
 export type LoadIssueScalarFieldEnum = (typeof LoadIssueScalarFieldEnum)[keyof typeof LoadIssueScalarFieldEnum]
+
+
+export const LoadFileSummaryScalarFieldEnum = {
+  id: 'id',
+  runId: 'runId',
+  sourceFile: 'sourceFile',
+  readCount: 'readCount',
+  loadedCount: 'loadedCount',
+  correctedCount: 'correctedCount',
+  discardedCount: 'discardedCount',
+  pendingCount: 'pendingCount',
+  correctionsByType: 'correctionsByType',
+  createdAt: 'createdAt'
+} as const
+
+export type LoadFileSummaryScalarFieldEnum = (typeof LoadFileSummaryScalarFieldEnum)[keyof typeof LoadFileSummaryScalarFieldEnum]
 
 
 export const ChurnFeatureScalarFieldEnum = {
@@ -418,6 +437,13 @@ export const NullableJsonNullValueInput = {
 } as const
 
 export type NullableJsonNullValueInput = (typeof NullableJsonNullValueInput)[keyof typeof NullableJsonNullValueInput]
+
+
+export const JsonNullValueInput = {
+  JsonNull: JsonNull
+} as const
+
+export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
 
 
 export const QueryMode = {
