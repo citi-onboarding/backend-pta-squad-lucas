@@ -383,7 +383,7 @@ describe("order export file", () => {
     expect(sheet.getCell(FIRST_DATA_ROW, TOTAL).numFmt).toBe("#,##0.00");
   });
 
-  it("writes a draft with an empty ERP number and its total with cents", async () => {
+  it("writes a draft with a dash as its ERP number and its total with cents", async () => {
     const seller = await createUser("SELLER");
     const customer = await createCustomer(seller.id, {
       erpId: "C0002",
@@ -396,9 +396,7 @@ describe("order export file", () => {
 
     const sheet = await exportedSheet(seller);
 
-    expect(sheet.getCell(FIRST_DATA_ROW, NUMBER).type).toBe(
-      ExcelJS.ValueType.Null,
-    );
+    expect(sheet.getCell(FIRST_DATA_ROW, NUMBER).value).toBe("—");
     expect(sheet.getCell(FIRST_DATA_ROW, STATUS).value).toBe("Rascunho");
     expect(sheet.getCell(FIRST_DATA_ROW, TOTAL).value).toBe(10.5);
     expect(sheet.getCell(FIRST_DATA_ROW, TOTAL).numFmt).toBe("#,##0.00");
