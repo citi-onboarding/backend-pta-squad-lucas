@@ -23,7 +23,8 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 | Number | Title                                                                                                                                                                     | Status   | Superseded by |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------- |
-| 0022   | [The historical load records a per-run file summary and the original row of each issue](0022-historical-load-records-per-run-file-summary.md)                             | Proposed | —             |
+| 0023   | [The historical load records a per-run file summary and the original row of each issue](0023-historical-load-records-per-run-file-summary.md)                             | Proposed | —             |
+| 0022   | [A credit-blocked order stays a draft until forwarded, and the approval is read from the status history](0022-finance-approval-state-model.md)                            | Proposed | —             |
 | 0021   | [List exports are Excel files written with `exceljs` behind one shared function](0021-excel-exports-with-exceljs.md)                                                      | Proposed | —             |
 | 0020   | [Record when each customer's ERP data was read, and never let older ERP data replace newer](0020-record-customer-erp-read-time-and-never-store-older-data.md)             | Proposed | —             |
 | 0019   | [The weekly churn recalculation runs as a Railway cron service next to the database](0019-weekly-churn-recalculation-as-railway-cron.md)                                  | Accepted | —             |

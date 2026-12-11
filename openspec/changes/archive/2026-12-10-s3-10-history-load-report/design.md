@@ -118,7 +118,7 @@ With no summary: `{ "run": null, "files": [] }`. `outcome` and `key` may be `nul
 
 ### D6: ADR
 
-First evaluated as not needed. Reevaluated in `citi-close-change` (task 6.3): the load now writes a fourth table, which changes the invariant of ADR-0006 that it writes only the historical tables and issues, so ADR-0022 records the per-run file summary, the issue outcome and original row, and the UUID run id. The user approved it on 2026-12-10.
+First evaluated as not needed. Reevaluated in `citi-close-change` (task 6.3): the load now writes a fourth table, which changes the invariant of ADR-0006 that it writes only the historical tables and issues, so ADR-0023 records the per-run file summary, the issue outcome and original row, and the UUID run id. The user approved it on 2026-12-10.
 
 ### D7: Guards found in the final review
 

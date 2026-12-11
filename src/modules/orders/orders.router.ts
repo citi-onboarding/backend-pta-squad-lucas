@@ -15,6 +15,14 @@ import {
 } from "./order-tracking.schemas.js";
 import type { OrderTrackingService } from "./order-tracking.service.js";
 import {
+  financeQueueSchema,
+  forwardBodySchema,
+  forwardResultSchema,
+  rejectBodySchema,
+  rejectResultSchema,
+} from "./order-finance.schemas.js";
+import type { OrderFinanceService } from "./order-finance.service.js";
+import {
   createDraftBodySchema,
   creditCheckSchema,
   creditSourceQuerySchema,
@@ -35,6 +43,7 @@ import {
 } from "./order-send.schemas.js";
 import type { OrderSendService } from "./order-send.service.js";
 import "./orders.openapi.js";
+import "./order-finance.openapi.js";
 
 export interface ProductsRouterOptions {
   service: OrdersService;
@@ -44,6 +53,9 @@ export interface ProductsRouterOptions {
 export interface OrdersRouterOptions extends ProductsRouterOptions {
   sendService: OrderSendService;
   trackingService: OrderTrackingService;
+  financeService: OrderFinanceService;
+  // Guards the finance decisions instead of the seller and manager guard.
+  financeGuard: RequestHandler;
   // Read-only guard for tracked orders (SELLER, MANAGER, FINANCE); defaults to
   // accessGuard when omitted.
   trackingGuard?: RequestHandler;
@@ -82,12 +94,40 @@ export function createOrdersRouter(
     service,
     sendService,
     trackingService,
+    financeService,
     accessGuard,
+    financeGuard,
     trackingGuard,
     sendLimiter,
   } = options;
   const router = Router();
   const readGuard = trackingGuard ?? accessGuard;
+
+  // Finance routes come before the seller and manager guard.
+  router.get("/finance-queue", financeGuard, async (_request, response) => {
+    const queue = await financeService.queue(getRequestIdentity(response));
+    response.json(serialize(financeQueueSchema, queue));
+  });
+
+  router.post("/:id/approve", financeGuard, async (request, response) => {
+    const { id } = draftParamsSchema.parse(request.params);
+    const result = await financeService.approve(
+      getRequestIdentity(response),
+      id,
+    );
+    response.json(serialize(sendResultSchema, result));
+  });
+
+  router.post("/:id/reject", financeGuard, async (request, response) => {
+    const { id } = draftParamsSchema.parse(request.params);
+    const body = rejectBodySchema.parse(request.body);
+    const result = await financeService.reject(
+      getRequestIdentity(response),
+      id,
+      body,
+    );
+    response.json(serialize(rejectResultSchema, result));
+  });
 
   // Before the "/:id" routes, which would read "mine" as an order ID, and
   // guarded separately so FINANCE can read orders without creating/editing.
@@ -128,6 +168,17 @@ export function createOrdersRouter(
   });
 
   router.use(accessGuard);
+
+  router.post("/:id/forward", async (request, response) => {
+    const { id } = draftParamsSchema.parse(request.params);
+    const body = forwardBodySchema.parse(request.body);
+    const result = await financeService.forward(
+      getRequestIdentity(response),
+      id,
+      body,
+    );
+    response.json(serialize(forwardResultSchema, result));
+  });
 
   const limited = sendLimiter ? [sendLimiter] : [];
   router.post("/:id/send", ...limited, async (request, response) => {

@@ -29,6 +29,9 @@ import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
 import { createHistoricalLoadRepository } from "../modules/historical-load/historical-load.repository.js";
 import { createHistoricalLoadRouter } from "../modules/historical-load/historical-load.router.js";
 import { createHistoricalLoadService } from "../modules/historical-load/historical-load.service.js";
+import { createCreditCheck } from "../modules/orders/credit-check.js";
+import { PrismaOrderFinanceRepository } from "../modules/orders/order-finance.repository.js";
+import { OrderFinanceService } from "../modules/orders/order-finance.service.js";
 import { PrismaOrderSendRepository } from "../modules/orders/order-send.repository.js";
 import { OrderSendService } from "../modules/orders/order-send.service.js";
 import { PrismaOrderTrackingRepository } from "../modules/orders/order-tracking.repository.js";
@@ -345,33 +348,40 @@ export function createApp(options: CreateAppOptions): Express {
 
   const limitOrderSends =
     options.limitOrderSends ?? environment.NODE_ENV !== "test";
+  const sendService = new OrderSendService(
+    new PrismaOrderSendRepository(database),
+    createErpSendSessions({
+      baseUrl: environment.ERP_API_URL,
+      apiKey: environment.ERP_API_KEY,
+      logger,
+      ...(options.erpClock ? { now: options.erpClock } : {}),
+    }),
+  );
+  // Creating the client never calls the ERP.
+  const ordersErp = createErpClient({
+    baseUrl: environment.ERP_API_URL,
+    apiKey: environment.ERP_API_KEY,
+    timeoutMs: environment.ERP_REQUEST_TIMEOUT_MS,
+    logger,
+  });
+  const checkCredit = createCreditCheck(ordersErp);
   const orders = {
     accessGuard: requireRole("SELLER", "MANAGER"),
+    financeGuard: requireRole("FINANCE"),
     trackingGuard: requireRole("SELLER", "MANAGER", "FINANCE"),
     ...(limitOrderSends ? { sendLimiter: createOrderSendLimiter() } : {}),
-    sendService: new OrderSendService(
-      new PrismaOrderSendRepository(database),
-      createErpSendSessions({
-        baseUrl: environment.ERP_API_URL,
-        apiKey: environment.ERP_API_KEY,
-        logger,
-        ...(options.erpClock ? { now: options.erpClock } : {}),
-      }),
+    sendService,
+    // Approval reuses the same send service (RN-07).
+    financeService: new OrderFinanceService(
+      new PrismaOrderFinanceRepository(database),
+      sendService,
+      (order) => checkCredit(order, "erp"),
     ),
     trackingService: new OrderTrackingService(
       new PrismaOrderTrackingRepository(database),
       options.now ?? (() => new Date()),
     ),
-    service: new OrdersService(
-      new PrismaOrdersRepository(database),
-      // Creating the client never calls the ERP.
-      createErpClient({
-        baseUrl: environment.ERP_API_URL,
-        apiKey: environment.ERP_API_KEY,
-        timeoutMs: environment.ERP_REQUEST_TIMEOUT_MS,
-        logger,
-      }),
-    ),
+    service: new OrdersService(new PrismaOrdersRepository(database), ordersErp),
   };
   app.use("/api/v1/orders", createOrdersRouter(orders));
   app.use("/api/v1/products", createProductsRouter(orders));

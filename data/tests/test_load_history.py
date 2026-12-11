@@ -874,7 +874,7 @@ class TestOnlyBalancedRunsAreRecorded:
 
 
 class TestTheRunIdIsAUuid:
-    """ADR-0022: the report reads run ids as UUIDs, so a run id is always one."""
+    """ADR-0023: the report reads run ids as UUIDs, so a run id is always one."""
 
     @pytest.mark.parametrize("run_id", ["run-1", "", "  "])
     def test_a_run_id_that_is_not_a_uuid_is_refused(self, run_id):
