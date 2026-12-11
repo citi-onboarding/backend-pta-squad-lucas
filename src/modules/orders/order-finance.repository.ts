@@ -19,11 +19,18 @@ export class PrismaOrderFinanceRepository implements OrderFinanceRepository {
   change: OrderFinanceRepository["change"] = (orderId, decide) =>
     this.orders.change(orderId, decide);
 
-  async listAwaiting(): Promise<FinanceQueueRow[]> {
+  async listQueue(): Promise<FinanceQueueRow[]> {
     const rows = await this.database.order.findMany({
-      where: { status: "AWAITING_FINANCE" },
+      where: {
+        status: {
+          in: ["AWAITING_FINANCE", "APPROVED", "SENDING", "SEND_ERROR"],
+        },
+      },
       select: {
         id: true,
+        status: true,
+        sendClaimedAt: true,
+        dispatchedAt: true,
         totalCents: true,
         justification: true,
         sendOutcome: true,
@@ -36,11 +43,14 @@ export class PrismaOrderFinanceRepository implements OrderFinanceRepository {
           },
         },
         seller: { select: { id: true, name: true } },
+        // Newest first: the first entry of each kind is the latest one.
         statusHistory: {
-          where: { nextStatus: "AWAITING_FINANCE" },
+          where: {
+            nextStatus: { in: ["AWAITING_FINANCE", "APPROVED", "DRAFT"] },
+          },
           orderBy: [{ occurredAt: "desc" }, { sequence: "desc" }],
-          take: 1,
           select: {
+            nextStatus: true,
             occurredAt: true,
             actor: { select: { id: true, name: true } },
           },
@@ -51,12 +61,23 @@ export class PrismaOrderFinanceRepository implements OrderFinanceRepository {
       ({ customer, seller, statusHistory, sendOutcome, ...row }) => {
         const { seller: portfolioSeller, ...customerFields } = customer;
         const outcome = storedOutcomeSchema.safeParse(sendOutcome);
+        const latest = (status: string) =>
+          statusHistory.find((entry) => entry.nextStatus === status);
+        const forwarded = latest("AWAITING_FINANCE");
+        const decision = statusHistory.find(
+          ({ nextStatus }) =>
+            nextStatus === "APPROVED" || nextStatus === "DRAFT",
+        )?.nextStatus;
         return {
           ...row,
+          latestDecision:
+            decision === "APPROVED" || decision === "DRAFT" ? decision : null,
           sendOutcome: outcome.success ? outcome.data : null,
           customer: customerFields,
           seller: seller ?? portfolioSeller,
-          forwarded: statusHistory[0] ?? null,
+          forwarded: forwarded
+            ? { occurredAt: forwarded.occurredAt, actor: forwarded.actor }
+            : null,
         };
       },
     );

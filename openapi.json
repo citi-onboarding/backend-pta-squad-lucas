@@ -5199,6 +5199,28 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "DRAFT",
+                              "SENDING",
+                              "SEND_ERROR",
+                              "SENT_TO_ERP",
+                              "CREDIT_BLOCKED",
+                              "AWAITING_FINANCE",
+                              "APPROVED",
+                              "REJECTED"
+                            ]
+                          },
+                          "nextAction": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "wait",
+                              "retry-send",
+                              "reconcile"
+                            ]
+                          },
                           "customer": {
                             "type": "object",
                             "properties": {
@@ -5291,6 +5313,8 @@
                         },
                         "required": [
                           "id",
+                          "status",
+                          "nextAction",
                           "customer",
                           "seller",
                           "totalCents",
@@ -5429,6 +5453,9 @@
                         "retry-send",
                         "reconcile"
                       ]
+                    },
+                    "financeApproved": {
+                      "type": "boolean"
                     },
                     "priceChange": {
                       "type": [
@@ -5829,6 +5856,7 @@
                     "erpTotalCents",
                     "erpPriceDiffers",
                     "nextAction",
+                    "financeApproved",
                     "priceChange",
                     "outcome",
                     "history"
@@ -6145,6 +6173,9 @@
                         "reconcile"
                       ]
                     },
+                    "financeApproved": {
+                      "type": "boolean"
+                    },
                     "priceChange": {
                       "type": [
                         "object",
@@ -6544,6 +6575,7 @@
                     "erpTotalCents",
                     "erpPriceDiffers",
                     "nextAction",
+                    "financeApproved",
                     "priceChange",
                     "outcome",
                     "history"
@@ -6620,6 +6652,7 @@
                       "enum": [
                         "urn:distrilux:problem:order-draft-changed",
                         "urn:distrilux:problem:order-not-editable",
+                        "urn:distrilux:problem:order-finance-resend",
                         "urn:distrilux:problem:order-price-changed",
                         "urn:distrilux:problem:order-credit-blocked",
                         "urn:distrilux:problem:order-items-invalid",
@@ -6974,6 +7007,9 @@
                         "reconcile"
                       ]
                     },
+                    "financeApproved": {
+                      "type": "boolean"
+                    },
                     "priceChange": {
                       "type": [
                         "object",
@@ -7373,6 +7409,7 @@
                     "erpTotalCents",
                     "erpPriceDiffers",
                     "nextAction",
+                    "financeApproved",
                     "priceChange",
                     "outcome",
                     "history"

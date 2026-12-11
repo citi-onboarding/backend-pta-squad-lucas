@@ -12,8 +12,18 @@ import type {
 } from "./order-finance.schemas.js";
 import { notFound } from "./not-found.js";
 import { PROBLEM_PREFIX } from "./order-send.schemas.js";
-import type { SendResult, StoredOutcome } from "./order-send.schemas.js";
-import { conflict, localViolations, transition } from "./order-send.service.js";
+import type {
+  OrderStatus,
+  SendResult,
+  StoredOutcome,
+} from "./order-send.schemas.js";
+import {
+  conflict,
+  isFinanceApproved,
+  localViolations,
+  nextActionOf,
+  transition,
+} from "./order-send.service.js";
 import type { OrderSendRepository, SendState } from "./order-send.service.js";
 import type { CreditCheck } from "./orders.schemas.js";
 import type { OrderActor } from "./orders.service.js";
@@ -25,6 +35,12 @@ interface NamedUser {
 
 export interface FinanceQueueRow {
   id: string;
+  status: OrderStatus;
+  sendClaimedAt: Date | null;
+  dispatchedAt: Date | null;
+  // The latest history entry that moved the order to APPROVED or to DRAFT, by
+  // the same order as `isFinanceApproved`.
+  latestDecision: "APPROVED" | "DRAFT" | null;
   totalCents: number;
   justification: string | null;
   sendOutcome: StoredOutcome | null;
@@ -37,7 +53,7 @@ export interface FinanceQueueRow {
 export interface OrderFinanceRepository {
   read: OrderSendRepository["read"];
   change: OrderSendRepository["change"];
-  listAwaiting: () => Promise<FinanceQueueRow[]>;
+  listQueue: () => Promise<FinanceQueueRow[]>;
 }
 
 export interface ApprovedOrderSender {
@@ -109,6 +125,16 @@ function assertForwardable(
   }
 }
 
+// An interrupted APPROVED order has no lease yet, so its send starts over.
+function nextActionOfRow(
+  row: FinanceQueueRow,
+): FinanceQueueEntry["nextAction"] {
+  if (row.status === "AWAITING_FINANCE") {
+    return "none";
+  }
+  return row.status === "APPROVED" ? "retry-send" : nextActionOf(row);
+}
+
 function toEntry(row: FinanceQueueRow): FinanceQueueEntry {
   const decision =
     row.sendOutcome?.code === "order-credit-blocked" &&
@@ -117,6 +143,8 @@ function toEntry(row: FinanceQueueRow): FinanceQueueEntry {
       : null;
   return {
     id: row.id,
+    status: row.status,
+    nextAction: nextActionOfRow(row),
     customer: row.customer,
     seller: row.seller,
     totalCents: row.totalCents,
@@ -126,6 +154,19 @@ function toEntry(row: FinanceQueueRow): FinanceQueueEntry {
     forwardedAt: row.forwarded?.occurredAt.toISOString() ?? null,
     forwardedBy: row.forwarded?.actor ?? null,
   };
+}
+
+// Waiting for a decision, or approved by finance and not yet in the ERP.
+function inQueue(row: FinanceQueueRow): boolean {
+  if (row.status === "AWAITING_FINANCE") {
+    return true;
+  }
+  return (
+    (row.status === "APPROVED" ||
+      row.status === "SENDING" ||
+      row.status === "SEND_ERROR") &&
+    row.latestDecision === "APPROVED"
+  );
 }
 
 function forwardedTime(row: FinanceQueueRow): number {
@@ -222,10 +263,10 @@ export class OrderFinanceService {
 
   async queue(actor: OrderActor): Promise<FinanceQueue> {
     assertFinance(actor);
-    const rows = await this.repository.listAwaiting();
-    const sorted = [...rows].sort(
-      (a, b) => forwardedTime(a) - forwardedTime(b),
-    );
+    const rows = await this.repository.listQueue();
+    const sorted = rows
+      .filter(inQueue)
+      .sort((a, b) => forwardedTime(a) - forwardedTime(b));
     return { orders: sorted.map(toEntry) };
   }
 
@@ -235,6 +276,13 @@ export class OrderFinanceService {
     assertFinance(actor);
     const result = await this.repository.change(orderId, (state) => {
       if (state.status === "APPROVED") {
+        return { value: undefined };
+      }
+      // An approved order that is not in the ERP yet resumes (D13).
+      if (
+        (state.status === "SENDING" || state.status === "SEND_ERROR") &&
+        isFinanceApproved(state)
+      ) {
         return { value: undefined };
       }
       if (state.status !== "AWAITING_FINANCE") {

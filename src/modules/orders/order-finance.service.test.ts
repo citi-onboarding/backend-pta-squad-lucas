@@ -95,7 +95,7 @@ function createRepository(initial: SendState | null) {
       return Promise.resolve({ state, value });
     },
     read: () => Promise.resolve(state),
-    listAwaiting: () => Promise.resolve(queue),
+    listQueue: () => Promise.resolve(queue),
   };
   return {
     repository,
@@ -363,6 +363,29 @@ describe("OrderFinanceService.forward", () => {
   });
 });
 
+function entry(
+  previousStatus: HistoryEntry["previousStatus"],
+  nextStatus: HistoryEntry["nextStatus"],
+): HistoryEntry {
+  return {
+    previousStatus,
+    nextStatus,
+    actorId: FINANCE_ID,
+    occurredAt: new Date(),
+    reason: null,
+  };
+}
+
+// The history of an order that finance approved and that is now in `status`.
+function approvedHistory(status: SendState["status"]): HistoryEntry[] {
+  return [
+    entry("DRAFT", "AWAITING_FINANCE"),
+    entry("AWAITING_FINANCE", "APPROVED"),
+    ...(status === "APPROVED" ? [] : [entry("APPROVED", "SENDING")]),
+    ...(status === "SEND_ERROR" ? [entry("SENDING", "SEND_ERROR")] : []),
+  ];
+}
+
 describe("OrderFinanceService.approve", () => {
   it("records the approval by finance and submits through the send flow", async () => {
     const { service, sender, fields, history } = setup(
@@ -397,13 +420,82 @@ describe("OrderFinanceService.approve", () => {
     expect(sender.sendApproved).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["SENDING", "SEND_ERROR"] as const)(
+    "resumes an approved order in %s without a new approval entry",
+    async (status) => {
+      const { service, sender, history, fields } = setup(
+        orderState({ status, statusHistory: approvedHistory(status) }),
+      );
+
+      await service.approve(finance, ORDER_ID);
+
+      expect(fields).toEqual([]);
+      expect(history).toEqual([]);
+      expect(sender.sendApproved).toHaveBeenCalledTimes(1);
+      expect(sender.sendApproved).toHaveBeenCalledWith(finance, ORDER_ID);
+    },
+  );
+
+  it("resumes an approved order in APPROVED that already has its approval entry", async () => {
+    const { service, sender, history } = setup(
+      orderState({
+        status: "APPROVED",
+        statusHistory: approvedHistory("APPROVED"),
+      }),
+    );
+
+    await service.approve(finance, ORDER_ID);
+
+    expect(history).toEqual([]);
+    expect(sender.sendApproved).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses an order in SEND_ERROR that a seller sent without approval", async () => {
+    const { service, sender, history } = setup(
+      orderState({
+        status: "SEND_ERROR",
+        statusHistory: [
+          entry("DRAFT", "SENDING"),
+          entry("SENDING", "SEND_ERROR"),
+        ],
+      }),
+    );
+
+    const problem = await problemOf(service.approve(finance, ORDER_ID));
+
+    expect(problem.status).toBe(409);
+    expect(problem.type).toMatch(/order-not-awaiting-finance$/);
+    expect(history).toEqual([]);
+    expect(sender.sendApproved).not.toHaveBeenCalled();
+  });
+
+  it("refuses an order in SEND_ERROR whose approval a return to DRAFT voided", async () => {
+    const { service, sender } = setup(
+      orderState({
+        status: "SEND_ERROR",
+        statusHistory: [
+          entry("AWAITING_FINANCE", "APPROVED"),
+          entry("SENDING", "DRAFT"),
+          entry("DRAFT", "SENDING"),
+          entry("SENDING", "SEND_ERROR"),
+        ],
+      }),
+    );
+
+    const problem = await problemOf(service.approve(finance, ORDER_ID));
+
+    expect(problem.status).toBe(409);
+    expect(problem.type).toMatch(/order-not-awaiting-finance$/);
+    expect(sender.sendApproved).not.toHaveBeenCalled();
+  });
+
   it.each([
     "DRAFT",
     "REJECTED",
     "SENDING",
     "SENT_TO_ERP",
     "SEND_ERROR",
-  ] as const)("refuses an order in %s", async (status) => {
+  ] as const)("refuses an order in %s without an approval", async (status) => {
     const { service, sender, history } = setup(orderState({ status }));
 
     const problem = await problemOf(service.approve(finance, ORDER_ID));
@@ -511,6 +603,10 @@ describe("OrderFinanceService.queue", () => {
   function row(id: string, iso: string): FinanceQueueRow {
     return {
       id,
+      status: "AWAITING_FINANCE",
+      sendClaimedAt: null,
+      dispatchedAt: null,
+      latestDecision: null,
       totalCents: 15_000,
       justification: "Customer pays on Friday",
       sendOutcome: insufficientCredit,
@@ -535,6 +631,8 @@ describe("OrderFinanceService.queue", () => {
     ]);
     expect(result.orders[0]).toEqual({
       id: "order-early",
+      status: "AWAITING_FINANCE",
+      nextAction: "none",
       customer: { id: "customer-1", erpId: "C-001", name: "Loja Centro" },
       seller: { id: SELLER_ID, name: "Ana Souza" },
       totalCents: 15_000,
@@ -562,6 +660,183 @@ describe("OrderFinanceService.queue", () => {
       expect(problem.status).toBe(403);
     },
   );
+});
+
+describe("OrderFinanceService.queue with approved orders", () => {
+  const NOW = new Date("2026-12-11T12:00:00.000Z");
+  const at = (iso: string) => new Date(iso);
+
+  function approvedRow(
+    id: string,
+    forwardedIso: string,
+    overrides: Partial<FinanceQueueRow> = {},
+  ): FinanceQueueRow {
+    return {
+      id,
+      status: "SEND_ERROR",
+      sendClaimedAt: at("2026-12-11T11:00:00.000Z"),
+      dispatchedAt: null,
+      latestDecision: "APPROVED",
+      totalCents: 15_000,
+      justification: "Customer pays on Friday",
+      sendOutcome: { code: "order-send-unavailable" },
+      customer: { id: "customer-1", erpId: "C-001", name: "Loja Centro" },
+      seller: { id: SELLER_ID, name: "Ana Souza" },
+      forwarded: {
+        occurredAt: at(forwardedIso),
+        actor: { id: SELLER_ID, name: "Ana Souza" },
+      },
+      ...overrides,
+    };
+  }
+
+  async function entryOf(row: FinanceQueueRow) {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    try {
+      const { service, queue } = setup();
+      queue.push(row);
+      const result = await service.queue(finance);
+      return result.orders[0];
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("shows an approved order in SEND_ERROR to retry, with the credit values cleared", async () => {
+    const result = await entryOf(
+      approvedRow("order-1", "2026-12-09T09:00:00.000Z"),
+    );
+
+    expect(result).toMatchObject({
+      id: "order-1",
+      status: "SEND_ERROR",
+      nextAction: "retry-send",
+      totalCents: 15_000,
+      availableCreditCents: null,
+      excessCents: null,
+      justification: "Customer pays on Friday",
+      forwardedAt: "2026-12-09T09:00:00.000Z",
+    });
+  });
+
+  it("asks to reconcile when the ERP may already hold the order", async () => {
+    const result = await entryOf(
+      approvedRow("order-1", "2026-12-09T09:00:00.000Z", {
+        dispatchedAt: at("2026-12-11T10:59:00.000Z"),
+        sendClaimedAt: at("2026-12-11T10:59:00.000Z"),
+      }),
+    );
+
+    expect(result).toMatchObject({
+      status: "SEND_ERROR",
+      nextAction: "reconcile",
+    });
+  });
+
+  it("asks to wait while a submission holds an active lease", async () => {
+    const result = await entryOf(
+      approvedRow("order-1", "2026-12-09T09:00:00.000Z", {
+        status: "SENDING",
+        sendClaimedAt: at("2026-12-11T11:59:30.000Z"),
+        dispatchedAt: at("2026-12-11T11:59:30.000Z"),
+        sendOutcome: null,
+      }),
+    );
+
+    expect(result).toMatchObject({ status: "SENDING", nextAction: "wait" });
+  });
+
+  it("asks to reconcile an interrupted SENDING with an expired lease and a marker", async () => {
+    const result = await entryOf(
+      approvedRow("order-1", "2026-12-09T09:00:00.000Z", {
+        status: "SENDING",
+        sendClaimedAt: at("2026-12-11T11:58:00.000Z"),
+        dispatchedAt: at("2026-12-11T11:58:00.000Z"),
+        sendOutcome: null,
+      }),
+    );
+
+    expect(result).toMatchObject({
+      status: "SENDING",
+      nextAction: "reconcile",
+    });
+  });
+
+  it("asks to retry an interrupted APPROVED order", async () => {
+    const result = await entryOf(
+      approvedRow("order-1", "2026-12-09T09:00:00.000Z", {
+        status: "APPROVED",
+        sendClaimedAt: null,
+        sendOutcome: insufficientCredit,
+      }),
+    );
+
+    expect(result).toMatchObject({
+      status: "APPROVED",
+      nextAction: "retry-send",
+      availableCreditCents: 10_000,
+      excessCents: 5_000,
+    });
+  });
+
+  it("leaves out sent orders, unapproved send errors and voided approvals", async () => {
+    const { service, queue } = setup();
+    queue.push(
+      approvedRow("order-sent", "2026-12-09T09:00:00.000Z", {
+        status: "SENT_TO_ERP",
+        sendOutcome: null,
+      }),
+      approvedRow("order-unapproved", "2026-12-09T10:00:00.000Z", {
+        latestDecision: null,
+      }),
+      approvedRow("order-voided", "2026-12-09T11:00:00.000Z", {
+        latestDecision: "DRAFT",
+      }),
+      approvedRow("order-approved", "2026-12-09T12:00:00.000Z"),
+    );
+
+    const result = await service.queue(finance);
+
+    expect(result.orders.map((order) => order.id)).toEqual(["order-approved"]);
+  });
+
+  it("lists waiting and approved orders together, the oldest forward first", async () => {
+    const { service, queue } = setup();
+    queue.push(
+      approvedRow("order-approved-late", "2026-12-09T15:00:00.000Z"),
+      {
+        ...approvedRow("order-waiting", "2026-12-09T12:00:00.000Z"),
+        status: "AWAITING_FINANCE",
+        latestDecision: null,
+        sendClaimedAt: null,
+        sendOutcome: insufficientCredit,
+      },
+      approvedRow("order-approved-early", "2026-12-09T08:00:00.000Z"),
+    );
+
+    const result = await service.queue(finance);
+
+    expect(
+      result.orders.map(({ id, status, nextAction }) => ({
+        id,
+        status,
+        nextAction,
+      })),
+    ).toEqual([
+      {
+        id: "order-approved-early",
+        status: "SEND_ERROR",
+        nextAction: "retry-send",
+      },
+      { id: "order-waiting", status: "AWAITING_FINANCE", nextAction: "none" },
+      {
+        id: "order-approved-late",
+        status: "SEND_ERROR",
+        nextAction: "retry-send",
+      },
+    ]);
+  });
 });
 
 // A pending price review, as the send flow stores it after the ERP prices moved.

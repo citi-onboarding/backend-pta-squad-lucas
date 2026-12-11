@@ -143,7 +143,7 @@ function canAccess(state: SendState, actor: OrderActor): boolean {
   );
 }
 
-function isLeaseActive(state: SendState): boolean {
+function isLeaseActive(state: { sendClaimedAt: Date | null }): boolean {
   return (
     state.sendClaimedAt !== null &&
     Date.now() - state.sendClaimedAt.getTime() < LEASE_MS
@@ -165,7 +165,11 @@ function outcomeOf(state: SendState): SendResult["outcome"] {
   return priceChange ? { code: outcome.code, priceChange } : null;
 }
 
-function nextActionOf(state: SendState): SendResult["nextAction"] {
+export function nextActionOf(state: {
+  status: OrderStatus;
+  sendClaimedAt: Date | null;
+  dispatchedAt: Date | null;
+}): SendResult["nextAction"] {
   if (state.status !== "SENDING" && state.status !== "SEND_ERROR") {
     return "none";
   }
@@ -199,6 +203,7 @@ function toResult(state: SendState): SendResult {
     erpTotalCents: state.erpTotalCents,
     erpPriceDiffers: state.erpPriceDiffers,
     nextAction: nextActionOf(state),
+    financeApproved: isFinanceApproved(state),
     priceChange: priceChangeOf(state),
     outcome: outcomeOf(state),
     history: state.statusHistory.map(
@@ -289,6 +294,16 @@ function decideClaim(
   const current = { value: { kind: "current" as const } };
   if (state.status === "SENT_TO_ERP") {
     return current;
+  }
+  if (
+    state.status !== "DRAFT" &&
+    actor.role !== "FINANCE" &&
+    isFinanceApproved(state)
+  ) {
+    throw conflict(
+      "order-finance-resend",
+      "Finance approved this order, so only finance resends it.",
+    );
   }
   if (
     state.status !== "DRAFT" &&

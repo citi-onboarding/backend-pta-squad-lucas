@@ -33,6 +33,8 @@ const namedUserSchema = z.strictObject({ id: z.uuid(), name: z.string() });
 // Amounts as recorded by the credit refusal that blocked the order.
 export const financeQueueEntrySchema = z.strictObject({
   id: z.uuid(),
+  status: orderStatusSchema,
+  nextAction: z.enum(["none", "wait", "retry-send", "reconcile"]),
   customer: z.strictObject({
     id: z.uuid(),
     erpId: z.string(),

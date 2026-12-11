@@ -389,6 +389,8 @@ describe("finance queue", () => {
     ]);
     expect(orders[0]).toEqual({
       id: first.order.id,
+      status: "AWAITING_FINANCE",
+      nextAction: "none",
       customer: {
         id: first.customer.id,
         erpId: first.customer.erpId,
@@ -470,8 +472,8 @@ describe("finance approval", () => {
     expect(approvals).toHaveLength(1);
   });
 
-  it("answers the send error and lets the seller retry without a credit block", async () => {
-    const { finance, seller, order } = await arrangeWaiting();
+  it("answers the send error and lets finance retry it without a credit block or a new approval", async () => {
+    const { finance, order } = await arrangeWaiting();
     erp.state.postMode = "unavailable-503";
 
     const response = await approve(finance, order.id);
@@ -481,16 +483,49 @@ describe("finance approval", () => {
       status: "SEND_ERROR",
       outcome: { code: "order-send-unavailable" },
     });
+    const approvalsBefore = (await historyOf(order.id)).filter(
+      (entry) => entry.reason === "finance-approved",
+    );
+    expect(approvalsBefore).toHaveLength(1);
 
     erp.state.postMode = "accept";
-    const retried = await send(seller, order.id, {});
+    const retried = await approve(finance, order.id);
 
     expect(retried.status).toBe(200);
-    expect(retried.body).toMatchObject({ status: "SENT_TO_ERP" });
+    expect(retried.body).toMatchObject({
+      status: "SENT_TO_ERP",
+      financeApproved: true,
+    });
     // The ERP registered the order once, whatever the failed attempts were.
     expect(
       erp.state.orders.filter((entry) => entry.referenciaPortal === order.id),
     ).toHaveLength(1);
+    const approvalsAfter = (await historyOf(order.id)).filter(
+      (entry) => entry.reason === "finance-approved",
+    );
+    expect(approvalsAfter).toHaveLength(1);
+  });
+
+  it("refuses an approval of an order in SEND_ERROR that a seller sent without approval", async () => {
+    const { seller, customer, order } = await arrangeDraft();
+    erp.state.customers.set(customer.erpId, {
+      limiteCreditoCentavos: 10 * UNIT_PRICE_CENTS,
+    });
+    erp.state.postMode = "unavailable-503";
+    expectProblem(await send(seller, order.id), 503, "order-send-unavailable");
+    await expect(statusOf(order.id)).resolves.toMatchObject({
+      status: "SEND_ERROR",
+    });
+    const finance = await createUser("FINANCE");
+    const historyBefore = await historyOf(order.id);
+
+    expectProblem(
+      await approve(finance, order.id),
+      409,
+      "order-not-awaiting-finance",
+    );
+
+    expect(await historyOf(order.id)).toEqual(historyBefore);
   });
 
   it("still refuses a customer that is no longer active (RN-02)", async () => {
@@ -825,6 +860,39 @@ describe("finance on the seller send route", () => {
     return arranged;
   }
 
+  it.each(["SELLER", "MANAGER"] as const)(
+    "refuses the %s sending an approved order in SEND_ERROR with order-finance-resend",
+    async (role) => {
+      const { seller, order } = await arrangeApprovedWithError();
+      const actor = role === "SELLER" ? seller : await createUser("MANAGER");
+      const postsBefore = erp.state.posts.length;
+      const historyBefore = await historyOf(order.id);
+
+      const response = await send(actor, order.id, {});
+
+      expectProblem(response, 409, "order-finance-resend");
+      expect(erp.state.posts).toHaveLength(postsBefore);
+      expect(erp.state.orders).toHaveLength(0);
+      await expect(statusOf(order.id)).resolves.toMatchObject({
+        status: "SEND_ERROR",
+      });
+      expect(await historyOf(order.id)).toEqual(historyBefore);
+    },
+  );
+
+  it("lets the seller read the send status of an approved order, telling that finance resends it", async () => {
+    const { seller, order } = await arrangeApprovedWithError();
+
+    const response = await readSendStatus(seller, order.id);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      status: "SEND_ERROR",
+      nextAction: "retry-send",
+      financeApproved: true,
+    });
+  });
+
   it("refuses finance sending an approved order", async () => {
     const { finance, order } = await arrangeApprovedWithError();
     const postsBefore = erp.state.posts.length;
@@ -844,5 +912,75 @@ describe("finance on the seller send route", () => {
     expectProblem(await readSendStatus(finance, order.id), 403);
 
     expect(erp.state.posts).toHaveLength(postsBefore);
+  });
+});
+
+describe("finance queue with approved orders", () => {
+  async function arrangeApprovedWithError() {
+    const arranged = await arrangeWaiting();
+    erp.state.postMode = "unavailable-503";
+    const approved = await approve(arranged.finance, arranged.order.id);
+    expect(approved.body).toMatchObject({ status: "SEND_ERROR" });
+    erp.state.postMode = "accept";
+    return arranged;
+  }
+
+  it("lists the approved order in SEND_ERROR with its status and next action", async () => {
+    const approved = await arrangeApprovedWithError();
+    const waiting = await arrangeWaiting();
+
+    const response = await readQueue(approved.finance);
+
+    expect(response.status).toBe(200);
+    const { orders } = response.body as {
+      orders: Record<string, unknown>[];
+    };
+    expect(orders.map((order) => order.id)).toEqual([
+      approved.order.id,
+      waiting.order.id,
+    ]);
+    expect(orders[0]).toMatchObject({
+      id: approved.order.id,
+      status: "SEND_ERROR",
+      nextAction: "retry-send",
+      totalCents: 2 * UNIT_PRICE_CENTS,
+      availableCreditCents: null,
+      excessCents: null,
+      justification: "Customer pays on Friday",
+      forwardedBy: { id: approved.seller.id, name: approved.seller.name },
+    });
+    expect(orders[1]).toMatchObject({
+      id: waiting.order.id,
+      status: "AWAITING_FINANCE",
+      nextAction: "none",
+    });
+  });
+
+  it("leaves out the sent order and the send error that a seller sent without approval", async () => {
+    const sent = await arrangeWaiting();
+    expect((await approve(sent.finance, sent.order.id)).body).toMatchObject({
+      status: "SENT_TO_ERP",
+    });
+    const unapproved = await arrangeDraft();
+    erp.state.customers.set(unapproved.customer.erpId, {
+      limiteCreditoCentavos: 10 * UNIT_PRICE_CENTS,
+    });
+    erp.state.postMode = "unavailable-503";
+    expectProblem(
+      await send(unapproved.seller, unapproved.order.id),
+      503,
+      "order-send-unavailable",
+    );
+    erp.state.postMode = "accept";
+    const retryable = await arrangeApprovedWithError();
+
+    const response = await readQueue(retryable.finance);
+
+    expect(response.status).toBe(200);
+    expect(
+      (response.body as { orders: { id: string }[] }).orders.map(
+        (order) => order.id,
+      ),
+    ).toEqual([retryable.order.id]);
   });
 });
