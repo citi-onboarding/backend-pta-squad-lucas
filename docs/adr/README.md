@@ -23,7 +23,8 @@ Skip it for routine implementation details, formatting choices, or a local and r
 
 | Number | Title                                                                                                                                                                     | Status   | Superseded by |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------- |
-| 0021   | [The historical load records a per-run file summary and the original row of each issue](0021-historical-load-records-per-run-file-summary.md)                             | Proposed | —             |
+| 0022   | [The historical load records a per-run file summary and the original row of each issue](0022-historical-load-records-per-run-file-summary.md)                             | Proposed | —             |
+| 0021   | [List exports are Excel files written with `exceljs` behind one shared function](0021-excel-exports-with-exceljs.md)                                                      | Proposed | —             |
 | 0020   | [Record when each customer's ERP data was read, and never let older ERP data replace newer](0020-record-customer-erp-read-time-and-never-store-older-data.md)             | Proposed | —             |
 | 0019   | [The weekly churn recalculation runs as a Railway cron service next to the database](0019-weekly-churn-recalculation-as-railway-cron.md)                                  | Accepted | —             |
 | 0018   | [Record each triage agent run, without document content, and estimate its cost](0018-record-triage-agent-runs.md)                                                         | Accepted | —             |

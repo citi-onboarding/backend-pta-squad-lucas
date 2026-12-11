@@ -4,7 +4,7 @@ date: 2026-12-10
 status: in-progress
 owners: [João]
 tags: [historical-load, data, report, admin, f12, rn-16, rn-09, s3-10]
-related_adrs: [ADR-0021, ADR-0006]
+related_adrs: [ADR-0022, ADR-0006]
 openspec_change: openspec/changes/archive/2026-12-10-s3-10-history-load-report/
 ---
 
@@ -32,7 +32,7 @@ The historical load (S1-07) printed its per-file numbers only in the terminal an
 
 - **API:** two new administrator routes; no existing route changes. `openapi.json` gains 555 lines and loses none.
 - **Database:** one additive migration (new table, new enum, two nullable columns). No applied migration changed.
-- **Data pipeline:** writes a fourth table and two more columns (ADR-0021 extends the invariant of ADR-0006). The terminal output gains the corrected count.
+- **Data pipeline:** writes a fourth table and two more columns (ADR-0022 extends the invariant of ADR-0006). The terminal output gains the corrected count.
 - **Operations:** the report stays empty until the load runs again after deploy; that run also fills `outcome` and `row_payload` of the issues already stored.
 - **Security and privacy:** original rows hold customer names, CNPJs and amounts; they are returned only to `ADMIN` and never logged.
 - **Web:** the screen is a separate change in the frontend repository (`s3-10-web-history-load-report`).
@@ -57,7 +57,7 @@ Run on 2026-12-10, Linux, Node 22.22.1, branch `S3-10-history-load-report` at `3
 - Specifications: `openspec/changes/archive/2026-12-10-s3-10-history-load-report/specs/historical-load-report/spec.md`, `openspec/changes/archive/2026-12-10-s3-10-history-load-report/specs/historical-load-storage/spec.md`
 - Design: `openspec/changes/archive/2026-12-10-s3-10-history-load-report/design.md`
 - Tasks: `openspec/changes/archive/2026-12-10-s3-10-history-load-report/tasks.md`
-- ADRs: ADR-0021 (this change), ADR-0006 (pipeline it extends)
+- ADRs: ADR-0022 (this change), ADR-0006 (pipeline it extends)
 
 ## Usage
 
@@ -69,5 +69,5 @@ Run the load against the database as before (`data/.venv/bin/python -m data.pipe
 - The `serialize` helper of the router is the same copy found in ten module routers; extracting it is a separate change across modules.
 - The response requires `runId` to be a UUID; the pipeline creates it with `uuid.uuid4()` and `PostgresHistoryStore` refuses a given run id that is not a UUID (design D7).
 - A run whose counts do not add up for a file (`read = loaded + discarded + pending`) stops with `UnbalancedLoadError` before anything is written, so a wrong summary is never reported (design D7).
-- `row_payload` repeats the original row that `resolution` already held as text, so each recorded row is stored twice; ADR-0021 accepts it to keep the older column untouched.
+- `row_payload` repeats the original row that `resolution` already held as text, so each recorded row is stored twice; ADR-0022 accepts it to keep the older column untouched.
 - Summaries of every run are kept; there is no retention rule.

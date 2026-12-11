@@ -268,7 +268,7 @@ _ISSUE_OUTCOMES = {
 
 
 def _uuid_run_id(run_id: str) -> str:
-    """ADR-0021: the report reads run ids as UUIDs, so a run id must be one."""
+    """ADR-0022: the report reads run ids as UUIDs, so a run id must be one."""
     try:
         return str(uuid.UUID(run_id))
     except (AttributeError, TypeError, ValueError) as error:
