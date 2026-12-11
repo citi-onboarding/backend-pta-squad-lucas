@@ -207,6 +207,16 @@ function countEntries(
   return history.filter((entry) => entry.nextStatus === nextStatus).length;
 }
 
+// The entries from the finance approval on: the seller's first send attempt,
+// blocked by credit, already moved the draft through SENDING before.
+function sinceApproval(
+  history: Awaited<ReturnType<typeof historyOf>>,
+): Awaited<ReturnType<typeof historyOf>> {
+  return history.slice(
+    history.findIndex((entry) => entry.nextStatus === "APPROVED"),
+  );
+}
+
 function saveItems(actor: Actor, orderId: string, items: object[]) {
   return request(app)
     .put(`${ORDERS}/${orderId}/items`)
@@ -501,7 +511,7 @@ describe("finance approval", () => {
     await expect(statusOf(order.id)).resolves.toMatchObject({
       status: "SENT_TO_ERP",
     });
-    const history = await historyOf(order.id);
+    const history = sinceApproval(await historyOf(order.id));
     expect(countEntries(history, "APPROVED")).toBe(1);
     expect(countEntries(history, "SENDING")).toBe(1);
     expect(countEntries(history, "SENT_TO_ERP")).toBe(1);
@@ -531,7 +541,7 @@ describe("finance approval", () => {
     await expect(statusOf(order.id)).resolves.toMatchObject({
       status: "SENT_TO_ERP",
     });
-    const history = await historyOf(order.id);
+    const history = sinceApproval(await historyOf(order.id));
     expect(countEntries(history, "APPROVED")).toBe(1);
     expect(countEntries(history, "SENDING")).toBe(1);
   });
