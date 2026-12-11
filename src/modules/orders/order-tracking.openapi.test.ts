@@ -63,7 +63,7 @@ describe("order tracking list OpenAPI contract", () => {
     }
   });
 
-  it("documents the optional customer, status and cursor parameters", () => {
+  it("documents the optional customer, seller, status and cursor parameters", () => {
     const parameters = operation()?.parameters ?? [];
 
     expect(
@@ -74,10 +74,14 @@ describe("order tracking list OpenAPI contract", () => {
       ]),
     ).toEqual([
       ["customerId", "query", false],
+      ["sellerId", "query", false],
       ["status", "query", false],
       ["cursor", "query", false],
     ]);
-    expect(parameters[1]?.schema?.enum).toEqual([
+    const statusParam = parameters.find(
+      (parameter) => parameter.name === "status",
+    );
+    expect(statusParam?.schema?.enum).toEqual([
       "DRAFT",
       "SENDING",
       "SEND_ERROR",
@@ -104,6 +108,7 @@ describe("order tracking list OpenAPI contract", () => {
       "customer",
       "erpOrderNumber",
       "id",
+      "seller",
       "status",
       "totalCents",
     ]);
@@ -177,6 +182,7 @@ describe("order tracking detail OpenAPI contract", () => {
       "justification",
       "rejectionReason",
       "reviewedTotalCents",
+      "seller",
       "status",
       "totalCents",
       "updatedAt",
@@ -222,5 +228,53 @@ describe("order tracking detail OpenAPI contract", () => {
     expect(Object.keys(document.components?.schemas ?? {})).toEqual(
       expect.arrayContaining(["TrackedOrder", "OrderHistoryEntry"]),
     );
+  });
+});
+
+describe("order export OpenAPI contract", () => {
+  const document = createOpenApiDocument();
+  const operation = () =>
+    document.paths?.["/api/v1/orders/mine/export"]?.get as unknown as
+      | (Operation & {
+          description?: string;
+          responses: Record<string, { headers?: Record<string, unknown> }>;
+        })
+      | undefined;
+
+  it("documents the export with the list filters and without a cursor", () => {
+    expect(operation()).toBeDefined();
+    expect(
+      (operation()?.parameters ?? []).map((parameter) => parameter.name).sort(),
+    ).toEqual(["customerId", "sellerId", "status"]);
+  });
+
+  it("documents an Excel attachment with the row limit", () => {
+    expect(operation()?.responses["200"]).toMatchObject({
+      content: {
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+          schema: { type: "string", format: "binary" },
+        },
+      },
+    });
+    expect(operation()?.responses["200"]?.content).not.toHaveProperty(
+      "text/csv",
+    );
+    expect(operation()?.responses["200"]?.headers).toHaveProperty(
+      "Content-Disposition",
+    );
+    expect(operation()?.description).toContain("5000");
+    expect(operation()?.description).toContain("-incompleto");
+  });
+
+  it("documents session security and Problem Details errors", () => {
+    expect(operation()?.security).toEqual([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+    for (const status of ["400", "401", "403"]) {
+      expect(
+        operation()?.responses[status]?.content?.["application/problem+json"],
+      ).toBeDefined();
+    }
   });
 });

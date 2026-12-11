@@ -4,7 +4,7 @@ Sellers, the commercial manager and finance need to find a customer quickly and 
 
 ## What Changes
 
-- Add `GET /api/v1/customers?q=` to search customers by part of the name (contains, case-insensitive), the start of the customer code (ERP code, starts with, case-insensitive) or the start of the CNPJ (digits only, when the query is made only of digits and CNPJ punctuation and has at least 2 digits).
+- Add `GET /api/v1/customers?q=` to search customers by part of the name (contains, case-insensitive), the start of the customer code (ERP code, starts with, case-insensitive) or the start of the CNPJ (digits only, when the query is made only of digits and CNPJ punctuation and has at least 1 digit), from the first character typed.
 - Add `GET /api/v1/customers/:id` to return the customer card: status, segment, city, seller, credit limit, open amount, overdue amount, available credit (RN-01, computed by the existing shared calculation), the overdue receivables with amount, due date and days overdue, and whether the user can start a new order with the reason when not (RN-02).
 - Apply the seller portfolio (RN-08) to both routes in the backend: a `SELLER` reaches only the customers linked to them, while `MANAGER` and `FINANCE` reach every customer. A customer outside the seller's portfolio answers exactly like a missing one.
 - Reserve a `risk` field in the card, always `null` in this change, to be filled by the churn risk band and its main reason in sprint 3 (F27).

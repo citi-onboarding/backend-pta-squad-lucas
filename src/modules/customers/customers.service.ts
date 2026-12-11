@@ -2,6 +2,10 @@ import { getAvailableCreditCents } from "../../shared/credit/available-credit.js
 import type { CreditReceivable } from "../../shared/credit/available-credit.js";
 import { HttpProblem } from "../../shared/http/problem.js";
 import type { RequestIdentity } from "../../shared/http/request-identity.js";
+import {
+  cutAtExportLimit,
+  EXPORT_READ_LIMIT,
+} from "../../shared/spreadsheet/spreadsheet.js";
 import { calendarDate, daysOverdue } from "./customer-dates.js";
 import { NEW_ORDER_BLOCKS, SEARCH_RULES } from "./customers.schemas.js";
 import type { CustomerCard, CustomerSummary } from "./customers.schemas.js";
@@ -17,6 +21,14 @@ export interface SearchCriteria {
   // The start of the stored CNPJ digits. Null when the text is not made only
   // of digits and CNPJ punctuation, or has too few digits.
   cnpjPrefix: string | null;
+}
+
+// The rows of a customer export, at most the export limit.
+export interface CustomerExport {
+  customers: CustomerSummary[];
+  // More customers matched than the file holds.
+  truncated: boolean;
+  generatedAt: Date;
 }
 
 export interface CardReceivable extends CreditReceivable {
@@ -35,6 +47,7 @@ export interface StoredCustomer extends CustomerSummary {
         calculatedAt: Date;
       })
     | null;
+  erpRefreshedAt: Date | null;
 }
 
 export interface CustomersRepository {
@@ -140,7 +153,13 @@ function overdueList(
 }
 
 function toCard(
-  { creditLimitCents, receivables, risk, ...customer }: StoredCustomer,
+  {
+    creditLimitCents,
+    receivables,
+    risk,
+    erpRefreshedAt,
+    ...customer
+  }: StoredCustomer,
   reader: CustomerReader,
   now: Date,
 ): CustomerCard {
@@ -158,6 +177,7 @@ function toCard(
     risk: risk
       ? { ...risk, calculatedAt: risk.calculatedAt.toISOString() }
       : null,
+    erpRefreshedAt: erpRefreshedAt?.toISOString() ?? null,
   };
 }
 
@@ -168,24 +188,45 @@ export class CustomersService {
   ) {}
 
   // The text arrives already trimmed. An empty one lists the caller's scope.
-  async search(
+  search(reader: CustomerReader, text: string): Promise<CustomerSummary[]> {
+    return this.find(reader, text, {
+      list: SEARCH_RULES.maxListResults,
+      search: SEARCH_RULES.maxResults,
+    });
+  }
+
+  // The same search with the export limit, so the file follows the screen.
+  async exportList(
     reader: CustomerReader,
     text: string,
+  ): Promise<CustomerExport> {
+    const generatedAt = this.now();
+    const { rows, truncated } = cutAtExportLimit(
+      await this.find(reader, text, {
+        list: EXPORT_READ_LIMIT,
+        search: EXPORT_READ_LIMIT,
+      }),
+    );
+    return { customers: rows, truncated, generatedAt };
+  }
+
+  // The customers of the caller's scope that the text matches, by name.
+  private async find(
+    reader: CustomerReader,
+    text: string,
+    limits: { list: number; search: number },
   ): Promise<CustomerSummary[]> {
     if (text.length === 0) {
       return this.repository.searchCustomers(
         scopeFor(reader),
         null,
-        SEARCH_RULES.maxListResults,
+        limits.list,
       );
-    }
-    if (text.length < SEARCH_RULES.minQueryLength) {
-      return [];
     }
     return this.repository.searchCustomers(
       scopeFor(reader),
       { text, cnpjPrefix: cnpjPrefixOf(text) },
-      SEARCH_RULES.maxResults,
+      limits.search,
     );
   }
 

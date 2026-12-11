@@ -4,7 +4,7 @@ date: 2026-12-09
 status: in-progress
 owners: []
 tags: [orders, finance, credit]
-related_adrs: [ADR-0020]
+related_adrs: [ADR-0022]
 openspec_change: openspec/changes/s3-07-finance-approval/
 ---
 
@@ -35,7 +35,7 @@ Give the seller a way forward when an order exceeds the available credit: forwar
 
 - API additions only; the tracked detail gains two nullable fields. No migration.
 - The web change `s3-07-web-finance-queue` consumes these routes.
-- `CREDIT_BLOCKED` remains unused (ADR-0020).
+- `CREDIT_BLOCKED` remains unused (ADR-0022).
 
 ## Validations executed
 
@@ -55,7 +55,7 @@ Give the seller a way forward when an order exceeds the available credit: forwar
 - Specification: `openspec/changes/s3-07-finance-approval/specs/finance-approval/spec.md`
 - Design: `openspec/changes/s3-07-finance-approval/design.md`
 - Tasks: `openspec/changes/s3-07-finance-approval/tasks.md`
-- ADR: `docs/adr/0020-finance-approval-state-model.md`
+- ADR: `docs/adr/0022-finance-approval-state-model.md`
 
 ## Usage
 

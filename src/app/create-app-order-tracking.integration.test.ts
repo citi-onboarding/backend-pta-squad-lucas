@@ -77,7 +77,7 @@ async function createUser(role: Role) {
       lastUsedAt: new Date(),
     },
   });
-  return { id: user.id, authorization: `Bearer ${token}` };
+  return { id: user.id, name: user.name, authorization: `Bearer ${token}` };
 }
 
 type TestUser = Awaited<ReturnType<typeof createUser>>;
@@ -199,24 +199,20 @@ describe("order tracking access by role", () => {
     }
   });
 
-  // Guard: the role guard of the orders router already covers these paths.
-  it.each(["FINANCE", "ADMIN"] as const)(
-    "answers 403 to %s on both routes",
-    async (role) => {
-      const user = await createUser(role);
+  it("answers 403 to ADMIN on both routes", async () => {
+    const user = await createUser("ADMIN");
 
-      for (const path of await arrangeExistingOrder()) {
-        const response = await request(app)
-          .get(path)
-          .set("Authorization", user.authorization);
+    for (const path of await arrangeExistingOrder()) {
+      const response = await request(app)
+        .get(path)
+        .set("Authorization", user.authorization);
 
-        expect(response.status).toBe(403);
-        expectProblemOnly(response);
-      }
-    },
-  );
+      expect(response.status).toBe(403);
+      expectProblemOnly(response);
+    }
+  });
 
-  it.each(["SELLER", "MANAGER"] as const)(
+  it.each(["SELLER", "MANAGER", "FINANCE"] as const)(
     "answers the order list to %s",
     async (role) => {
       const user = await createUser(role);
@@ -226,10 +222,38 @@ describe("order tracking access by role", () => {
       expect(response.status).toBe(200);
     },
   );
+
+  it("keeps FINANCE strictly read-only by answering 403 on draft and send routes", async () => {
+    const finance = await createUser("FINANCE");
+    const seller = await createUser("SELLER");
+    const customer = await createCustomer(seller.id);
+    const order = await createOrder({
+      customerId: customer.id,
+      createdById: seller.id,
+      sellerId: seller.id,
+    });
+
+    const createRes = await request(app)
+      .post(ORDERS)
+      .set("Authorization", finance.authorization)
+      .send({ draftId: randomUUID(), customerId: customer.id });
+    const editRes = await request(app)
+      .put(`${ORDERS}/${order.id}/items`)
+      .set("Authorization", finance.authorization)
+      .send({ items: [] });
+    const sendRes = await request(app)
+      .post(`${ORDERS}/${order.id}/send`)
+      .set("Authorization", finance.authorization)
+      .send({ revision: "rev" });
+
+    expect(createRes.status).toBe(403);
+    expect(editRes.status).toBe(403);
+    expect(sendRes.status).toBe(403);
+  });
 });
 
-describe("orders are limited to the user who created them", () => {
-  it("lists only the orders the seller created", async () => {
+describe("orders are scoped by role (RN-08, S3-08)", () => {
+  it("lists only the orders assigned to the seller's portfolio", async () => {
     const seller = await createUser("SELLER");
     const otherSeller = await createUser("SELLER");
     const customer = await createCustomer(seller.id);
@@ -245,7 +269,7 @@ describe("orders are limited to the user who created them", () => {
         sellerId: seller.id,
       }),
     ];
-    // Same portfolio customer, created by someone else.
+    // Assigned to another seller -> excluded for `seller`.
     await createOrder({
       customerId: customer.id,
       createdById: otherSeller.id,
@@ -258,7 +282,7 @@ describe("orders are limited to the user who created them", () => {
     );
   });
 
-  it("answers another user's order like a missing one", async () => {
+  it("answers another seller's order like a missing one", async () => {
     const seller = await createUser("SELLER");
     const otherSeller = await createUser("SELLER");
     const customer = await createCustomer(otherSeller.id);
@@ -273,13 +297,13 @@ describe("orders are limited to the user who created them", () => {
 
     expectNotFound(denied);
     expectNotFound(missing);
-    // The order exists: only its owner reaches it.
     await expectDetail(otherSeller, foreign.id);
   });
 
-  it("keeps a manager draft assigned to a portfolio seller as the manager's order", async () => {
+  it("exposes a manager draft assigned to a portfolio seller to both manager and that seller", async () => {
     const manager = await createUser("MANAGER");
     const seller = await createUser("SELLER");
+    const otherSeller = await createUser("SELLER");
     const customer = await createCustomer(seller.id);
     const draftId = randomUUID();
     const created = await request(app)
@@ -296,31 +320,58 @@ describe("orders are limited to the user who created them", () => {
 
     await expectListed(manager, [draftId]);
     await expectDetail(manager, draftId);
-    await expectListed(seller, []);
-    expectNotFound(await readMine(seller, draftId));
+    await expectListed(seller, [draftId]);
+    await expectDetail(seller, draftId);
+    await expectListed(otherSeller, []);
+    expectNotFound(await readMine(otherSeller, draftId));
   });
 
-  it("limits a manager to the orders the manager created", async () => {
-    const manager = await createUser("MANAGER");
-    const seller = await createUser("SELLER");
-    const customer = await createCustomer(seller.id);
-    const sellerOrder = await createOrder({
-      customerId: customer.id,
-      createdById: seller.id,
-      sellerId: seller.id,
-    });
-    const managerOrder = await createOrder({
-      customerId: customer.id,
-      createdById: manager.id,
-      sellerId: seller.id,
-    });
+  it.each(["MANAGER", "FINANCE"] as const)(
+    "lists and opens orders from all sellers for %s and filters by sellerId",
+    async (role) => {
+      const viewer = await createUser(role);
+      const sellerA = await createUser("SELLER");
+      const sellerB = await createUser("SELLER");
+      const customerA = await createCustomer(sellerA.id);
+      const customerB = await createCustomer(sellerB.id);
+      const orderA = await createOrder({
+        customerId: customerA.id,
+        createdById: sellerA.id,
+        sellerId: sellerA.id,
+      });
+      const orderB = await createOrder({
+        customerId: customerB.id,
+        createdById: sellerB.id,
+        sellerId: sellerB.id,
+      });
 
-    await expectListed(manager, [managerOrder.id]);
-    expectNotFound(await readMine(manager, sellerOrder.id));
-  });
+      await expectListed(viewer, [orderA.id, orderB.id]);
+      await expectDetail(viewer, orderA.id);
+      await expectDetail(viewer, orderB.id);
 
-  it("gives an order without a recorded creator to its assigned seller, or to no one", async () => {
+      const filtered = await listMine(viewer, { sellerId: sellerA.id });
+      expect(filtered.status).toBe(200);
+      expect(
+        (
+          filtered.body as {
+            orders: {
+              id: string;
+              seller: { id: string; name: string } | null;
+            }[];
+          }
+        ).orders,
+      ).toEqual([
+        expect.objectContaining({
+          id: orderA.id,
+          seller: expect.objectContaining({ id: sellerA.id }),
+        }),
+      ]);
+    },
+  );
+
+  it("allows MANAGER and FINANCE to see unassigned orders while SELLER only sees assigned ones", async () => {
     const manager = await createUser("MANAGER");
+    const finance = await createUser("FINANCE");
     const seller = await createUser("SELLER");
     const otherSeller = await createUser("SELLER");
     const customer = await createCustomer(seller.id);
@@ -330,28 +381,11 @@ describe("orders are limited to the user who created them", () => {
     await expectListed(seller, [assigned.id]);
     await expectDetail(seller, assigned.id);
     await expectListed(otherSeller, []);
-    await expectListed(manager, []);
+    await expectListed(manager, [assigned.id, unassigned.id]);
+    await expectListed(finance, [assigned.id, unassigned.id]);
     expectNotFound(await readMine(otherSeller, assigned.id));
-    expectNotFound(await readMine(manager, assigned.id));
-    for (const user of [seller, otherSeller, manager]) {
-      expectNotFound(await readMine(user, unassigned.id));
-    }
-  });
-
-  it("follows the recorded creator over the assigned seller", async () => {
-    const creator = await createUser("SELLER");
-    const assignee = await createUser("SELLER");
-    const customer = await createCustomer(creator.id);
-    const order = await createOrder({
-      customerId: customer.id,
-      createdById: creator.id,
-      sellerId: assignee.id,
-    });
-
-    await expectListed(creator, [order.id]);
-    await expectDetail(creator, order.id);
-    await expectListed(assignee, []);
-    expectNotFound(await readMine(assignee, order.id));
+    expectNotFound(await readMine(seller, unassigned.id));
+    expectNotFound(await readMine(otherSeller, unassigned.id));
   });
 
   it("removes the order from the former seller after the customer changes portfolio", async () => {
@@ -382,7 +416,7 @@ describe("orders are limited to the user who created them", () => {
     expectNotFound(await readMine(seller, order.id));
   });
 
-  it("keeps a manager's order after the customer changes portfolio", async () => {
+  it("keeps a manager's visibility after the customer changes portfolio", async () => {
     const manager = await createUser("MANAGER");
     const seller = await createUser("SELLER");
     const newSeller = await createUser("SELLER");
@@ -398,25 +432,33 @@ describe("orders are limited to the user who created them", () => {
     await expectDetail(manager, order.id);
   });
 
-  it.each(["sellerId", "createdById"])(
-    "refuses the %s query parameter",
-    async (parameter) => {
-      const seller = await createUser("SELLER");
-      const otherSeller = await createUser("SELLER");
+  it("never lets a SELLER use sellerId to inspect another seller's orders", async () => {
+    const seller = await createUser("SELLER");
+    const otherSeller = await createUser("SELLER");
+    const customer = await createCustomer(otherSeller.id);
+    await createOrder({
+      customerId: customer.id,
+      createdById: otherSeller.id,
+      sellerId: otherSeller.id,
+    });
 
-      const response = await listMine(seller, {
-        [parameter]: otherSeller.id,
-      });
+    const response = await listMine(seller, { sellerId: otherSeller.id });
 
-      expect(response.status).toBe(400);
-      // The parameter itself is refused, not the path read as an order ID.
-      expect((response.body as { errors: unknown }).errors).toEqual([
-        expect.objectContaining({
-          message: expect.stringContaining(parameter) as unknown,
-        }),
-      ]);
-    },
-  );
+    expect(response.status).toBe(200);
+    expect((response.body as { orders: unknown[] }).orders).toEqual([]);
+  });
+
+  it("refuses malformed sellerId and unknown createdById query parameters", async () => {
+    const manager = await createUser("MANAGER");
+
+    const badSeller = await listMine(manager, { sellerId: "not-a-uuid" });
+    const unknownCreator = await listMine(manager, {
+      createdById: randomUUID(),
+    });
+
+    expect(badSeller.status).toBe(400);
+    expect(unknownCreator.status).toBe(400);
+  });
 });
 
 describe("order tracking next to the draft routes", () => {
@@ -609,6 +651,10 @@ describe("order list content and order", () => {
         id: customer.id,
         erpId: customer.erpId,
         name: customer.name,
+      },
+      seller: {
+        id: seller.id,
+        name: seller.name,
       },
       totalCents: order.totalCents,
       erpOrderNumber,
@@ -1046,6 +1092,10 @@ describe("order detail content", () => {
         id: customer.id,
         erpId: customer.erpId,
         name: customer.name,
+      },
+      seller: {
+        id: seller.id,
+        name: seller.name,
       },
       totalCents: 10_500,
       reviewedTotalCents: 10_000,

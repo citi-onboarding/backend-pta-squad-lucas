@@ -32,6 +32,12 @@ function createDatabaseForRole(role: Role | null) {
     historicalReceivable: {
       findMany: vi.fn().mockResolvedValue([]),
     },
+    historicalOrderItem: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    product: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     customer: {
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -97,6 +103,68 @@ describe("createApp /api/v1/dashboard/weekly-revenue role access", () => {
         bySeller: [],
         byState: [],
       });
+    },
+  );
+});
+
+describe("createApp monthly revenue", () => {
+  const monthlyPath = "/api/v1/dashboard/monthly-revenue";
+
+  it.each([
+    { role: null, status: 401 },
+    { role: "SELLER", status: 403 },
+    { role: "ADMIN", status: 403 },
+    { role: "MANAGER", status: 200 },
+    { role: "FINANCE", status: 200 },
+  ] as const)(
+    "enforces $status on both monthly routes for $role",
+    async ({ role, status }) => {
+      const app = createTestApp(role);
+      const read = (path: string) => {
+        const response = request(app).get(path);
+        if (role)
+          response.set("Authorization", `Bearer ${createSessionToken()}`);
+        return response;
+      };
+      const [series, detail] = await Promise.all([
+        read(monthlyPath),
+        read(`${monthlyPath}/2026-09`),
+      ]);
+
+      expect([series.status, detail.status]).toEqual([status, status]);
+      if (status === 200) {
+        expect(series.body.months).toContainEqual({
+          month: "2025-01",
+          totalCents: 0,
+        });
+        expect(detail.body).toEqual({
+          month: "2026-09",
+          totalCents: 0,
+          previousYearTotalCents: 0,
+          changePct: null,
+          bySeller: [],
+          categoryBreakdown: {
+            source: "HISTORICAL_ORDER_ITEMS",
+            coverage: "UNAVAILABLE",
+            items: [],
+          },
+        });
+      } else {
+        for (const response of [series, detail])
+          expect(response.type).toBe("application/problem+json");
+      }
+    },
+  );
+
+  it.each(["2026-13", "2024-12", "2026-12", "2026-9"])(
+    "rejects invalid or out-of-range month %s",
+    async (month) => {
+      const response = await request(createTestApp("MANAGER"))
+        .get(`${monthlyPath}/${month}`)
+        .set("Authorization", `Bearer ${createSessionToken()}`);
+
+      expect(response.status).toBe(400);
+      expect(response.type).toBe("application/problem+json");
     },
   );
 });

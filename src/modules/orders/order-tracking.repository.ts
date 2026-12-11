@@ -7,25 +7,31 @@ import type {
 } from "./order-tracking.service.js";
 import type { OrderActor } from "./orders.service.js";
 
-// The orders a user created (RN-08, ADR-0015). An order saved without a
-// creator belongs to its assigned seller. A seller also needs the customer in
-// their current portfolio; a manager reaches every customer.
-function ownedBy({ id, role }: OrderActor): Prisma.OrderWhereInput {
-  return {
-    OR: [{ createdById: id }, { createdById: null, sellerId: id }],
-    ...(role === "SELLER" ? { customer: { sellerId: id } } : {}),
-  };
+// Role-based visibility (RN-08, S3-08): a seller reaches every order assigned
+// to them whose customer is still in their portfolio (including drafts created
+// by a manager); manager and finance reach orders from every seller.
+function visibleTo({ id, role }: OrderActor): Prisma.OrderWhereInput {
+  if (role === "SELLER") {
+    return {
+      sellerId: id,
+      customer: { sellerId: id },
+    };
+  }
+  return {};
 }
 
-// The owner rule, the filters and the cursor all apply at once: each is a
-// separate condition of the same AND, so none can replace another.
+// The role scope, the filters and the cursor all apply at once: each is a
+// separate condition of the same AND, so none can expand another.
 function listConditions(
-  owner: OrderActor,
-  { customerId, status, after }: OrderListCriteria,
+  actor: OrderActor,
+  { customerId, sellerId, status, after }: OrderListCriteria,
 ): Prisma.OrderWhereInput[] {
-  const conditions = [ownedBy(owner)];
+  const conditions: Prisma.OrderWhereInput[] = [visibleTo(actor)];
   if (customerId) {
     conditions.push({ customerId });
+  }
+  if (sellerId) {
+    conditions.push({ sellerId });
   }
   if (status) {
     conditions.push({ status });
@@ -49,6 +55,7 @@ const summarySelect = {
   erpTotalCents: true,
   erpOrderNumber: true,
   customer: { select: { id: true, erpId: true, name: true } },
+  seller: { select: { id: true, name: true } },
 } satisfies Prisma.OrderSelect;
 
 const detailSelect = {
@@ -82,11 +89,11 @@ export class PrismaOrderTrackingRepository implements OrderTrackingRepository {
   }
 
   // One snapshot, so that the status, items and history agree with each other.
-  find(owner: OrderActor, orderId: string) {
+  find(actor: OrderActor, orderId: string) {
     return this.database.$transaction(
       (transaction) =>
         transaction.order.findFirst({
-          where: { id: orderId, AND: [ownedBy(owner)] },
+          where: { id: orderId, AND: [visibleTo(actor)] },
           select: detailSelect,
         }),
       { isolationLevel: "RepeatableRead" },

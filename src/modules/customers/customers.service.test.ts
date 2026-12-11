@@ -102,6 +102,7 @@ it("includes the calculated risk when reading a customer card", async () => {
     creditLimitCents: 0,
     receivables: [],
     risk: { band: "HIGH" as const, mainReason: "Comprou menos.", calculatedAt },
+    erpRefreshedAt: null,
   };
   const repository: CustomersRepository = {
     searchCustomers: () => Promise.resolve([]),
@@ -115,6 +116,36 @@ it("includes the calculated risk when reading a customer card", async () => {
     mainReason: "Comprou menos.",
     calculatedAt: calculatedAt.toISOString(),
   });
+});
+
+// Change s3-09-customer-refresh.
+it("shows when the customer's ERP data was last read", async () => {
+  const erpRefreshedAt = new Date("2026-12-10T15:00:00.000Z");
+  const repository: CustomersRepository = {
+    searchCustomers: () => Promise.resolve([]),
+    findCustomer: () =>
+      Promise.resolve({
+        id: CUSTOMER_ID,
+        erpId: "C0001",
+        name: "Test customer",
+        cnpj: "00000000000001",
+        city: "Recife",
+        state: "PE",
+        segment: "Retail",
+        status: "ACTIVE" as const,
+        seller: null,
+        erpSellerName: null,
+        creditLimitCents: 0,
+        receivables: [],
+        risk: null,
+        erpRefreshedAt,
+      }),
+  };
+  const service = new CustomersService(repository, () => erpRefreshedAt);
+
+  const card = await service.readCard(reader("MANAGER"), CUSTOMER_ID);
+
+  expect(card.erpRefreshedAt).toBe("2026-12-10T15:00:00.000Z");
 });
 
 describe("customer search text", () => {
@@ -142,13 +173,18 @@ describe("customer search text", () => {
     expect(scopes).toEqual([]);
   });
 
-  it("reads nothing for a text of one character", async () => {
-    const { service, scopes } = startService();
+  it.each(["a", "5", "%", "_", "\\", "."])(
+    "searches a text of one character: %j",
+    async (text) => {
+      const { service, scopes, searches } = startService();
 
-    await expect(service.search(reader("MANAGER"), "a")).resolves.toEqual([]);
+      await service.search(reader("MANAGER"), text);
 
-    expect(scopes).toEqual([]);
-  });
+      expect(scopes).toEqual(["all"]);
+      expect(searches).toHaveLength(1);
+      expect(searches[0]?.limit).toBe(20);
+    },
+  );
 
   it("keeps the limit of 20 for a search", async () => {
     const { service, searches } = startService();
@@ -163,6 +199,8 @@ describe("customer search text", () => {
 
 describe("customer search CNPJ prefix", () => {
   it.each([
+    ["5", "5"],
+    ["5.", "5"],
     ["55", "55"],
     ["557", "557"],
     ["55.7", "557"],
@@ -178,7 +216,11 @@ describe("customer search CNPJ prefix", () => {
   });
 
   it.each([
-    ["5.", "a single digit with punctuation is below the minimum"],
+    ["a", "a letter"],
+    ["%", "a pattern character"],
+    ["_", "a pattern character"],
+    ["\\", "a pattern character"],
+    [".", "punctuation without digits"],
     ["C009", "a customer code"],
     ["c00", "a customer code in lower case"],
     ["Loja 24h", "a name with digits"],

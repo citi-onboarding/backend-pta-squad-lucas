@@ -1,5 +1,5 @@
 ---
-title: ADR-0020
+title: ADR-0022
 status: proposed
 date: 2026-12-09
 owners: []
@@ -8,7 +8,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# 0020: A credit-blocked order stays a draft until forwarded, and the approval is read from the status history
+# 0022: A credit-blocked order stays a draft until forwarded, and the approval is read from the status history
 
 ## Context
 

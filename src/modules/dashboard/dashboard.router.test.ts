@@ -93,6 +93,12 @@ function createTestApp(options: {
   onQuery?: (filter: { weekStart?: string }) => void;
 }) {
   const service: DashboardService = {
+    getMonthlyRevenue: vi
+      .fn()
+      .mockRejectedValue(new Error("Unexpected monthly revenue request")),
+    getMonthlyRevenueDetail: vi
+      .fn()
+      .mockRejectedValue(new Error("Unexpected monthly detail request")),
     getWeeklyRevenue: vi.fn((filter) => {
       options.onQuery?.(filter);
       return Promise.resolve(

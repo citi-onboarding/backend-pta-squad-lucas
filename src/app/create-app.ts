@@ -16,6 +16,8 @@ import { ChurnRiskService } from "../modules/churn-risk/churn-risk.service.js";
 import { PrismaContractsRepository } from "../modules/contracts/contracts.repository.js";
 import { createContractsRouter } from "../modules/contracts/contracts.router.js";
 import { createContractsService } from "../modules/contracts/contracts.service.js";
+import { PrismaCustomerRefreshRepository } from "../modules/customers/customer-refresh.repository.js";
+import { CustomerRefreshService } from "../modules/customers/customer-refresh.service.js";
 import { PrismaCustomersRepository } from "../modules/customers/customers.repository.js";
 import { createCustomersRouter } from "../modules/customers/customers.router.js";
 import { CustomersService } from "../modules/customers/customers.service.js";
@@ -59,6 +61,7 @@ import { createUnreadDocumentRepository } from "../modules/triage/triage.unread-
 import type { Environment } from "../shared/config/env.js";
 import type { Database } from "../shared/database/create-database.js";
 import { createErpClient } from "../shared/erp/erp-client.js";
+import type { ErpClient } from "../shared/erp/erp-client.js";
 import { createErpSendSessions } from "../shared/erp/erp-orders.js";
 import { createOpenApiDocument } from "../shared/http/openapi.js";
 import { notFoundHandler, problemHandler } from "../shared/http/problem.js";
@@ -100,7 +103,14 @@ interface CreateAppOptions {
   limitOrderSends?: boolean;
   // Replaces the provider client built from the environment; tests pass a simulated one.
   triageModel?: AgentModelClient;
+  // Replaces the ERP client of the customer refresh; tests pass a fake one.
+  customerRefreshErp?: Pick<ErpClient, "erpGet">;
 }
+
+// A user waits on a refresh: one retry and a shorter timeout than the
+// synchronization, with the same back-off and 429/5xx handling (RN-15).
+const REFRESH_ERP_ATTEMPTS = 2;
+const REFRESH_ERP_TIMEOUT_MS = 20_000;
 
 // Null when the provider is not configured: triage then answers 503.
 function resolveTriageModel(
@@ -280,14 +290,34 @@ export function createApp(options: CreateAppOptions): Express {
 
   // A seller reaches only their portfolio; manager and finance reach every
   // customer (RN-08).
+  const customersService = new CustomersService(
+    new PrismaCustomersRepository(database),
+    options.now ?? (() => new Date()),
+  );
   app.use(
     "/api/v1/customers",
     createCustomersRouter({
       accessGuard: requireRole("SELLER", "MANAGER", "FINANCE"),
-      service: new CustomersService(
-        new PrismaCustomersRepository(database),
-        options.now ?? (() => new Date()),
-      ),
+      service: customersService,
+      refreshService: new CustomerRefreshService({
+        cards: customersService,
+        // Creating the client never calls the ERP.
+        erp:
+          options.customerRefreshErp ??
+          createErpClient({
+            baseUrl: environment.ERP_API_URL,
+            apiKey: environment.ERP_API_KEY,
+            timeoutMs: Math.min(
+              environment.ERP_REQUEST_TIMEOUT_MS,
+              REFRESH_ERP_TIMEOUT_MS,
+            ),
+            maxAttempts: REFRESH_ERP_ATTEMPTS,
+            logger,
+          }),
+        repository: new PrismaCustomerRefreshRepository(database),
+        now: options.now ?? (() => new Date()),
+        logger,
+      }),
     }),
   );
 
@@ -325,6 +355,7 @@ export function createApp(options: CreateAppOptions): Express {
   const orders = {
     accessGuard: requireRole("SELLER", "MANAGER"),
     financeGuard: requireRole("FINANCE"),
+    trackingGuard: requireRole("SELLER", "MANAGER", "FINANCE"),
     ...(limitOrderSends ? { sendLimiter: createOrderSendLimiter() } : {}),
     sendService,
     // Approval reuses the same send service (RN-07).
@@ -335,6 +366,7 @@ export function createApp(options: CreateAppOptions): Express {
     ),
     trackingService: new OrderTrackingService(
       new PrismaOrderTrackingRepository(database),
+      options.now ?? (() => new Date()),
     ),
     service: new OrdersService(new PrismaOrdersRepository(database), ordersErp),
   };

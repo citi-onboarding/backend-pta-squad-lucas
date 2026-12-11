@@ -4,7 +4,11 @@ import type { ZodType } from "zod";
 
 import { HttpProblem } from "../../shared/http/problem.js";
 import { getRequestIdentity } from "../../shared/http/request-identity.js";
+import { sendSpreadsheet } from "../../shared/http/spreadsheet-response.js";
+import { exportFileName } from "../../shared/spreadsheet/spreadsheet.js";
+import { ordersSpreadsheet } from "./order-export.js";
 import {
+  orderExportQuerySchema,
   orderTrackingQuerySchema,
   trackedOrderListSchema,
   trackedOrderSchema,
@@ -52,6 +56,9 @@ export interface OrdersRouterOptions extends ProductsRouterOptions {
   financeService: OrderFinanceService;
   // Guards the finance decisions instead of the seller and manager guard.
   financeGuard: RequestHandler;
+  // Read-only guard for tracked orders (SELLER, MANAGER, FINANCE); defaults to
+  // accessGuard when omitted.
+  trackingGuard?: RequestHandler;
   // Runs after the role guard on each send request; absent means no limit.
   sendLimiter?: RequestHandler;
 }
@@ -90,9 +97,11 @@ export function createOrdersRouter(
     financeService,
     accessGuard,
     financeGuard,
+    trackingGuard,
     sendLimiter,
   } = options;
   const router = Router();
+  const readGuard = trackingGuard ?? accessGuard;
 
   // Finance routes come before the seller and manager guard.
   router.get("/finance-queue", financeGuard, async (_request, response) => {
@@ -120,6 +129,44 @@ export function createOrdersRouter(
     response.json(serialize(rejectResultSchema, result));
   });
 
+  // Before the "/:id" routes, which would read "mine" as an order ID, and
+  // guarded separately so FINANCE can read orders without creating/editing.
+  router.get("/mine", readGuard, async (request, response) => {
+    const query = orderTrackingQuerySchema.parse(request.query);
+    const page = await trackingService.list(
+      getRequestIdentity(response),
+      query,
+    );
+    response.json(serialize(trackedOrderListSchema, page));
+  });
+
+  // Before "/mine/:id", which would read "export" as an order ID.
+  router.get("/mine/export", readGuard, async (request, response) => {
+    const query = orderExportQuerySchema.parse(request.query);
+    const result = await trackingService.exportList(
+      getRequestIdentity(response),
+      query,
+    );
+    const { orders } = serialize(trackedOrderListSchema, {
+      orders: result.orders,
+      nextCursor: null,
+    });
+    sendSpreadsheet(
+      response,
+      exportFileName("pedidos", result.generatedAt, result.truncated),
+      await ordersSpreadsheet(orders, {
+        generatedAt: result.generatedAt,
+        truncated: result.truncated,
+      }),
+    );
+  });
+
+  router.get("/mine/:id", readGuard, async (request, response) => {
+    const { id } = draftParamsSchema.parse(request.params);
+    const order = await trackingService.read(getRequestIdentity(response), id);
+    response.json(serialize(trackedOrderSchema, order));
+  });
+
   router.use(accessGuard);
 
   router.post("/:id/forward", async (request, response) => {
@@ -131,22 +178,6 @@ export function createOrdersRouter(
       body,
     );
     response.json(serialize(forwardResultSchema, result));
-  });
-
-  // Before the "/:id" routes, which would read "mine" as an order ID.
-  router.get("/mine", async (request, response) => {
-    const query = orderTrackingQuerySchema.parse(request.query);
-    const page = await trackingService.list(
-      getRequestIdentity(response),
-      query,
-    );
-    response.json(serialize(trackedOrderListSchema, page));
-  });
-
-  router.get("/mine/:id", async (request, response) => {
-    const { id } = draftParamsSchema.parse(request.params);
-    const order = await trackingService.read(getRequestIdentity(response), id);
-    response.json(serialize(trackedOrderSchema, order));
   });
 
   const limited = sendLimiter ? [sendLimiter] : [];
