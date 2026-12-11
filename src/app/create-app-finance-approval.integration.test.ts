@@ -200,6 +200,38 @@ async function historyOf(orderId: string) {
   });
 }
 
+function countEntries(
+  history: Awaited<ReturnType<typeof historyOf>>,
+  nextStatus: string,
+): number {
+  return history.filter((entry) => entry.nextStatus === nextStatus).length;
+}
+
+function saveItems(actor: Actor, orderId: string, items: object[]) {
+  return request(app)
+    .put(`${ORDERS}/${orderId}/items`)
+    .set("Authorization", actor.authorization)
+    .send({ items });
+}
+
+async function itemsOf(orderId: string) {
+  return testDatabase.database.order.findUniqueOrThrow({
+    where: { id: orderId },
+    select: {
+      totalCents: true,
+      items: {
+        orderBy: { productId: "asc" },
+        select: {
+          productId: true,
+          quantity: true,
+          unitPriceCents: true,
+          subtotalCents: true,
+        },
+      },
+    },
+  });
+}
+
 function expectProblem(
   response: request.Response,
   status: number,
@@ -456,7 +488,7 @@ describe("finance approval", () => {
     expect(erp.state.posts).toHaveLength(1);
   });
 
-  it("dispatches at most once when two approvals run together", async () => {
+  it("dispatches exactly once when two approvals run together", async () => {
     const { finance, order } = await arrangeWaiting();
 
     const responses = await Promise.all([
@@ -464,12 +496,81 @@ describe("finance approval", () => {
       approve(finance, order.id),
     ]);
 
-    expect(responses.some((response) => response.status === 200)).toBe(true);
-    expect(erp.state.posts.length).toBeLessThanOrEqual(1);
-    const approvals = (await historyOf(order.id)).filter(
-      (entry) => entry.nextStatus === "APPROVED",
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(erp.state.posts).toHaveLength(1);
+    await expect(statusOf(order.id)).resolves.toMatchObject({
+      status: "SENT_TO_ERP",
+    });
+    const history = await historyOf(order.id);
+    expect(countEntries(history, "APPROVED")).toBe(1);
+    expect(countEntries(history, "SENDING")).toBe(1);
+    expect(countEntries(history, "SENT_TO_ERP")).toBe(1);
+  });
+
+  it("answers a second approval that arrives during the POST with the running send", async () => {
+    const { finance, order } = await arrangeWaiting();
+    const post = erp.hold("post");
+    // Supertest sends only once the request is awaited.
+    const first = approve(finance, order.id).then((response) => response);
+    await post.reached;
+
+    const second = await approve(finance, order.id);
+
+    expect(second.status).toBe(200);
+    expect(second.body).toMatchObject({
+      orderId: order.id,
+      status: "SENDING",
+      nextAction: "wait",
+      financeApproved: true,
+    });
+    post.release();
+    const firstResponse = await first;
+    expect(firstResponse.status).toBe(200);
+    expect(firstResponse.body).toMatchObject({ status: "SENT_TO_ERP" });
+    expect(erp.state.posts).toHaveLength(1);
+    await expect(statusOf(order.id)).resolves.toMatchObject({
+      status: "SENT_TO_ERP",
+    });
+    const history = await historyOf(order.id);
+    expect(countEntries(history, "APPROVED")).toBe(1);
+    expect(countEntries(history, "SENDING")).toBe(1);
+  });
+
+  it("decides once when an approval and a rejection run together", async () => {
+    const { finance, order } = await arrangeWaiting();
+
+    const [approved, rejected] = await Promise.all([
+      approve(finance, order.id),
+      reject(finance, order.id, "Customer has overdue invoices"),
+    ]);
+
+    const approvalWon = approved.status === 200;
+    expect(approvalWon ? approved.status : rejected.status).toBe(200);
+    expectProblem(
+      approvalWon ? rejected : approved,
+      409,
+      "order-not-awaiting-finance",
     );
-    expect(approvals).toHaveLength(1);
+    const decisions = (await historyOf(order.id)).filter(
+      (entry) =>
+        entry.nextStatus === "APPROVED" || entry.nextStatus === "REJECTED",
+    );
+    expect(decisions).toHaveLength(1);
+    if (approvalWon) {
+      expect(decisions[0]?.nextStatus).toBe("APPROVED");
+      expect(erp.state.posts).toHaveLength(1);
+      await expect(statusOf(order.id)).resolves.toMatchObject({
+        status: "SENT_TO_ERP",
+        rejectionReason: null,
+      });
+    } else {
+      expect(decisions[0]?.nextStatus).toBe("REJECTED");
+      expect(erp.state.posts).toHaveLength(0);
+      await expect(statusOf(order.id)).resolves.toMatchObject({
+        status: "REJECTED",
+        rejectionReason: "Customer has overdue invoices",
+      });
+    }
   });
 
   it("answers the send error and lets finance retry it without a credit block or a new approval", async () => {
@@ -639,6 +740,28 @@ describe("finance rejection", () => {
     );
   });
 
+  it("records one rejection when two rejections run together", async () => {
+    const { finance, order } = await arrangeWaiting();
+
+    const [first, second] = await Promise.all([
+      reject(finance, order.id, "First reason"),
+      reject(finance, order.id, "Second reason"),
+    ]);
+
+    const firstWon = first.status === 200;
+    expect(firstWon ? first.status : second.status).toBe(200);
+    expectProblem(firstWon ? second : first, 409, "order-not-awaiting-finance");
+    const rejections = (await historyOf(order.id)).filter(
+      (entry) => entry.nextStatus === "REJECTED",
+    );
+    expect(rejections).toHaveLength(1);
+    await expect(statusOf(order.id)).resolves.toMatchObject({
+      status: "REJECTED",
+      rejectionReason: firstWon ? "First reason" : "Second reason",
+    });
+    expect(erp.state.posts).toHaveLength(0);
+  });
+
   it.each(["SELLER", "MANAGER", "ADMIN"] as const)(
     "refuses a %s user",
     async (role) => {
@@ -650,6 +773,57 @@ describe("finance rejection", () => {
       });
     },
   );
+});
+
+describe("an order in the finance flow is no draft", () => {
+  it("refuses editing items and sending while the order awaits finance or is approved", async () => {
+    const { seller, finance, order } = await arrangeWaiting();
+    const manager = await createUser("MANAGER");
+    const before = await itemsOf(order.id);
+    const changed = before.items.map((item) => ({
+      productId: item.productId,
+      quantity: 1,
+    }));
+
+    for (const actor of [seller, manager]) {
+      expectProblem(
+        await saveItems(actor, order.id, changed),
+        409,
+        "order-not-editable",
+      );
+    }
+    expect(await itemsOf(order.id)).toEqual(before);
+    await expect(statusOf(order.id)).resolves.toMatchObject({
+      status: "AWAITING_FINANCE",
+    });
+
+    erp.state.postMode = "unavailable-503";
+    const approved = await approve(finance, order.id);
+    expect(approved.body).toMatchObject({
+      status: "SEND_ERROR",
+      financeApproved: true,
+    });
+    erp.state.postMode = "accept";
+    const postsBefore = erp.state.posts.length;
+
+    for (const actor of [seller, manager]) {
+      expectProblem(
+        await saveItems(actor, order.id, changed),
+        409,
+        "order-not-editable",
+      );
+    }
+    expect(await itemsOf(order.id)).toEqual(before);
+    expectProblem(
+      await send(seller, order.id, {}),
+      409,
+      "order-finance-resend",
+    );
+    expect(erp.state.posts).toHaveLength(postsBefore);
+    await expect(statusOf(order.id)).resolves.toMatchObject({
+      status: "SEND_ERROR",
+    });
+  });
 });
 
 describe("tracked order detail", () => {

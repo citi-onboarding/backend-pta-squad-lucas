@@ -216,8 +216,17 @@ function toResult(state: SendState): SendResult {
   };
 }
 
+// Problems that report a persisted outcome, as opposed to a refused claim.
+const outcomeProblems = new WeakSet<HttpProblem>();
+
 // The problem that reports a persisted outcome of the current request.
 function outcomeProblem(state: SendState): HttpProblem {
+  const problem = describeOutcome(state);
+  outcomeProblems.add(problem);
+  return problem;
+}
+
+function describeOutcome(state: SendState): HttpProblem {
   const outcome = outcomeOf(state);
   switch (outcome?.code) {
     case "order-price-changed":
@@ -661,16 +670,13 @@ export class OrderSendService {
   }
 
   // Submits an order that finance approved. The approval is already recorded,
-  // so an outcome that is not SENT_TO_ERP is answered as the current state
-  // instead of a problem.
+  // so a send outcome that is not SENT_TO_ERP is answered as the current state
+  // instead of a problem. Any other refusal is surfaced.
   async sendApproved(actor: OrderActor, orderId: string): Promise<SendResult> {
     try {
       return await this.send(actor, orderId, {});
     } catch (error) {
-      if (
-        !(error instanceof HttpProblem) ||
-        (error.status !== 409 && error.status !== 503)
-      ) {
+      if (!(error instanceof HttpProblem) || !outcomeProblems.has(error)) {
         throw error;
       }
       // A refusal may have voided the approval, so access is not checked again.

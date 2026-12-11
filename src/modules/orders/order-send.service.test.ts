@@ -258,3 +258,22 @@ describe("a send by the seller or a manager of an approved order", () => {
     expect(problem.status).toBe(404);
   });
 });
+
+describe("sendApproved", () => {
+  it("surfaces a refusal that is not an outcome of the send", async () => {
+    // A concurrent change left the approved order in a status no send claims.
+    const initial = orderState({
+      status: "REJECTED",
+      sendOutcome: null,
+      statusHistory: [...approvedBeforeSending],
+    });
+    const { service, session, writes } = setup(initial);
+
+    const problem = await problemOf(service.sendApproved(finance, ORDER_ID));
+
+    expect(problem.status).toBe(409);
+    expect(problem.type).toBe("urn:distrilux:problem:order-not-editable");
+    expect(writes).toEqual([]);
+    expect(session.postOrder).not.toHaveBeenCalled();
+  });
+});
