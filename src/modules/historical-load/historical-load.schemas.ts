@@ -10,6 +10,11 @@ export const loadIssueOutcomeSchema = z.enum([
 
 const countSchema = z.int().nonnegative();
 
+// A group, a correction type and a spreadsheet row always count one or more.
+const positiveCountSchema = z.int().positive();
+
+const sourceFileSchema = z.string().min(1);
+
 export const loadRunSchema = z.strictObject({
   runId: z.uuid(),
   recordedAt: z.iso.datetime(),
@@ -17,12 +22,12 @@ export const loadRunSchema = z.strictObject({
 
 export const correctionCountSchema = z.strictObject({
   correctionType: z.string(),
-  count: countSchema,
+  count: positiveCountSchema,
 });
 
 export const listedLoadIssueSchema = z.strictObject({
   id: z.uuid(),
-  rowNumber: z.int(),
+  rowNumber: positiveCountSchema,
   key: z.string().nullable(),
 });
 
@@ -30,12 +35,12 @@ export const loadIssueGroupSchema = z.strictObject({
   problemType: z.string(),
   // Null for issues recorded before the outcome was kept.
   outcome: loadIssueOutcomeSchema.nullable(),
-  count: countSchema,
+  count: positiveCountSchema,
   issues: z.array(listedLoadIssueSchema),
 });
 
 export const loadFileReportSchema = z.strictObject({
-  sourceFile: z.string(),
+  sourceFile: sourceFileSchema,
   readCount: countSchema,
   loadedCount: countSchema,
   correctedCount: countSchema,
@@ -54,8 +59,8 @@ export const historicalLoadReportSchema = z.strictObject({
 export const loadIssueDetailSchema = z.strictObject({
   id: z.uuid(),
   runId: z.uuid(),
-  sourceFile: z.string(),
-  rowNumber: z.int(),
+  sourceFile: sourceFileSchema,
+  rowNumber: positiveCountSchema,
   problemType: z.string(),
   outcome: loadIssueOutcomeSchema.nullable(),
   key: z.string().nullable(),

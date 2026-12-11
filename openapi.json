@@ -1149,7 +1149,8 @@
               "type": "object",
               "properties": {
                 "sourceFile": {
-                  "type": "string"
+                  "type": "string",
+                  "minLength": 1
                 },
                 "readCount": {
                   "type": "integer",
@@ -1181,7 +1182,7 @@
                       },
                       "count": {
                         "type": "integer",
-                        "minimum": 0
+                        "exclusiveMinimum": 0
                       }
                     },
                     "required": [
@@ -1213,7 +1214,7 @@
                       },
                       "count": {
                         "type": "integer",
-                        "minimum": 0
+                        "exclusiveMinimum": 0
                       },
                       "issues": {
                         "type": "array",
@@ -1225,7 +1226,8 @@
                               "format": "uuid"
                             },
                             "rowNumber": {
-                              "type": "integer"
+                              "type": "integer",
+                              "exclusiveMinimum": 0
                             },
                             "key": {
                               "type": [
@@ -1285,10 +1287,12 @@
             "format": "uuid"
           },
           "sourceFile": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "rowNumber": {
-            "type": "integer"
+            "type": "integer",
+            "exclusiveMinimum": 0
           },
           "problemType": {
             "type": "string"
@@ -5267,7 +5271,8 @@
                         "type": "object",
                         "properties": {
                           "sourceFile": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 1
                           },
                           "readCount": {
                             "type": "integer",
@@ -5299,7 +5304,7 @@
                                 },
                                 "count": {
                                   "type": "integer",
-                                  "minimum": 0
+                                  "exclusiveMinimum": 0
                                 }
                               },
                               "required": [
@@ -5331,7 +5336,7 @@
                                 },
                                 "count": {
                                   "type": "integer",
-                                  "minimum": 0
+                                  "exclusiveMinimum": 0
                                 },
                                 "issues": {
                                   "type": "array",
@@ -5343,7 +5348,8 @@
                                         "format": "uuid"
                                       },
                                       "rowNumber": {
-                                        "type": "integer"
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0
                                       },
                                       "key": {
                                         "type": [
@@ -5459,10 +5465,12 @@
                       "format": "uuid"
                     },
                     "sourceFile": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     },
                     "rowNumber": {
-                      "type": "integer"
+                      "type": "integer",
+                      "exclusiveMinimum": 0
                     },
                     "problemType": {
                       "type": "string"
