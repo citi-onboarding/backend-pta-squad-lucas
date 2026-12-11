@@ -42,4 +42,4 @@
 - [x] 7.4 Red: `FINANCE` on `POST` and `GET /:id/send` of an approved order answers `403` with no ERP request
 - [x] 7.5 Red: OpenAPI test for the four finance paths
 - [x] 7.6 Green: forward body, checks and lock; OpenAPI import; regenerate `openapi.json`
-- [ ] 7.7 Refactor if needed, then run the gates and update the change document (ADR-0022, gate numbers)
+- [x] 7.7 Refactor if needed, then run the gates and update the change document (ADR-0022, gate numbers)
