@@ -1,4 +1,8 @@
+import { addDays } from "date-fns";
+
 import type { Database } from "../../shared/database/create-database.js";
+import type { OrderCategoryLine } from "./category-breakdown.js";
+import { recifeDayStart } from "./dashboard-dates.js";
 import type {
   ChurnRiskCounts,
   DashboardRepository,
@@ -38,6 +42,7 @@ export class PrismaDashboardRepository implements DashboardRepository {
       },
       select: {
         erpId: true,
+        erpOrderNumber: true,
         amountCents: true,
         issuedAt: true,
         customer: {
@@ -74,11 +79,87 @@ export class PrismaDashboardRepository implements DashboardRepository {
       select: {
         titleId: true,
         customerCode: true,
+        orderNumber: true,
         amountCents: true,
         issuedAt: true,
         status: true,
       },
     });
+  }
+
+  async listHistoricalCategoryLines(
+    from: Date,
+    to: Date,
+  ): Promise<OrderCategoryLine[]> {
+    const lines = await this.database.historicalOrderItem.findMany({
+      where: {
+        status: "INVOICED",
+        date: { gte: toUtcDayStart(from), lt: toUtcDayStart(addDays(to, 1)) },
+      },
+      select: {
+        orderNumber: true,
+        customerCode: true,
+        productCode: true,
+        totalCents: true,
+      },
+    });
+    if (lines.length === 0) return [];
+
+    const products = await this.database.product.findMany({
+      where: {
+        erpId: { in: [...new Set(lines.map((line) => line.productCode))] },
+      },
+      select: { erpId: true, category: true },
+    });
+    const categories = new Map(
+      products.map((product) => [product.erpId, product.category]),
+    );
+    return lines.map((line) => ({
+      orderNumber: line.orderNumber,
+      customerCode: line.customerCode,
+      category: categories.get(line.productCode) ?? null,
+      amountCents: line.totalCents,
+    }));
+  }
+
+  async listPortalCategoryLines(
+    from: Date,
+    to: Date,
+  ): Promise<OrderCategoryLine[]> {
+    const lines = await this.database.orderItem.findMany({
+      where: {
+        order: {
+          status: "SENT_TO_ERP",
+          erpOrderNumber: { not: null },
+          createdAt: {
+            gte: recifeDayStart(from),
+            lt: recifeDayStart(addDays(to, 1)),
+          },
+        },
+      },
+      select: {
+        subtotalCents: true,
+        product: { select: { category: true } },
+        order: {
+          select: {
+            erpOrderNumber: true,
+            customer: { select: { erpId: true } },
+          },
+        },
+      },
+    });
+    return lines.flatMap(({ order, product, subtotalCents }) =>
+      order.erpOrderNumber === null
+        ? []
+        : [
+            {
+              orderNumber: order.erpOrderNumber,
+              customerCode: order.customer.erpId,
+              category: product.category,
+              amountCents: subtotalCents,
+            },
+          ],
+    );
   }
 
   async findExistingErpTitleIds(titleIds: number[]): Promise<Set<number>> {
