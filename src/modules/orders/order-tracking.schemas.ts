@@ -5,11 +5,18 @@ import { draftItemSchema } from "./orders.schemas.js";
 
 export const ORDER_PAGE_SIZE = 20;
 
-// Strict: no query parameter can choose the scope (RN-08).
+// Strict: unknown parameters are refused; sellerId narrows within the actor's
+// role scope (RN-08).
 export const orderTrackingQuerySchema = z.strictObject({
   customerId: z.uuid().optional(),
+  sellerId: z.uuid().optional(),
   status: orderStatusSchema.optional(),
   cursor: cursorSchema.optional(),
+});
+
+// The list filters without the cursor: an export has no pages.
+export const orderExportQuerySchema = orderTrackingQuerySchema.omit({
+  cursor: true,
 });
 
 export const trackedCustomerSchema = z.strictObject({
@@ -18,11 +25,17 @@ export const trackedCustomerSchema = z.strictObject({
   name: z.string(),
 });
 
+export const trackedSellerSchema = z.strictObject({
+  id: z.uuid(),
+  name: z.string(),
+});
+
 export const trackedOrderSummarySchema = z.strictObject({
   id: z.uuid(),
   status: orderStatusSchema,
   createdAt: z.iso.datetime(),
   customer: trackedCustomerSchema,
+  seller: trackedSellerSchema.nullable(),
   totalCents: z.int(),
   erpOrderNumber: z.int().nullable(),
 });
@@ -51,6 +64,7 @@ export const trackedOrderSchema = z.strictObject({
 });
 
 export type OrderTrackingQuery = z.infer<typeof orderTrackingQuerySchema>;
+export type OrderExportQuery = z.infer<typeof orderExportQuerySchema>;
 export type TrackedOrderSummary = z.infer<typeof trackedOrderSummarySchema>;
 export type TrackedOrderList = z.infer<typeof trackedOrderListSchema>;
 export type TrackedOrder = z.infer<typeof trackedOrderSchema>;

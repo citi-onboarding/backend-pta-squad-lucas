@@ -1,7 +1,12 @@
-import { addDays, startOfWeek } from "date-fns";
+import { addDays, format, startOfWeek } from "date-fns";
 
 export const ERP_CUTOFF_DAY = new Date(2026, 9, 1); // 2026-10-01
 export const PRE_CUTOFF_LAST_DAY = new Date(2026, 8, 30); // 2026-09-30
+
+// Recife has used UTC-03:00 throughout the reporting window (2025 onward).
+export function recifeDayStart(day: Date): Date {
+  return new Date(`${format(day, "yyyy-MM-dd")}T00:00:00-03:00`);
+}
 
 export function normalizeCalendarDay(day: Date): Date {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate());

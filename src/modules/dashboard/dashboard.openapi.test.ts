@@ -3,6 +3,53 @@ import { describe, expect, it } from "vitest";
 import { createOpenApiDocument } from "../../shared/http/openapi.js";
 import "./dashboard.openapi.js";
 
+describe("dashboard monthly revenue OpenAPI contract", () => {
+  it.each([
+    { suffix: "", fields: ["months", "month", "totalCents"] },
+    {
+      suffix: "/{month}",
+      fields: [
+        "month",
+        "totalCents",
+        "bySeller",
+        "categoryBreakdown",
+        "coverage",
+        "amountCents",
+      ],
+    },
+  ])(
+    "publishes monthly-revenue$suffix with authentication and output schema",
+    ({ suffix, fields }) => {
+      const document = createOpenApiDocument();
+      const operation =
+        document.paths?.[`/api/v1/dashboard/monthly-revenue${suffix}`]?.get;
+      expect(operation).toMatchObject({
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        responses: {
+          200: {
+            content: { "application/json": { schema: expect.any(Object) } },
+          },
+          401: { content: { "application/problem+json": expect.any(Object) } },
+          403: { content: { "application/problem+json": expect.any(Object) } },
+        },
+      });
+      const schema = JSON.stringify({
+        operation,
+        schemas: document.components?.schemas,
+      });
+      for (const field of fields) expect(schema).toContain(`"${field}"`);
+      if (suffix)
+        expect(operation?.parameters).toContainEqual(
+          expect.objectContaining({
+            name: "month",
+            in: "path",
+            required: true,
+          }),
+        );
+    },
+  );
+});
+
 describe("dashboard weekly revenue OpenAPI contract", () => {
   it("documents GET /api/v1/dashboard/weekly-revenue with weekStart query and response fields", () => {
     const document = createOpenApiDocument();

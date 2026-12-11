@@ -1,11 +1,21 @@
-import { format, subWeeks } from "date-fns";
+import { addMonths, endOfMonth, format, subWeeks } from "date-fns";
 
+import { HttpProblem } from "../../shared/http/problem.js";
 import {
+  summarizeCategories,
+  type OrderCategoryLine,
+} from "./category-breakdown.js";
+import {
+  ERP_CUTOFF_DAY,
   computeWeekBounds,
   formatStoredUtcDay,
   parseIsoCalendarDay,
   recifeCalendarDay,
 } from "./dashboard-dates.js";
+import type {
+  MonthlyRevenueDetail,
+  MonthlyRevenueResponse,
+} from "./dashboard.schemas.js";
 import {
   getIssuedReceivables,
   type IssuedReceivablesRepository,
@@ -13,6 +23,8 @@ import {
 } from "./issued-receivables.js";
 
 const DAY_FORMAT = "yyyy-MM-dd";
+const MONTH_FORMAT = "yyyy-MM";
+const FIRST_REVENUE_MONTH = "2025-01";
 const UNASSIGNED_SELLER_KEY = "__UNASSIGNED__";
 const UNASSIGNED_SELLER_LABEL = "Sem carteira";
 
@@ -54,6 +66,14 @@ export interface ChurnRiskCounts {
 }
 
 export interface DashboardRepository extends IssuedReceivablesRepository {
+  listHistoricalCategoryLines: (
+    from: Date,
+    to: Date,
+  ) => Promise<OrderCategoryLine[]>;
+  listPortalCategoryLines: (
+    from: Date,
+    to: Date,
+  ) => Promise<OrderCategoryLine[]>;
   listUnpaidReceivables: () => Promise<UnpaidReceivableSummaryRecord[]>;
   countChurnRiskByBand: () => Promise<ChurnRiskCounts>;
 }
@@ -78,6 +98,8 @@ export interface DashboardService {
   getWeeklyRevenue: (filter: {
     weekStart?: string;
   }) => Promise<WeeklyRevenueResponse>;
+  getMonthlyRevenue: () => Promise<MonthlyRevenueResponse>;
+  getMonthlyRevenueDetail: (month: string) => Promise<MonthlyRevenueDetail>;
   getSummary: () => Promise<DashboardSummaryResponse>;
 }
 
@@ -229,6 +251,78 @@ export function createDashboardService(
 
   return {
     getWeeklyRevenue,
+    async getMonthlyRevenue() {
+      const today = recifeCalendarDay(now());
+      const firstDay = parseIsoCalendarDay(`${FIRST_REVENUE_MONTH}-01`);
+      const months = new Map<string, number>();
+      for (let day = firstDay; day <= today; day = addMonths(day, 1)) {
+        months.set(format(day, MONTH_FORMAT), 0);
+      }
+      for (const title of await getIssuedReceivables(
+        repository,
+        firstDay,
+        today,
+      )) {
+        const month = title.issuedDay.slice(0, 7);
+        months.set(month, (months.get(month) ?? 0) + title.amountCents);
+      }
+      return {
+        months: [...months].map(([month, totalCents]) => ({
+          month,
+          totalCents,
+        })),
+      };
+    },
+    async getMonthlyRevenueDetail(month) {
+      const today = recifeCalendarDay(now());
+      if (month < FIRST_REVENUE_MONTH || month > format(today, MONTH_FORMAT)) {
+        throw new HttpProblem(
+          400,
+          "Bad Request",
+          "The requested month is outside the revenue series.",
+        );
+      }
+
+      const from = parseIsoCalendarDay(`${month}-01`);
+      const monthEnd = endOfMonth(from);
+      const to = monthEnd > today ? today : monthEnd;
+      const historical = from < ERP_CUTOFF_DAY;
+      const previousYearMonth = `${String(Number(month.slice(0, 4)) - 1)}-${month.slice(5)}`;
+      const previousFrom =
+        previousYearMonth >= FIRST_REVENUE_MONTH
+          ? parseIsoCalendarDay(`${previousYearMonth}-01`)
+          : null;
+      const previousTo = previousFrom ? endOfMonth(previousFrom) : null;
+      const [titles, items, previousYearTitles] = await Promise.all([
+        getIssuedReceivables(repository, from, to),
+        historical
+          ? repository.listHistoricalCategoryLines(from, to)
+          : repository.listPortalCategoryLines(from, to),
+        previousFrom && previousTo
+          ? getIssuedReceivables(repository, previousFrom, previousTo)
+          : Promise.resolve(null),
+      ]);
+      const totalCents = sumCents(titles);
+      const previousYearTotalCents =
+        previousYearTitles === null ? null : sumCents(previousYearTitles);
+      const changePct =
+        previousYearTotalCents === null || previousYearTotalCents === 0
+          ? null
+          : ((totalCents - previousYearTotalCents) / previousYearTotalCents) *
+            100;
+      return {
+        month,
+        totalCents,
+        previousYearTotalCents,
+        changePct,
+        bySeller: groupBySeller(titles, totalCents),
+        categoryBreakdown: summarizeCategories(
+          items,
+          titles,
+          historical ? "HISTORICAL_ORDER_ITEMS" : "PORTAL_ORDER_ITEMS",
+        ),
+      };
+    },
     async getSummary() {
       const todayKey = format(recifeCalendarDay(now()), DAY_FORMAT);
       const [weekly, unpaid, churnRisk] = await Promise.all([
