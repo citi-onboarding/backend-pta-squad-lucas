@@ -4,7 +4,11 @@ import type { ZodType } from "zod";
 
 import { HttpProblem } from "../../shared/http/problem.js";
 import { getRequestIdentity } from "../../shared/http/request-identity.js";
+import { sendSpreadsheet } from "../../shared/http/spreadsheet-response.js";
+import { exportFileName } from "../../shared/spreadsheet/spreadsheet.js";
+import { ordersSpreadsheet } from "./order-export.js";
 import {
+  orderExportQuerySchema,
   orderTrackingQuerySchema,
   trackedOrderListSchema,
   trackedOrderSchema,
@@ -94,6 +98,27 @@ export function createOrdersRouter(
       query,
     );
     response.json(serialize(trackedOrderListSchema, page));
+  });
+
+  // Before "/mine/:id", which would read "export" as an order ID.
+  router.get("/mine/export", readGuard, async (request, response) => {
+    const query = orderExportQuerySchema.parse(request.query);
+    const result = await trackingService.exportList(
+      getRequestIdentity(response),
+      query,
+    );
+    const { orders } = serialize(trackedOrderListSchema, {
+      orders: result.orders,
+      nextCursor: null,
+    });
+    sendSpreadsheet(
+      response,
+      exportFileName("pedidos", result.generatedAt, result.truncated),
+      await ordersSpreadsheet(orders, {
+        generatedAt: result.generatedAt,
+        truncated: result.truncated,
+      }),
+    );
   });
 
   router.get("/mine/:id", readGuard, async (request, response) => {

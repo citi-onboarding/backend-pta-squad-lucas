@@ -235,3 +235,55 @@ describe("customer refresh OpenAPI contract", () => {
     expect(operation?.responses?.["409"]).toBeUndefined();
   });
 });
+
+describe("customer export OpenAPI contract", () => {
+  function exportOperation() {
+    return createOpenApiDocument().paths?.["/api/v1/customers/export"]?.get;
+  }
+
+  it("documents GET /api/v1/customers/export with q and an Excel attachment", () => {
+    const operation = exportOperation();
+
+    expect(operation).toBeDefined();
+    expect(operation?.parameters).toEqual([
+      expect.objectContaining({ name: "q", in: "query" }),
+    ]);
+    expect(operation?.responses?.["200"]).toMatchObject({
+      content: {
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+          schema: { type: "string", format: "binary" },
+        },
+      },
+      headers: {
+        "Content-Disposition": expect.objectContaining({
+          description: expect.stringContaining(".xlsx") as unknown,
+          schema: { type: "string" },
+        }) as unknown,
+      },
+    });
+  });
+
+  it("documents the row limit and the -incompleto file name", () => {
+    expect(exportOperation()?.description).toContain("5000");
+    expect(exportOperation()?.description).toContain("-incompleto");
+  });
+
+  it("documents 400, 401 and 403 Problem Details responses", () => {
+    const operation = exportOperation();
+    const problem = {
+      "application/problem+json": {
+        schema: { $ref: "#/components/schemas/Problem" },
+      },
+    };
+
+    expect(operation?.security).toEqual([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+    expect(operation?.responses).toMatchObject({
+      400: { content: problem },
+      401: { content: problem },
+      403: { content: problem },
+    });
+  });
+});
