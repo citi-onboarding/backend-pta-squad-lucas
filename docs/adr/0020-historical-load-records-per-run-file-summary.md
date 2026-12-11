@@ -67,6 +67,6 @@ No migration on `load_issues`, but the API would parse a text whose shape depend
 ## References
 
 - ADR-0006 (historical data ingestion pipeline), whose list of written tables this ADR extends
-- OpenSpec change `openspec/changes/s3-10-history-load-report/` (design D1 to D3)
+- OpenSpec change `openspec/changes/archive/2026-12-10-s3-10-history-load-report/` (design D1 to D3)
 - Change summary `docs/changes/s3-10-history-load-report.md`
 - Business rules `RN-09` and `RN-16` in the DistriLux PRD

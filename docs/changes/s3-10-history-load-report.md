@@ -5,7 +5,7 @@ status: in-progress
 owners: [João]
 tags: [historical-load, data, report, admin, f12, rn-16, rn-09, s3-10]
 related_adrs: [ADR-0020, ADR-0006]
-openspec_change: openspec/changes/s3-10-history-load-report/
+openspec_change: openspec/changes/archive/2026-12-10-s3-10-history-load-report/
 ---
 
 # Historical load report for administrators
@@ -53,10 +53,10 @@ Run on 2026-12-10, Linux, Node 22.22.1, branch `S3-10-history-load-report` at `3
 
 ## Related artifacts
 
-- Proposal: `openspec/changes/s3-10-history-load-report/proposal.md`
-- Specifications: `openspec/changes/s3-10-history-load-report/specs/historical-load-report/spec.md`, `openspec/changes/s3-10-history-load-report/specs/historical-load-storage/spec.md`
-- Design: `openspec/changes/s3-10-history-load-report/design.md`
-- Tasks: `openspec/changes/s3-10-history-load-report/tasks.md`
+- Proposal: `openspec/changes/archive/2026-12-10-s3-10-history-load-report/proposal.md`
+- Specifications: `openspec/changes/archive/2026-12-10-s3-10-history-load-report/specs/historical-load-report/spec.md`, `openspec/changes/archive/2026-12-10-s3-10-history-load-report/specs/historical-load-storage/spec.md`
+- Design: `openspec/changes/archive/2026-12-10-s3-10-history-load-report/design.md`
+- Tasks: `openspec/changes/archive/2026-12-10-s3-10-history-load-report/tasks.md`
 - ADRs: ADR-0020 (this change), ADR-0006 (pipeline it extends)
 
 ## Usage

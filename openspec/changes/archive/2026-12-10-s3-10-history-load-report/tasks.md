@@ -56,7 +56,7 @@ The end-to-end check (6.2) showed the original row in PostgreSQL's `jsonb` key o
 - [x] 6.1 Run `pnpm format:check`, `pnpm verify`, `pnpm test:coverage`, `pnpm build`, `pnpm test:integration`, `pnpm test:container` (migration changed) and the whole `data/tests` suite; record the results (2026-12-10 at `3c5ac5f`: format check, verify, coverage, build, integration (772 of 772), container smoke test and `data/tests` (169) all exit 0; details in the change document)
 - [x] 6.2 Run the load against a local database with the three spreadsheets twice; record the terminal output and the report response, and confirm the numbers match and do not double (disposable PostgreSQL with an ERP catalog built from the spreadsheets and two simulated divergences; same terminal block in both runs, two runs of three summaries in the database, report of the second run with the same numbers, issue detail with the whole row, `403` for `MANAGER`; scripts outside the repository)
 - [x] 6.3 Write `docs/changes/s3-10-history-load-report.md` from `docs/templates/change.md` and reevaluate design D6 (ADR) (written; the ADR evaluation found that the pipeline now writes a fourth table, which changes the invariant of ADR-0006; the user approved ADR-0020 on 2026-12-10)
-- [ ] 6.4 STOP: obtain explicit confirmation immediately before archiving the change
+- [x] 6.4 STOP: obtain explicit confirmation immediately before archiving the change (the user confirmed on 2026-12-10, in the conversation, immediately before archiving)
 
 ## 7. Final review
 
