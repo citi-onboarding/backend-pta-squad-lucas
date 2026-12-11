@@ -54,7 +54,7 @@ openApiRegistry.registerPath({
   request: { query: customerSearchQuerySchema },
   responses: {
     200: {
-      description: `Customers of the caller's portfolio, ordered by name and customer code: at most ${String(SEARCH_RULES.maxListResults)} for an empty q, at most ${String(SEARCH_RULES.maxResults)} for a search, and none for a q shorter than ${String(SEARCH_RULES.minQueryLength)} characters`,
+      description: `Customers of the caller's portfolio, ordered by name and customer code: at most ${String(SEARCH_RULES.maxListResults)} for an empty q (a missing q is empty), and at most ${String(SEARCH_RULES.maxResults)} for a search`,
       content: {
         "application/json": { schema: customerSearchResultSchema },
       },

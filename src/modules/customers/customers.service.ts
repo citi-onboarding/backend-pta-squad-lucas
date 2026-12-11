@@ -179,9 +179,6 @@ export class CustomersService {
         SEARCH_RULES.maxListResults,
       );
     }
-    if (text.length < SEARCH_RULES.minQueryLength) {
-      return [];
-    }
     return this.repository.searchCustomers(
       scopeFor(reader),
       { text, cnpjPrefix: cnpjPrefixOf(text) },

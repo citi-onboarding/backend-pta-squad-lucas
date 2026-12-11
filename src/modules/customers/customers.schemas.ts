@@ -1,7 +1,7 @@
 import { z } from "../../shared/http/openapi-zod.js";
 
 export const SEARCH_RULES = {
-  minQueryLength: 2,
+  minQueryLength: 1,
   maxQueryLength: 100,
   maxResults: 20,
   // The list of an empty text, which has no search to narrow it.

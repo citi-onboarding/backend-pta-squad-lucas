@@ -113,7 +113,7 @@ describe("customers OpenAPI contract", () => {
     expect(operation?.summary).toContain("start of the customer code or CNPJ");
     expect(q?.description).toContain("customer code starts with it");
     expect(q?.description).toContain("CNPJ digits start with its digits");
-    expect(q?.description).toContain("(at least 2)");
+    expect(q?.description).toContain("(at least 1)");
   });
 
   it("documents the limit of the list and of a search", () => {
