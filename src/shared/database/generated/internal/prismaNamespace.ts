@@ -2007,6 +2007,7 @@ export const CustomerScalarFieldEnum = {
   creditLimitCents: 'creditLimitCents',
   erpSellerName: 'erpSellerName',
   sellerId: 'sellerId',
+  erpRefreshedAt: 'erpRefreshedAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const

@@ -1034,6 +1034,7 @@ describe("customer card content", () => {
     overdueReceivables: [],
     newOrder: { allowed: true, reason: null },
     risk: null,
+    erpRefreshedAt: null,
   };
 
   it("carries the identity and the portfolio seller of a linked customer", async () => {

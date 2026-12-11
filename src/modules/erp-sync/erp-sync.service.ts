@@ -3,6 +3,11 @@ import { z } from "zod";
 import type { ErpClient } from "../../shared/erp/erp-client.js";
 import { ErpError, issuePaths } from "../../shared/erp/erp-error.js";
 import {
+  customerFromErp,
+  receivableFromErp,
+} from "../../shared/erp/erp-records.js";
+import type { ErpReceivableFields } from "../../shared/erp/erp-records.js";
+import {
   erpCustomerSchema,
   erpPageSchema,
   erpProductSchema,
@@ -14,7 +19,7 @@ export type SyncRunResult = "SUCCESS" | "PARTIAL" | "FAILED" | "RATE_LIMITED";
 // The ERP only sends the first three; PROSPECT can exist in stored rows.
 export type SyncedCustomerStatus =
   "ACTIVE" | "BLOCKED" | "INACTIVE" | "PROSPECT";
-export type SyncedReceivableStatus = "PAID" | "OPEN" | "OVERDUE";
+export type SyncedReceivableStatus = ErpReceivableFields["status"];
 
 export interface SyncedCustomer {
   erpId: string;
@@ -37,17 +42,8 @@ export interface SyncedProduct {
   active: boolean;
 }
 
-export interface SyncedReceivable {
-  erpId: number;
-  customerErpId: string;
-  erpOrderNumber: number;
-  installment: string;
-  amountCents: number;
-  issuedAt: Date;
-  dueDate: Date;
-  paidAt: Date | null;
-  status: SyncedReceivableStatus;
-}
+// Stored receivables have exactly the fields of a converted ERP receivable.
+export type SyncedReceivable = ErpReceivableFields;
 
 export interface SyncSnapshot {
   customers: SyncedCustomer[];
@@ -74,7 +70,15 @@ export interface RunCompletion {
   errorDetail: string | null;
 }
 
-// Persistence port. `applyChanges` writes everything or nothing.
+// What a run read: when it started reading the ERP, and the customers it read.
+export interface SyncRead {
+  startedAt: Date;
+  customerErpIds: string[];
+}
+
+// Persistence port. `applyChanges` writes everything or nothing. It leaves out a
+// customer, and its receivables, refreshed after the read started, and records
+// the read start on every other customer read.
 export interface ErpSyncRepository {
   startRun(run: { kind: SyncKind; startedAt: Date }): Promise<string>;
   finishRun(id: string, completion: RunCompletion): Promise<void>;
@@ -83,7 +87,7 @@ export interface ErpSyncRepository {
   findLastSuccessfulFinishedAt(): Promise<Date | null>;
   findLatestFinishedResult(): Promise<SyncRunResult | null>;
   readSnapshot(): Promise<SyncSnapshot>;
-  applyChanges(changes: SyncSnapshot): Promise<void>;
+  applyChanges(changes: SyncSnapshot, read: SyncRead): Promise<void>;
 }
 
 export interface SyncLogger {
@@ -150,23 +154,6 @@ interface Outcome {
   recordsRead: number;
   recordsChanged: number;
   errorDetail: string | null;
-}
-
-const customerStatus = {
-  ATIVO: "ACTIVE",
-  BLOQUEADO: "BLOCKED",
-  INATIVO: "INACTIVE",
-} as const;
-
-const receivableStatus = {
-  PAGO: "PAID",
-  EM_ABERTO: "OPEN",
-  VENCIDO: "OVERDUE",
-} as const;
-
-// ERP dates are plain dates; they are stored as midnight UTC.
-function toDate(value: string): Date {
-  return new Date(`${value}T00:00:00.000Z`);
 }
 
 function sameRecord(left: object, right: object): boolean {
@@ -262,7 +249,9 @@ export function createErpSyncService(
     return records;
   }
 
-  async function synchronize(): Promise<Outcome> {
+  // The run's start is the time its ERP data is recorded as read: the reads
+  // begin right after it, so the data is at least that fresh.
+  async function synchronize(readStartedAt: Date): Promise<Outcome> {
     // Everything is read before anything is written, so a failed read changes nothing.
     const rawCustomers = await readAll(CUSTOMERS_PATH);
     const rawProducts = await readAll(PRODUCTS_PATH);
@@ -288,18 +277,7 @@ export function createErpSyncService(
         reject("customers", issuePaths(parsed.error.issues));
         continue;
       }
-      const record = parsed.data;
-      customers.push({
-        erpId: record.codigo,
-        name: record.razaoSocial,
-        cnpj: record.cnpj,
-        city: record.cidade,
-        state: record.uf,
-        segment: record.segmento,
-        status: customerStatus[record.status],
-        creditLimitCents: record.limiteCreditoCentavos,
-        erpSellerName: record.vendedor,
-      });
+      customers.push(customerFromErp(parsed.data));
     }
 
     const products: SyncedProduct[] = [];
@@ -331,22 +309,11 @@ export function createErpSyncService(
         reject("receivables", issuePaths(parsed.error.issues));
         continue;
       }
-      const record = parsed.data;
-      if (!knownCustomers.has(record.cliente)) {
+      if (!knownCustomers.has(parsed.data.cliente)) {
         reject("receivables", ["cliente"]);
         continue;
       }
-      receivables.push({
-        erpId: record.numero,
-        customerErpId: record.cliente,
-        erpOrderNumber: record.pedidoErp,
-        installment: record.parcela,
-        amountCents: record.valorCentavos,
-        issuedAt: toDate(record.emissao),
-        dueDate: toDate(record.vencimento),
-        paidAt: record.pagamento === null ? null : toDate(record.pagamento),
-        status: receivableStatus[record.status],
-      });
+      receivables.push(receivableFromErp(parsed.data));
     }
 
     const changes: SyncSnapshot = {
@@ -367,7 +334,10 @@ export function createErpSyncService(
 
     // Also runs with no ERP change, so stored portfolio links are reconciled.
     try {
-      await repository.applyChanges(changes);
+      await repository.applyChanges(changes, {
+        startedAt: readStartedAt,
+        customerErpIds: customers.map((customer) => customer.erpId),
+      });
     } catch (error) {
       // Database messages can quote values, so only the error name is logged.
       logger.error(
@@ -411,7 +381,7 @@ export function createErpSyncService(
   ): Promise<RunRecord> {
     let outcome: Outcome;
     try {
-      outcome = await synchronize();
+      outcome = await synchronize(startedAt);
     } catch (error) {
       const failure = describeFailure(error);
       if (failure.unexpected) {
