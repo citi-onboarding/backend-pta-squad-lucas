@@ -136,3 +136,19 @@ export function loadIssueData<T extends object = object>(
     ...overrides,
   };
 }
+
+export function loadFileSummaryData<T extends object = object>(
+  overrides: T = {} as T,
+) {
+  const n = next();
+  return {
+    runId: `summary-run-${String(n)}`,
+    sourceFile: "Pedidos 2025-2026 - Comercial.xlsx",
+    readCount: 10,
+    loadedCount: 7,
+    correctedCount: 2,
+    discardedCount: 1,
+    pendingCount: 2,
+    ...overrides,
+  };
+}

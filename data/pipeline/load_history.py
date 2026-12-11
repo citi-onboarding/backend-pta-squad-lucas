@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 import json
 from pathlib import Path
@@ -43,6 +43,10 @@ class LoadIssueRecord:
     outcome: str = "pending"
 
 
+class UnbalancedLoadError(ValueError):
+    """A file whose read rows are not loaded + discarded + pending."""
+
+
 @dataclass
 class FileAccount:
     source_file: str
@@ -50,6 +54,20 @@ class FileAccount:
     loaded_count: int = 0
     discarded_count: int = 0
     pending_count: int = 0
+    # Loaded rows with at least one correction; not part of the balance.
+    corrected_count: int = 0
+    # Correction type -> number of loaded rows with that correction.
+    corrections_by_type: dict[str, int] = field(default_factory=dict)
+
+    def record_loaded(self, corrections_per_row: list[list[str]]) -> None:
+        """Set the loaded rows; each counts as corrected once and once per distinct type."""
+        self.loaded_count = len(corrections_per_row)
+        for corrections in corrections_per_row:
+            distinct = list(dict.fromkeys(corrections))
+            if distinct:
+                self.corrected_count += 1
+            for code in distinct:
+                self.corrections_by_type[code] = self.corrections_by_type.get(code, 0) + 1
 
     @property
     def is_balanced(self) -> bool:
@@ -206,6 +224,7 @@ class HistoryStore(Protocol):
     def upsert_order_item(self, item: HistoricalOrderItemRecord) -> None: ...
     def upsert_receivable(self, item: HistoricalReceivableRecord) -> None: ...
     def upsert_issue(self, issue: LoadIssueRecord) -> None: ...
+    def record_file_summary(self, account: FileAccount) -> None: ...
 
 
 class InMemoryHistoryStore:
@@ -215,6 +234,8 @@ class InMemoryHistoryStore:
         self.order_items: dict[tuple[str, str], HistoricalOrderItemRecord] = {}
         self.receivables: dict[str, HistoricalReceivableRecord] = {}
         self.issues: dict[tuple[str, int, str], LoadIssueRecord] = {}
+        # Latest account per source file.
+        self.summaries: dict[str, FileAccount] = {}
 
     def upsert_order_item(self, item: HistoricalOrderItemRecord) -> None:
         self.order_items[(item.order_number, item.product_erp_id)] = item
@@ -225,6 +246,12 @@ class InMemoryHistoryStore:
     def upsert_issue(self, issue: LoadIssueRecord) -> None:
         self.issues[(issue.source_file, issue.row_number, issue.reason)] = issue
 
+    def record_file_summary(self, account: FileAccount) -> None:
+        # A copy, so a later change to the account does not alter what was recorded.
+        self.summaries[account.source_file] = replace(
+            account, corrections_by_type=dict(account.corrections_by_type)
+        )
+
     def counts(self) -> dict[str, int]:
         return {
             "order_items": len(self.order_items),
@@ -233,12 +260,31 @@ class InMemoryHistoryStore:
         }
 
 
+_ISSUE_OUTCOMES = {
+    "pending": "PENDING",
+    "discarded": "DISCARDED",
+    "erp_prevailed": "ERP_PREVAILED",
+}
+
+
+def _uuid_run_id(run_id: str) -> str:
+    """ADR-0023: the report reads run ids as UUIDs, so a run id must be one."""
+    try:
+        return str(uuid.UUID(run_id))
+    except (AttributeError, TypeError, ValueError) as error:
+        raise ValueError(f"The load run id must be a UUID: {run_id!r}") from error
+
+
 class PostgresHistoryStore:
     """PostgreSQL idempotent store aligned with s1-01-data-model snake_case schema."""
 
     def __init__(self, conn: Any, run_id: str | None = None) -> None:
         self._conn = conn
-        self._run_id = run_id or str(uuid.uuid4())
+        self._run_id = str(uuid.uuid4()) if run_id is None else _uuid_run_id(run_id)
+
+    @property
+    def run_id(self) -> str:
+        return self._run_id
 
     def upsert_order_item(self, item: HistoricalOrderItemRecord) -> None:
         with self._conn.cursor() as cur:
@@ -332,13 +378,18 @@ class PostgresHistoryStore:
                 """
                 INSERT INTO load_issues (
                     id, run_id, source_file, row_number, problem_type,
-                    raw_value, resolution
+                    raw_value, resolution, outcome, row_payload
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                VALUES (
+                    %s, %s, %s, %s, %s, %s, %s,
+                    %s::"LoadIssueOutcome", %s::json
+                )
                 ON CONFLICT (source_file, row_number, problem_type) DO UPDATE SET
                     run_id = EXCLUDED.run_id,
                     raw_value = EXCLUDED.raw_value,
-                    resolution = EXCLUDED.resolution
+                    resolution = EXCLUDED.resolution,
+                    outcome = EXCLUDED.outcome,
+                    row_payload = EXCLUDED.row_payload
                 """,
                 (
                     str(uuid.uuid4()),
@@ -348,6 +399,38 @@ class PostgresHistoryStore:
                     issue.reason,
                     issue.raw_key,
                     json.dumps(resolution, ensure_ascii=False, default=str),
+                    _ISSUE_OUTCOMES[issue.outcome],
+                    json.dumps(issue.raw_payload, ensure_ascii=False, default=str),
+                ),
+            )
+
+    def record_file_summary(self, account: FileAccount) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO load_file_summaries (
+                    id, run_id, source_file, read_count, loaded_count,
+                    corrected_count, discarded_count, pending_count, corrections_by_type
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
+                ON CONFLICT (run_id, source_file) DO UPDATE SET
+                    read_count = EXCLUDED.read_count,
+                    loaded_count = EXCLUDED.loaded_count,
+                    corrected_count = EXCLUDED.corrected_count,
+                    discarded_count = EXCLUDED.discarded_count,
+                    pending_count = EXCLUDED.pending_count,
+                    corrections_by_type = EXCLUDED.corrections_by_type
+                """,
+                (
+                    str(uuid.uuid4()),
+                    self._run_id,
+                    account.source_file,
+                    account.read_count,
+                    account.loaded_count,
+                    account.corrected_count,
+                    account.discarded_count,
+                    account.pending_count,
+                    json.dumps(account.corrections_by_type, ensure_ascii=False),
                 ),
             )
 
@@ -529,7 +612,7 @@ def audit_customers_sheet(
             )
 
     reconciled_list = [entry for _, entry, _, _, _ in by_erp_id.values()]
-    account.loaded_count = len(reconciled_list)
+    account.record_loaded([entry["divergences"] for entry in reconciled_list])
     return reconciled_list, issues, account
 
 
@@ -694,7 +777,7 @@ def process_orders_sheet(
                 )
             account.pending_count += len(entries)
 
-    account.loaded_count = len(loaded_items)
+    account.record_loaded([item.corrections for item in loaded_items])
     return loaded_items, issues, account
 
 
@@ -881,7 +964,7 @@ def process_receivables_csv(
             )
         account.pending_count += len(entries)
 
-    account.loaded_count = len(loaded_receivables)
+    account.record_loaded([receivable.corrections for receivable in loaded_receivables])
     return loaded_receivables, issues, account
 
 
@@ -901,6 +984,14 @@ def run_pipeline(
     )
 
     all_issues = [*cust_issues, *order_issues, *rec_issues]
+    accounts = [cust_account, order_account, rec_account]
+    # A summary that does not add up would be reported as true, so nothing is
+    # written: read = loaded + discarded + pending.
+    unbalanced = [account.source_file for account in accounts if not account.is_balanced]
+    if unbalanced:
+        raise UnbalancedLoadError(
+            "Read rows are not loaded + discarded + pending for: " + ", ".join(unbalanced)
+        )
 
     for item in order_items:
         store.upsert_order_item(item)
@@ -908,9 +999,11 @@ def run_pipeline(
         store.upsert_receivable(rec)
     for issue in all_issues:
         store.upsert_issue(issue)
+    for account in accounts:
+        store.record_file_summary(account)
 
     return PipelineSummary(
-        accounts=[cust_account, order_account, rec_account],
+        accounts=accounts,
         reconciled_customers=reconciled_customers,
         order_items=order_items,
         receivables=receivables,
@@ -960,6 +1053,7 @@ def print_report(summary: PipelineSummary) -> None:
             f"- {acc.source_file}: "
             f"lidas={acc.read_count} | "
             f"carregadas={acc.loaded_count} | "
+            f"corrigidas={acc.corrected_count} | "
             f"descartadas={acc.discarded_count} | "
             f"pendentes={acc.pending_count} [{status}]"
         )

@@ -24,6 +24,8 @@ export type TrackedOrderRow = Omit<TrackedOrderSummary, "createdAt"> & {
 
 export type TrackedOrderDetailRow = TrackedOrderRow & {
   updatedAt: Date;
+  justification: string | null;
+  rejectionReason: string | null;
   items: TrackedOrder["items"];
   // Oldest first, entries of one instant in recording order.
   statusHistory: (Omit<OrderHistoryEntry, "occurredAt"> & {
@@ -79,10 +81,14 @@ function toDetail({
   updatedAt,
   items,
   statusHistory,
+  justification,
+  rejectionReason,
   ...row
 }: TrackedOrderDetailRow): TrackedOrder {
   return {
     ...toSummary(row),
+    justification,
+    rejectionReason,
     updatedAt: updatedAt.toISOString(),
     reviewedTotalCents: row.totalCents,
     erpTotalCents: row.erpTotalCents,

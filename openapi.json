@@ -1119,6 +1119,227 @@
         ],
         "additionalProperties": false
       },
+      "HistoricalLoadReport": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "runId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "recordedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "runId",
+              "recordedAt"
+            ],
+            "additionalProperties": false
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sourceFile": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "readCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "loadedCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "correctedCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "discardedCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "pendingCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "correctionsByType": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "correctionType": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "correctionType",
+                      "count"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "issueGroups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "problemType": {
+                        "type": "string"
+                      },
+                      "outcome": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "PENDING",
+                          "DISCARDED",
+                          "ERP_PREVAILED",
+                          null
+                        ]
+                      },
+                      "count": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0
+                      },
+                      "issues": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "rowNumber": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            },
+                            "key": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "rowNumber",
+                            "key"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "problemType",
+                      "outcome",
+                      "count",
+                      "issues"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "sourceFile",
+                "readCount",
+                "loadedCount",
+                "correctedCount",
+                "discardedCount",
+                "pendingCount",
+                "correctionsByType",
+                "issueGroups"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "run",
+          "files"
+        ],
+        "additionalProperties": false
+      },
+      "LoadIssueDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceFile": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rowNumber": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "problemType": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "PENDING",
+              "DISCARDED",
+              "ERP_PREVAILED",
+              null
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "row": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "runId",
+          "sourceFile",
+          "rowNumber",
+          "problemType",
+          "outcome",
+          "key",
+          "row"
+        ],
+        "additionalProperties": false
+      },
       "TrackedOrderSummary": {
         "type": "object",
         "properties": {
@@ -1292,6 +1513,18 @@
               "null"
             ]
           },
+          "justification": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rejectionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "items": {
             "type": "array",
             "items": {
@@ -1436,6 +1669,8 @@
           "updatedAt",
           "reviewedTotalCents",
           "erpTotalCents",
+          "justification",
+          "rejectionReason",
           "items",
           "history"
         ],
@@ -4987,13 +5222,354 @@
         }
       }
     },
-    "/api/v1/orders/{id}/send": {
+    "/api/v1/historical-load/report": {
+      "get": {
+        "tags": [
+          "Historical Load"
+        ],
+        "summary": "Read what the latest historical load run did per source file (administrators only)",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The latest run with the counts, corrections by type and grouped issues of each source file; an empty run and no files when no run was recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "run": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "runId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "recordedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "runId",
+                        "recordedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sourceFile": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "readCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "loadedCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "correctedCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "discardedCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "pendingCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "correctionsByType": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "correctionType": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0
+                                }
+                              },
+                              "required": [
+                                "correctionType",
+                                "count"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "issueGroups": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "problemType": {
+                                  "type": "string"
+                                },
+                                "outcome": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "enum": [
+                                    "PENDING",
+                                    "DISCARDED",
+                                    "ERP_PREVAILED",
+                                    null
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0
+                                },
+                                "issues": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "rowNumber": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0
+                                      },
+                                      "key": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "rowNumber",
+                                      "key"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "problemType",
+                                "outcome",
+                                "count",
+                                "issues"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "sourceFile",
+                          "readCount",
+                          "loadedCount",
+                          "correctedCount",
+                          "discardedCount",
+                          "pendingCount",
+                          "correctionsByType",
+                          "issueGroups"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "run",
+                    "files"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Administrator credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/historical-load/issues/{id}": {
+      "get": {
+        "tags": [
+          "Historical Load"
+        ],
+        "summary": "Read one historical load issue with its original row (administrators only)",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The issue with its outcome and original row; both are empty for issues recorded before they were kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "runId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "sourceFile": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "rowNumber": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    },
+                    "problemType": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "PENDING",
+                        "DISCARDED",
+                        "ERP_PREVAILED",
+                        null
+                      ]
+                    },
+                    "key": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "row": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "runId",
+                    "sourceFile",
+                    "rowNumber",
+                    "problemType",
+                    "outcome",
+                    "key",
+                    "row"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid issue ID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Administrator credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The issue does not exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{id}/forward": {
       "post": {
         "tags": [
           "Orders"
         ],
-        "summary": "Send an order to the ERP, or recover an earlier attempt",
-        "description": "A draft requires draftRevision and, when a price review is pending, priceConfirmationId. Recovery of an order that left DRAFT sends {}.",
+        "summary": "Forward a draft blocked for insufficient credit to finance",
         "security": [
           {
             "bearerAuth": []
@@ -5024,16 +5600,364 @@
                     "type": "string",
                     "minLength": 1
                   },
+                  "justification": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
                   "priceConfirmationId": {
                     "type": "string",
                     "minLength": 1
                   }
                 },
+                "required": [
+                  "draftRevision",
+                  "justification"
+                ],
                 "additionalProperties": false
               }
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "The order waits for finance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "orderId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "DRAFT",
+                        "SENDING",
+                        "SEND_ERROR",
+                        "SENT_TO_ERP",
+                        "CREDIT_BLOCKED",
+                        "AWAITING_FINANCE",
+                        "APPROVED",
+                        "REJECTED"
+                      ]
+                    },
+                    "justification": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "orderId",
+                    "status",
+                    "justification"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Seller or manager credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Seller or manager role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not a draft blocked for insufficient credit (order-not-forwardable), the draft changed (order-draft-changed), or new ERP prices wait for confirmation (order-price-changed)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The current ERP credit could not be checked (order-credit-unavailable)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/finance-queue": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "List the orders waiting for a finance decision",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Waiting orders, first forwarded first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "orders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "DRAFT",
+                              "SENDING",
+                              "SEND_ERROR",
+                              "SENT_TO_ERP",
+                              "CREDIT_BLOCKED",
+                              "AWAITING_FINANCE",
+                              "APPROVED",
+                              "REJECTED"
+                            ]
+                          },
+                          "nextAction": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "wait",
+                              "retry-send",
+                              "reconcile"
+                            ]
+                          },
+                          "customer": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "erpId": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "erpId",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "seller": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "totalCents": {
+                            "type": "integer"
+                          },
+                          "availableCreditCents": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "excessCents": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "justification": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "forwardedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "forwardedBy": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "status",
+                          "nextAction",
+                          "customer",
+                          "seller",
+                          "totalCents",
+                          "availableCreditCents",
+                          "excessCents",
+                          "justification",
+                          "forwardedAt",
+                          "forwardedBy"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "orders"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{id}/approve": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Approve an order above the limit and send it to the ERP",
+        "description": "The approval is recorded, then the order follows the regular submission. The answer is the submission status, also when it did not reach the ERP.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
         "responses": {
           "200": {
             "description": "The submission status of the order",
@@ -5092,6 +6016,9 @@
                         "retry-send",
                         "reconcile"
                       ]
+                    },
+                    "financeApproved": {
+                      "type": "boolean"
                     },
                     "priceChange": {
                       "type": [
@@ -5492,6 +6419,726 @@
                     "erpTotalCents",
                     "erpPriceDiffers",
                     "nextAction",
+                    "financeApproved",
+                    "priceChange",
+                    "outcome",
+                    "history"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The order is not waiting for finance (order-not-awaiting-finance)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{id}/reject": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Reject an order above the limit with a reason",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order was rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "orderId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "DRAFT",
+                        "SENDING",
+                        "SEND_ERROR",
+                        "SENT_TO_ERP",
+                        "CREDIT_BLOCKED",
+                        "AWAITING_FINANCE",
+                        "APPROVED",
+                        "REJECTED"
+                      ]
+                    },
+                    "rejectionReason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "orderId",
+                    "status",
+                    "rejectionReason"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credentials are required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The order is not waiting for finance (order-not-awaiting-finance)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{id}/send": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Send an order to the ERP, or recover an earlier attempt",
+        "description": "A draft requires draftRevision and, when a price review is pending, priceConfirmationId. Recovery of an order that left DRAFT sends {}.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "draftRevision": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "priceConfirmationId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The submission status of the order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "orderId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "DRAFT",
+                        "SENDING",
+                        "SEND_ERROR",
+                        "SENT_TO_ERP",
+                        "CREDIT_BLOCKED",
+                        "AWAITING_FINANCE",
+                        "APPROVED",
+                        "REJECTED"
+                      ]
+                    },
+                    "draftRevision": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1
+                    },
+                    "erpOrderNumber": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "reviewedTotalCents": {
+                      "type": "integer"
+                    },
+                    "erpTotalCents": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "erpPriceDiffers": {
+                      "type": "boolean"
+                    },
+                    "nextAction": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "wait",
+                        "retry-send",
+                        "reconcile"
+                      ]
+                    },
+                    "financeApproved": {
+                      "type": "boolean"
+                    },
+                    "priceChange": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "confirmationId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "productId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "oldUnitPriceCents": {
+                                "type": "integer"
+                              },
+                              "newUnitPriceCents": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "productId",
+                              "oldUnitPriceCents",
+                              "newUnitPriceCents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "totalCents": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "confirmationId",
+                        "items",
+                        "totalCents"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "outcome": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "order-price-changed"
+                              ]
+                            },
+                            "priceChange": {
+                              "type": "object",
+                              "properties": {
+                                "confirmationId": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "items": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "productId": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "oldUnitPriceCents": {
+                                        "type": "integer"
+                                      },
+                                      "newUnitPriceCents": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "productId",
+                                      "oldUnitPriceCents",
+                                      "newUnitPriceCents"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "totalCents": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "confirmationId",
+                                "items",
+                                "totalCents"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "priceChange"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "order-credit-blocked"
+                              ]
+                            },
+                            "creditDecision": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "customer-not-active"
+                                      ]
+                                    },
+                                    "customerStatus": {
+                                      "type": "string",
+                                      "enum": [
+                                        "BLOCKED",
+                                        "INACTIVE",
+                                        "PROSPECT"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "customerStatus"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "insufficient-credit"
+                                      ]
+                                    },
+                                    "excessCents": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "totalCents": {
+                                      "type": "integer"
+                                    },
+                                    "availableCreditCents": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "excessCents",
+                                    "totalCents",
+                                    "availableCreditCents"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "creditDecision"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "order-items-invalid"
+                              ]
+                            },
+                            "violations": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": "string",
+                                    "enum": [
+                                      "empty",
+                                      "too-many-items",
+                                      "quantity-out-of-range",
+                                      "product-unavailable"
+                                    ]
+                                  },
+                                  "productId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "uuid"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "productId"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "minItems": 1
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "violations"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "order-erp-refused"
+                              ]
+                            },
+                            "reasons": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": "string",
+                                    "enum": [
+                                      "customer",
+                                      "product",
+                                      "quantity",
+                                      "items",
+                                      "other"
+                                    ]
+                                  },
+                                  "productId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "uuid"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "productId"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "minItems": 1
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "reasons"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "order-send-unavailable"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "order-send-uncertain"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "code"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "previousStatus": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "DRAFT",
+                              "SENDING",
+                              "SEND_ERROR",
+                              "SENT_TO_ERP",
+                              "CREDIT_BLOCKED",
+                              "AWAITING_FINANCE",
+                              "APPROVED",
+                              "REJECTED",
+                              null
+                            ]
+                          },
+                          "nextStatus": {
+                            "type": "string",
+                            "enum": [
+                              "DRAFT",
+                              "SENDING",
+                              "SEND_ERROR",
+                              "SENT_TO_ERP",
+                              "CREDIT_BLOCKED",
+                              "AWAITING_FINANCE",
+                              "APPROVED",
+                              "REJECTED"
+                            ]
+                          },
+                          "actorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "priceDifference": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "reviewedTotalCents": {
+                                "type": "integer"
+                              },
+                              "erpTotalCents": {
+                                "type": "integer"
+                              },
+                              "differenceCents": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "reviewedTotalCents",
+                              "erpTotalCents",
+                              "differenceCents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "previousStatus",
+                          "nextStatus",
+                          "actorId",
+                          "occurredAt",
+                          "reason",
+                          "priceDifference"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "orderId",
+                    "status",
+                    "draftRevision",
+                    "erpOrderNumber",
+                    "reviewedTotalCents",
+                    "erpTotalCents",
+                    "erpPriceDiffers",
+                    "nextAction",
+                    "financeApproved",
                     "priceChange",
                     "outcome",
                     "history"
@@ -5568,6 +7215,7 @@
                       "enum": [
                         "urn:distrilux:problem:order-draft-changed",
                         "urn:distrilux:problem:order-not-editable",
+                        "urn:distrilux:problem:order-finance-resend",
                         "urn:distrilux:problem:order-price-changed",
                         "urn:distrilux:problem:order-credit-blocked",
                         "urn:distrilux:problem:order-items-invalid",
@@ -5922,6 +7570,9 @@
                         "reconcile"
                       ]
                     },
+                    "financeApproved": {
+                      "type": "boolean"
+                    },
                     "priceChange": {
                       "type": [
                         "object",
@@ -6321,6 +7972,7 @@
                     "erpTotalCents",
                     "erpPriceDiffers",
                     "nextAction",
+                    "financeApproved",
                     "priceChange",
                     "outcome",
                     "history"
@@ -6834,6 +8486,18 @@
                         "null"
                       ]
                     },
+                    "justification": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rejectionReason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "items": {
                       "type": "array",
                       "items": {
@@ -6978,6 +8642,8 @@
                     "updatedAt",
                     "reviewedTotalCents",
                     "erpTotalCents",
+                    "justification",
+                    "rejectionReason",
                     "items",
                     "history"
                   ],

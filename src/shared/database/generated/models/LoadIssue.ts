@@ -43,6 +43,7 @@ export type LoadIssueMinAggregateOutputType = {
   problemType: string | null
   rawValue: string | null
   resolution: string | null
+  outcome: $Enums.LoadIssueOutcome | null
   createdAt: Date | null
 }
 
@@ -55,6 +56,7 @@ export type LoadIssueMaxAggregateOutputType = {
   problemType: string | null
   rawValue: string | null
   resolution: string | null
+  outcome: $Enums.LoadIssueOutcome | null
   createdAt: Date | null
 }
 
@@ -67,6 +69,8 @@ export type LoadIssueCountAggregateOutputType = {
   problemType: number
   rawValue: number
   resolution: number
+  outcome: number
+  rowPayload: number
   createdAt: number
   _all: number
 }
@@ -89,6 +93,7 @@ export type LoadIssueMinAggregateInputType = {
   problemType?: true
   rawValue?: true
   resolution?: true
+  outcome?: true
   createdAt?: true
 }
 
@@ -101,6 +106,7 @@ export type LoadIssueMaxAggregateInputType = {
   problemType?: true
   rawValue?: true
   resolution?: true
+  outcome?: true
   createdAt?: true
 }
 
@@ -113,6 +119,8 @@ export type LoadIssueCountAggregateInputType = {
   problemType?: true
   rawValue?: true
   resolution?: true
+  outcome?: true
+  rowPayload?: true
   createdAt?: true
   _all?: true
 }
@@ -212,6 +220,8 @@ export type LoadIssueGroupByOutputType = {
   problemType: string
   rawValue: string | null
   resolution: string | null
+  outcome: $Enums.LoadIssueOutcome | null
+  rowPayload: runtime.JsonValue | null
   createdAt: Date
   _count: LoadIssueCountAggregateOutputType | null
   _avg: LoadIssueAvgAggregateOutputType | null
@@ -247,6 +257,8 @@ export type LoadIssueWhereInput = {
   problemType?: Prisma.StringFilter<"LoadIssue"> | string
   rawValue?: Prisma.StringNullableFilter<"LoadIssue"> | string | null
   resolution?: Prisma.StringNullableFilter<"LoadIssue"> | string | null
+  outcome?: Prisma.EnumLoadIssueOutcomeNullableFilter<"LoadIssue"> | $Enums.LoadIssueOutcome | null
+  rowPayload?: Prisma.JsonNullableFilter<"LoadIssue">
   createdAt?: Prisma.DateTimeFilter<"LoadIssue"> | Date | string
 }
 
@@ -259,6 +271,8 @@ export type LoadIssueOrderByWithRelationInput = {
   problemType?: Prisma.SortOrder
   rawValue?: Prisma.SortOrderInput | Prisma.SortOrder
   resolution?: Prisma.SortOrderInput | Prisma.SortOrder
+  outcome?: Prisma.SortOrderInput | Prisma.SortOrder
+  rowPayload?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -275,6 +289,8 @@ export type LoadIssueWhereUniqueInput = Prisma.AtLeast<{
   problemType?: Prisma.StringFilter<"LoadIssue"> | string
   rawValue?: Prisma.StringNullableFilter<"LoadIssue"> | string | null
   resolution?: Prisma.StringNullableFilter<"LoadIssue"> | string | null
+  outcome?: Prisma.EnumLoadIssueOutcomeNullableFilter<"LoadIssue"> | $Enums.LoadIssueOutcome | null
+  rowPayload?: Prisma.JsonNullableFilter<"LoadIssue">
   createdAt?: Prisma.DateTimeFilter<"LoadIssue"> | Date | string
 }, "id" | "sourceFile_rowNumber_problemType">
 
@@ -287,6 +303,8 @@ export type LoadIssueOrderByWithAggregationInput = {
   problemType?: Prisma.SortOrder
   rawValue?: Prisma.SortOrderInput | Prisma.SortOrder
   resolution?: Prisma.SortOrderInput | Prisma.SortOrder
+  outcome?: Prisma.SortOrderInput | Prisma.SortOrder
+  rowPayload?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   _count?: Prisma.LoadIssueCountOrderByAggregateInput
   _avg?: Prisma.LoadIssueAvgOrderByAggregateInput
@@ -307,6 +325,8 @@ export type LoadIssueScalarWhereWithAggregatesInput = {
   problemType?: Prisma.StringWithAggregatesFilter<"LoadIssue"> | string
   rawValue?: Prisma.StringNullableWithAggregatesFilter<"LoadIssue"> | string | null
   resolution?: Prisma.StringNullableWithAggregatesFilter<"LoadIssue"> | string | null
+  outcome?: Prisma.EnumLoadIssueOutcomeNullableWithAggregatesFilter<"LoadIssue"> | $Enums.LoadIssueOutcome | null
+  rowPayload?: Prisma.JsonNullableWithAggregatesFilter<"LoadIssue">
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"LoadIssue"> | Date | string
 }
 
@@ -319,6 +339,8 @@ export type LoadIssueCreateInput = {
   problemType: string
   rawValue?: string | null
   resolution?: string | null
+  outcome?: $Enums.LoadIssueOutcome | null
+  rowPayload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
 }
 
@@ -331,6 +353,8 @@ export type LoadIssueUncheckedCreateInput = {
   problemType: string
   rawValue?: string | null
   resolution?: string | null
+  outcome?: $Enums.LoadIssueOutcome | null
+  rowPayload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
 }
 
@@ -343,6 +367,8 @@ export type LoadIssueUpdateInput = {
   problemType?: Prisma.StringFieldUpdateOperationsInput | string
   rawValue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   resolution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outcome?: Prisma.NullableEnumLoadIssueOutcomeFieldUpdateOperationsInput | $Enums.LoadIssueOutcome | null
+  rowPayload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -355,6 +381,8 @@ export type LoadIssueUncheckedUpdateInput = {
   problemType?: Prisma.StringFieldUpdateOperationsInput | string
   rawValue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   resolution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outcome?: Prisma.NullableEnumLoadIssueOutcomeFieldUpdateOperationsInput | $Enums.LoadIssueOutcome | null
+  rowPayload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -367,6 +395,8 @@ export type LoadIssueCreateManyInput = {
   problemType: string
   rawValue?: string | null
   resolution?: string | null
+  outcome?: $Enums.LoadIssueOutcome | null
+  rowPayload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
 }
 
@@ -379,6 +409,8 @@ export type LoadIssueUpdateManyMutationInput = {
   problemType?: Prisma.StringFieldUpdateOperationsInput | string
   rawValue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   resolution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outcome?: Prisma.NullableEnumLoadIssueOutcomeFieldUpdateOperationsInput | $Enums.LoadIssueOutcome | null
+  rowPayload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -391,6 +423,8 @@ export type LoadIssueUncheckedUpdateManyInput = {
   problemType?: Prisma.StringFieldUpdateOperationsInput | string
   rawValue?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   resolution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  outcome?: Prisma.NullableEnumLoadIssueOutcomeFieldUpdateOperationsInput | $Enums.LoadIssueOutcome | null
+  rowPayload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
@@ -409,6 +443,8 @@ export type LoadIssueCountOrderByAggregateInput = {
   problemType?: Prisma.SortOrder
   rawValue?: Prisma.SortOrder
   resolution?: Prisma.SortOrder
+  outcome?: Prisma.SortOrder
+  rowPayload?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -425,6 +461,7 @@ export type LoadIssueMaxOrderByAggregateInput = {
   problemType?: Prisma.SortOrder
   rawValue?: Prisma.SortOrder
   resolution?: Prisma.SortOrder
+  outcome?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
@@ -437,11 +474,16 @@ export type LoadIssueMinOrderByAggregateInput = {
   problemType?: Prisma.SortOrder
   rawValue?: Prisma.SortOrder
   resolution?: Prisma.SortOrder
+  outcome?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
 }
 
 export type LoadIssueSumOrderByAggregateInput = {
   rowNumber?: Prisma.SortOrder
+}
+
+export type NullableEnumLoadIssueOutcomeFieldUpdateOperationsInput = {
+  set?: $Enums.LoadIssueOutcome | null
 }
 
 
@@ -455,6 +497,8 @@ export type LoadIssueSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   problemType?: boolean
   rawValue?: boolean
   resolution?: boolean
+  outcome?: boolean
+  rowPayload?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["loadIssue"]>
 
@@ -467,6 +511,8 @@ export type LoadIssueSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ext
   problemType?: boolean
   rawValue?: boolean
   resolution?: boolean
+  outcome?: boolean
+  rowPayload?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["loadIssue"]>
 
@@ -479,6 +525,8 @@ export type LoadIssueSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ext
   problemType?: boolean
   rawValue?: boolean
   resolution?: boolean
+  outcome?: boolean
+  rowPayload?: boolean
   createdAt?: boolean
 }, ExtArgs["result"]["loadIssue"]>
 
@@ -491,10 +539,12 @@ export type LoadIssueSelectScalar = {
   problemType?: boolean
   rawValue?: boolean
   resolution?: boolean
+  outcome?: boolean
+  rowPayload?: boolean
   createdAt?: boolean
 }
 
-export type LoadIssueOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "runId" | "sourceFile" | "rowNumber" | "field" | "problemType" | "rawValue" | "resolution" | "createdAt", ExtArgs["result"]["loadIssue"]>
+export type LoadIssueOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "runId" | "sourceFile" | "rowNumber" | "field" | "problemType" | "rawValue" | "resolution" | "outcome" | "rowPayload" | "createdAt", ExtArgs["result"]["loadIssue"]>
 
 export type $LoadIssuePayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   name: "LoadIssue"
@@ -508,6 +558,8 @@ export type $LoadIssuePayload<ExtArgs extends runtime.Types.Extensions.InternalA
     problemType: string
     rawValue: string | null
     resolution: string | null
+    outcome: $Enums.LoadIssueOutcome | null
+    rowPayload: runtime.JsonValue | null
     createdAt: Date
   }, ExtArgs["result"]["loadIssue"]>
   composites: {}
@@ -940,6 +992,8 @@ export interface LoadIssueFieldRefs {
   readonly problemType: Prisma.FieldRef<"LoadIssue", 'String'>
   readonly rawValue: Prisma.FieldRef<"LoadIssue", 'String'>
   readonly resolution: Prisma.FieldRef<"LoadIssue", 'String'>
+  readonly outcome: Prisma.FieldRef<"LoadIssue", 'LoadIssueOutcome'>
+  readonly rowPayload: Prisma.FieldRef<"LoadIssue", 'Json'>
   readonly createdAt: Prisma.FieldRef<"LoadIssue", 'DateTime'>
 }
     

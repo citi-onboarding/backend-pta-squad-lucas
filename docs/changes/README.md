@@ -30,6 +30,8 @@ to date as the change evolves.
 
 | Change ID                                 | Title                                                     | Status      | Related ADRs                                               |
 | ----------------------------------------- | --------------------------------------------------------- | ----------- | ---------------------------------------------------------- |
+| s3-10-history-load-report                 | Historical load report for administrators                 | in-progress | ADR-0023, ADR-0006                                         |
+| s3-07-finance-approval                    | Finance approval of orders above the limit                | in-progress | ADR-0011, ADR-0013, ADR-0022                               |
 | s3-12-csv-export                          | Export the customer list and "My orders" as an Excel file | in-progress | [ADR-0021](../adr/0021-excel-exports-with-exceljs.md)      |
 | s3-08-orders-for-all-sellers              | Orders tracking across all sellers (RN-08)                | in-progress | ADR-0004, ADR-0008, ADR-0009, ADR-0010                     |
 | s3-11-monthly-revenue                     | Monthly commercial revenue endpoints                      | in-progress | ADR-0004, ADR-0006, ADR-0007, ADR-0008                     |

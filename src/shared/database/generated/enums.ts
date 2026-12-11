@@ -97,6 +97,15 @@ export const ChurnRiskBand = {
 export type ChurnRiskBand = (typeof ChurnRiskBand)[keyof typeof ChurnRiskBand]
 
 
+export const LoadIssueOutcome = {
+  PENDING: 'PENDING',
+  DISCARDED: 'DISCARDED',
+  ERP_PREVAILED: 'ERP_PREVAILED'
+} as const
+
+export type LoadIssueOutcome = (typeof LoadIssueOutcome)[keyof typeof LoadIssueOutcome]
+
+
 export const UnreadDocumentReason = {
   not_a_pdf: 'not_a_pdf',
   unreadable_pdf: 'unreadable_pdf'
