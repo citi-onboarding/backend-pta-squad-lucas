@@ -35,6 +35,7 @@ export interface StoredCustomer extends CustomerSummary {
         calculatedAt: Date;
       })
     | null;
+  erpRefreshedAt: Date | null;
 }
 
 export interface CustomersRepository {
@@ -140,7 +141,13 @@ function overdueList(
 }
 
 function toCard(
-  { creditLimitCents, receivables, risk, ...customer }: StoredCustomer,
+  {
+    creditLimitCents,
+    receivables,
+    risk,
+    erpRefreshedAt,
+    ...customer
+  }: StoredCustomer,
   reader: CustomerReader,
   now: Date,
 ): CustomerCard {
@@ -158,6 +165,7 @@ function toCard(
     risk: risk
       ? { ...risk, calculatedAt: risk.calculatedAt.toISOString() }
       : null,
+    erpRefreshedAt: erpRefreshedAt?.toISOString() ?? null,
   };
 }
 
@@ -178,9 +186,6 @@ export class CustomersService {
         null,
         SEARCH_RULES.maxListResults,
       );
-    }
-    if (text.length < SEARCH_RULES.minQueryLength) {
-      return [];
     }
     return this.repository.searchCustomers(
       scopeFor(reader),

@@ -22,6 +22,7 @@ const CARD_FIELDS = [
   "overdueReceivables",
   "newOrder",
   "risk",
+  "erpRefreshedAt",
 ];
 
 interface SchemaNode {
@@ -35,10 +36,12 @@ function componentSchema(name: string) {
   return createOpenApiDocument().components?.schemas?.[name] as SchemaNode;
 }
 
-function responseSchema(path: string) {
-  const response = createOpenApiDocument().paths?.[path]?.get?.responses?.[
+function responseSchema(path: string, method: "get" | "post" = "get") {
+  const response = createOpenApiDocument().paths?.[path]?.[method]?.responses?.[
     "200"
-  ] as { content: { "application/json": { schema: SchemaNode } } };
+  ] as {
+    content: { "application/json": { schema: SchemaNode } };
+  };
   return response.content["application/json"].schema;
 }
 
@@ -77,6 +80,10 @@ function expectCardFields(card: SchemaNode) {
       calculatedAt: { type: "string", format: "date-time" },
     },
   });
+  expect(card.properties?.erpRefreshedAt).toMatchObject({
+    type: ["string", "null"],
+    format: "date-time",
+  });
 }
 
 function searchOperation() {
@@ -113,7 +120,7 @@ describe("customers OpenAPI contract", () => {
     expect(operation?.summary).toContain("start of the customer code or CNPJ");
     expect(q?.description).toContain("customer code starts with it");
     expect(q?.description).toContain("CNPJ digits start with its digits");
-    expect(q?.description).toContain("(at least 2)");
+    expect(q?.description).toContain("(at least 1)");
   });
 
   it("documents the limit of the list and of a search", () => {
@@ -182,5 +189,49 @@ describe("customer card OpenAPI contract", () => {
       403: { content: problem },
       404: { content: problem },
     });
+  });
+});
+
+// Change s3-09-customer-refresh.
+describe("customer refresh OpenAPI contract", () => {
+  function refreshOperation() {
+    return createOpenApiDocument().paths?.["/api/v1/customers/{id}/refresh"]
+      ?.post;
+  }
+
+  it("documents POST /api/v1/customers/{id}/refresh without a body, answering the card", () => {
+    const operation = refreshOperation();
+
+    expect(operation).toBeDefined();
+    expect(operation?.requestBody).toBeUndefined();
+    expect(operation?.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "id", in: "path" }),
+      ]),
+    );
+    expectCardFields(responseSchema("/api/v1/customers/{id}/refresh", "post"));
+  });
+
+  it("documents the refresh errors as Problem Details, without 409", () => {
+    const operation = refreshOperation();
+    const problem = {
+      "application/problem+json": {
+        schema: { $ref: "#/components/schemas/Problem" },
+      },
+    };
+
+    expect(operation?.security).toEqual([
+      { bearerAuth: [] },
+      { cookieAuth: [] },
+    ]);
+    expect(operation?.responses).toMatchObject({
+      400: { content: problem },
+      401: { content: problem },
+      403: { content: problem },
+      404: { content: problem },
+      502: { content: problem },
+      503: { content: problem },
+    });
+    expect(operation?.responses?.["409"]).toBeUndefined();
   });
 });
