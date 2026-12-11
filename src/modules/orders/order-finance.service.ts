@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { HttpProblem } from "../../shared/http/problem.js";
 import { draftRevisionOf } from "./draft-revision.js";
 import type {
@@ -11,7 +13,7 @@ import type {
 import { notFound } from "./not-found.js";
 import { PROBLEM_PREFIX } from "./order-send.schemas.js";
 import type { SendResult, StoredOutcome } from "./order-send.schemas.js";
-import { conflict, transition } from "./order-send.service.js";
+import { conflict, localViolations, transition } from "./order-send.service.js";
 import type { OrderSendRepository, SendState } from "./order-send.service.js";
 import type { CreditCheck } from "./orders.schemas.js";
 import type { OrderActor } from "./orders.service.js";
@@ -77,11 +79,12 @@ function storedBlock(state: SendState): BlockedOutcome | null {
     : null;
 }
 
-// Access, status and revision, checked before and again under the row lock.
+// Access, status, revision, item checks and price confirmation, checked before
+// and again under the row lock.
 function assertForwardable(
   state: SendState,
   actor: OrderActor,
-  draftRevision: string,
+  { draftRevision, priceConfirmationId }: ForwardBody,
 ): void {
   if (actor.role !== "MANAGER" && state.customer.sellerId !== actor.id) {
     throw notFound();
@@ -91,6 +94,18 @@ function assertForwardable(
   }
   if (draftRevision !== draftRevisionOf(state)) {
     throw conflict("order-draft-changed", "The draft changed. Review it.");
+  }
+  if (localViolations(state.items).length > 0) {
+    throw notForwardable();
+  }
+  if (
+    state.priceReview &&
+    state.priceReview.confirmationId !== priceConfirmationId
+  ) {
+    throw conflict(
+      "order-price-changed",
+      "The ERP prices changed. Confirm the new prices.",
+    );
   }
 }
 
@@ -133,8 +148,9 @@ export class OrderFinanceService {
   async forward(
     actor: OrderActor,
     orderId: string,
-    { draftRevision, justification }: ForwardBody,
+    body: ForwardBody,
   ): Promise<ForwardResult> {
+    const { justification } = body;
     if (actor.role !== "SELLER" && actor.role !== "MANAGER") {
       throw forbidden("Only sellers and managers forward orders to finance.");
     }
@@ -142,18 +158,23 @@ export class OrderFinanceService {
     if (!before) {
       throw notFound();
     }
-    assertForwardable(before, actor, draftRevision);
+    assertForwardable(before, actor, body);
     // A stored refusal of this revision decides; otherwise the current ERP
     // credit is checked, outside the row lock like a send.
     const known = storedBlock(before);
     const block = known ?? (await this.currentBlock(before));
     const result = await this.repository.change(orderId, (state) => {
-      assertForwardable(state, actor, draftRevision);
+      assertForwardable(state, actor, body);
+      // A submission that stored another result meanwhile replaced the block.
+      if (!isDeepStrictEqual(state.sendOutcome, before.sendOutcome)) {
+        throw notForwardable();
+      }
       return {
         change: {
           data: {
             status: "AWAITING_FINANCE",
             justification,
+            ...(state.priceReview ? { priceReview: null } : {}),
             ...(known ? {} : { sendOutcome: block }),
           },
           history: transition(

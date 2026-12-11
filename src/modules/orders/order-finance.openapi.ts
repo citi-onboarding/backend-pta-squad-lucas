@@ -55,7 +55,8 @@ openApiRegistry.registerPath({
     404: problem("Order not found"),
     409: problem(
       "Not a draft blocked for insufficient credit (order-not-forwardable), " +
-        "or the draft changed (order-draft-changed)",
+        "the draft changed (order-draft-changed), " +
+        "or new ERP prices wait for confirmation (order-price-changed)",
     ),
     500: problem("Unexpected error"),
     503: problem(

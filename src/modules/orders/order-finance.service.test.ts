@@ -9,6 +9,7 @@ import type {
 import { OrderFinanceService } from "./order-finance.service.js";
 import type { StoredOutcome } from "./order-send.schemas.js";
 import type { CreditCheck } from "./orders.schemas.js";
+import { isFinanceApproved } from "./order-send.service.js";
 import type {
   HistoryEntry,
   SendChange,
@@ -561,4 +562,251 @@ describe("OrderFinanceService.queue", () => {
       expect(problem.status).toBe(403);
     },
   );
+});
+
+// A pending price review, as the send flow stores it after the ERP prices moved.
+const pendingReview = {
+  confirmationId: "confirmation-1",
+  items: [
+    {
+      productId: "0b0f6d1e-6d1c-4c43-9a40-6a1f7c1d0020",
+      oldUnitPriceCents: 900,
+      newUnitPriceCents: 1_000,
+    },
+  ],
+};
+
+// A body with a field the current type does not know yet (Red phase).
+function forwardBodyWith(priceConfirmationId?: string) {
+  return {
+    draftRevision: draftRevisionOf(orderState({ priceReview: pendingReview })),
+    justification: "Customer pays on Friday",
+    ...(priceConfirmationId === undefined ? {} : { priceConfirmationId }),
+  };
+}
+
+describe("OrderFinanceService.forward with the submission checks", () => {
+  it.each([
+    ["no confirmation", undefined],
+    ["a different confirmation", "confirmation-other"],
+  ])(
+    "refuses a draft with a pending price review and %s",
+    async (_name, confirmation) => {
+      const { service, history, fields } = setup(
+        orderState({ priceReview: pendingReview }),
+      );
+
+      const problem = await problemOf(
+        service.forward(seller, ORDER_ID, forwardBodyWith(confirmation)),
+      );
+
+      expect(problem).toMatchObject({
+        status: 409,
+        type: "urn:distrilux:problem:order-price-changed",
+      });
+      expect(fields).toEqual([]);
+      expect(history).toEqual([]);
+    },
+  );
+
+  it("forwards with the matching confirmation and clears the pending review", async () => {
+    const { service, fields, current } = setup(
+      orderState({ priceReview: pendingReview }),
+    );
+
+    await service.forward(
+      seller,
+      ORDER_ID,
+      forwardBodyWith(pendingReview.confirmationId),
+    );
+
+    expect(fields).toEqual([
+      {
+        status: "AWAITING_FINANCE",
+        justification: "Customer pays on Friday",
+        priceReview: null,
+      },
+    ]);
+    expect(current()?.priceReview).toBeNull();
+  });
+
+  it.each<[string, Partial<SendState>]>([
+    ["no items", { items: [], totalCents: 0 }],
+    [
+      "a quantity above the submission range",
+      {
+        items: [
+          {
+            id: "item-1",
+            productId: "product-1",
+            quantity: 10_000,
+            unitPriceCents: 1_000,
+            product: { erpId: "P-001" },
+          },
+        ],
+      },
+    ],
+    [
+      "a quantity below the submission range",
+      {
+        items: [
+          {
+            id: "item-1",
+            productId: "product-1",
+            quantity: 0,
+            unitPriceCents: 1_000,
+            product: { erpId: "P-001" },
+          },
+        ],
+      },
+    ],
+  ])("refuses a blocked draft with %s", async (_name, overrides) => {
+    const state = orderState(overrides);
+    const { service, history } = setup(state);
+
+    const problem = await problemOf(
+      service.forward(seller, ORDER_ID, {
+        draftRevision: draftRevisionOf(state),
+        justification: "Please",
+      }),
+    );
+
+    expect(problem).toMatchObject({
+      status: 409,
+      type: "urn:distrilux:problem:order-not-forwardable",
+    });
+    expect(history).toEqual([]);
+  });
+
+  it("refuses when a concurrent submission replaced the stored block under the lock", async () => {
+    const { service, repository, history, current } = setup();
+    const change = repository.change;
+    repository.change = (orderId, decide) =>
+      change(orderId, (state) =>
+        decide({ ...state, sendOutcome: { code: "order-send-unavailable" } }),
+      );
+
+    const problem = await problemOf(
+      service.forward(seller, ORDER_ID, {
+        draftRevision: revision,
+        justification: "Please",
+      }),
+    );
+
+    expect(problem).toMatchObject({
+      status: 409,
+      type: "urn:distrilux:problem:order-not-forwardable",
+    });
+    expect(history).toEqual([]);
+    expect(current()?.status).toBe("DRAFT");
+  });
+});
+
+describe("OrderFinanceService.forward with a current-credit block", () => {
+  it.each<[string, StoredOutcome]>([
+    ["a send failure", { code: "order-send-unavailable" }],
+    [
+      "an inactive customer",
+      {
+        code: "order-credit-blocked",
+        creditDecision: {
+          kind: "customer-not-active",
+          customerStatus: "INACTIVE",
+        },
+      },
+    ],
+  ])(
+    "refuses when a concurrent submission stored %s under the lock",
+    async (_name, replaced) => {
+      const state = orderState({ sendOutcome: null });
+      const { service, repository, history, current } = setup(
+        state,
+        createCreditCheck({
+          kind: "insufficient-credit",
+          excessCents: 5_000,
+          totalCents: 15_000,
+          availableCreditCents: 10_000,
+        }),
+      );
+      const change = repository.change;
+      repository.change = (orderId, decide) =>
+        change(orderId, (locked) =>
+          decide({ ...locked, sendOutcome: replaced }),
+        );
+
+      const problem = await problemOf(
+        service.forward(seller, ORDER_ID, {
+          draftRevision: draftRevisionOf(state),
+          justification: "Please",
+        }),
+      );
+
+      expect(problem).toMatchObject({
+        status: 409,
+        type: "urn:distrilux:problem:order-not-forwardable",
+      });
+      expect(history).toEqual([]);
+      expect(current()?.status).toBe("DRAFT");
+    },
+  );
+});
+
+describe("isFinanceApproved", () => {
+  function entry(
+    previousStatus: HistoryEntry["previousStatus"],
+    nextStatus: HistoryEntry["nextStatus"],
+  ): HistoryEntry {
+    return {
+      previousStatus,
+      nextStatus,
+      actorId: FINANCE_ID,
+      occurredAt: new Date(),
+      reason: null,
+    };
+  }
+
+  it("is true when the approval is newer than the last draft", () => {
+    expect(
+      isFinanceApproved(
+        orderState({
+          statusHistory: [
+            entry("DRAFT", "AWAITING_FINANCE"),
+            entry("AWAITING_FINANCE", "APPROVED"),
+          ],
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("is false when a return to DRAFT is newer than the approval", () => {
+    expect(
+      isFinanceApproved(
+        orderState({
+          statusHistory: [
+            entry("AWAITING_FINANCE", "APPROVED"),
+            entry("APPROVED", "SENDING"),
+            entry("SENDING", "DRAFT"),
+          ],
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it("is false without any approval", () => {
+    expect(isFinanceApproved(orderState())).toBe(false);
+  });
+
+  it("is kept across APPROVED, SENDING and SEND_ERROR", () => {
+    expect(
+      isFinanceApproved(
+        orderState({
+          statusHistory: [
+            entry("AWAITING_FINANCE", "APPROVED"),
+            entry("APPROVED", "SENDING"),
+            entry("SENDING", "SEND_ERROR"),
+          ],
+        }),
+      ),
+    ).toBe(true);
+  });
 });

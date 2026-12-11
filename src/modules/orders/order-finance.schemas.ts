@@ -9,6 +9,7 @@ const financeText = z.string().trim().min(1).max(MAX_FINANCE_TEXT);
 export const forwardBodySchema = z.strictObject({
   draftRevision: z.string().min(1),
   justification: financeText,
+  priceConfirmationId: z.string().min(1).optional(),
 });
 
 export const rejectBodySchema = z.strictObject({

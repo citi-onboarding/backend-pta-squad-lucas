@@ -37,9 +37,9 @@
 ## 7. PR review fixes (correcao-pr, 11/12)
 
 - [x] 7.1 Update the spec and design (D10 to D12)
-- [ ] 7.2 Red: forward with pending price review (missing, different, matching confirmation), forward of a draft failing the item checks, stored block replaced under the lock
-- [ ] 7.3 Red: approval voided by a return to `DRAFT`; unit tests of the approval rule (approved after the last draft, voided by a later draft, kept across `SEND_ERROR`)
-- [ ] 7.4 Red: `FINANCE` on `POST` and `GET /:id/send` of an approved order answers `403` with no ERP request
-- [ ] 7.5 Red: OpenAPI test for the four finance paths
-- [ ] 7.6 Green: forward body, checks and lock; OpenAPI import; regenerate `openapi.json`
+- [x] 7.2 Red: forward with pending price review (missing, different, matching confirmation), forward of a draft failing the item checks, stored block replaced under the lock
+- [x] 7.3 Red: approval voided by a return to `DRAFT`; unit tests of the approval rule (approved after the last draft, voided by a later draft, kept across `SEND_ERROR`)
+- [x] 7.4 Red: `FINANCE` on `POST` and `GET /:id/send` of an approved order answers `403` with no ERP request
+- [x] 7.5 Red: OpenAPI test for the four finance paths
+- [x] 7.6 Green: forward body, checks and lock; OpenAPI import; regenerate `openapi.json`
 - [ ] 7.7 Refactor if needed, then run the gates and update the change document (ADR-0022, gate numbers)

@@ -16,6 +16,7 @@ import {
   productSearchQuerySchema,
   replaceItemsBodySchema,
 } from "./orders.schemas.js";
+import "./order-finance.openapi.js";
 import "./order-send.openapi.js";
 import "./order-tracking.openapi.js";
 

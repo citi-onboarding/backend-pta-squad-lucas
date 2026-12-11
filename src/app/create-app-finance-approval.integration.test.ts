@@ -630,3 +630,219 @@ describe("tracked order detail", () => {
     });
   });
 });
+
+// The ERP prices moved: the draft already holds the new price and waits for the
+// seller's confirmation, as the send flow leaves it.
+const NEW_PRICE_CENTS = 11_000;
+const CONFIRMATION_ID = "confirmation-for-the-new-prices";
+
+async function arrangeRepriced() {
+  const arranged = await arrangeBlocked();
+  const item = await testDatabase.database.orderItem.findFirstOrThrow({
+    where: { orderId: arranged.order.id },
+  });
+  erp.state.products.set(
+    (
+      await testDatabase.database.product.findUniqueOrThrow({
+        where: { id: item.productId },
+      })
+    ).erpId,
+    { price: NEW_PRICE_CENTS, active: true },
+  );
+  await testDatabase.database.orderItem.update({
+    where: { id: item.id },
+    data: {
+      unitPriceCents: NEW_PRICE_CENTS,
+      subtotalCents: 2 * NEW_PRICE_CENTS,
+    },
+  });
+  await testDatabase.database.order.update({
+    where: { id: arranged.order.id },
+    data: {
+      totalCents: 2 * NEW_PRICE_CENTS,
+      priceReview: {
+        confirmationId: CONFIRMATION_ID,
+        items: [
+          {
+            productId: item.productId,
+            oldUnitPriceCents: UNIT_PRICE_CENTS,
+            newUnitPriceCents: NEW_PRICE_CENTS,
+          },
+        ],
+      },
+    },
+  });
+  return arranged;
+}
+
+// Raw JSON, so the body may carry fields the current types do not know yet.
+async function forwardWith(actor: Actor, orderId: string, extra: object) {
+  return request(app)
+    .post(`${ORDERS}/${orderId}/forward`)
+    .set("Authorization", actor.authorization)
+    .send({
+      draftRevision: await revisionOf(actor, orderId),
+      justification: "Customer pays on Friday",
+      ...extra,
+    });
+}
+
+async function reviewOf(orderId: string) {
+  return (
+    await testDatabase.database.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: { priceReview: true, status: true },
+    })
+  ).priceReview;
+}
+
+describe("forward with the submission checks", () => {
+  it.each([
+    ["no price confirmation", {}],
+    ["a different price confirmation", { priceConfirmationId: "another" }],
+  ])("refuses a repriced draft with %s", async (_name, extra) => {
+    const { seller, order } = await arrangeRepriced();
+
+    expectProblem(
+      await forwardWith(seller, order.id, extra),
+      409,
+      "order-price-changed",
+    );
+    await expect(statusOf(order.id)).resolves.toMatchObject({
+      status: "DRAFT",
+    });
+    await expect(reviewOf(order.id)).resolves.not.toBeNull();
+  });
+
+  it("confirms the new prices at the forward and sends them once after the approval", async () => {
+    const { seller, order } = await arrangeRepriced();
+    const finance = await createUser("FINANCE");
+
+    const forwarded = await forwardWith(seller, order.id, {
+      priceConfirmationId: CONFIRMATION_ID,
+    });
+
+    expect(forwarded.status).toBe(200);
+    expect(forwarded.body).toMatchObject({ status: "AWAITING_FINANCE" });
+    await expect(reviewOf(order.id)).resolves.toBeNull();
+
+    const approved = await approve(finance, order.id);
+
+    expect(approved.status).toBe(200);
+    expect(approved.body).toMatchObject({ status: "SENT_TO_ERP" });
+    expect(erp.state.posts).toHaveLength(1);
+    expect(erp.state.orders).toHaveLength(1);
+    expect(erp.state.orders[0]?.itens[0]?.precoUnitarioCentavos).toBe(
+      NEW_PRICE_CENTS,
+    );
+  });
+
+  it.each([
+    [
+      "without items",
+      async (orderId: string) => {
+        await testDatabase.database.orderItem.deleteMany({
+          where: { orderId },
+        });
+      },
+    ],
+    [
+      "with a quantity above the submission range",
+      async (orderId: string) => {
+        await testDatabase.database.orderItem.updateMany({
+          where: { orderId },
+          data: { quantity: 10_000 },
+        });
+      },
+    ],
+  ])("refuses a blocked draft %s", async (_name, damage) => {
+    const { seller, order } = await arrangeBlocked();
+    await damage(order.id);
+
+    expectProblem(
+      await forward(seller, order.id),
+      409,
+      "order-not-forwardable",
+    );
+    await expect(statusOf(order.id)).resolves.toMatchObject({
+      status: "DRAFT",
+    });
+  });
+});
+
+describe("approval voided by a return to draft", () => {
+  it("refuses the repriced draft when the credit is still insufficient", async () => {
+    const { seller, order, finance } = await arrangeWaiting();
+    // The ERP price rises before the approval is submitted.
+    const item = await testDatabase.database.orderItem.findFirstOrThrow({
+      where: { orderId: order.id },
+      include: { product: true },
+    });
+    erp.state.products.set(item.product.erpId, {
+      price: NEW_PRICE_CENTS,
+      active: true,
+    });
+
+    const approved = await approve(finance, order.id);
+    expect(approved.status).toBe(200);
+    expect(approved.body).toMatchObject({ status: "DRAFT" });
+    const review = (
+      (await readSendStatus(seller, order.id)).body as {
+        priceChange: { confirmationId: string } | null;
+      }
+    ).priceChange;
+    expect(review).not.toBeNull();
+
+    const resent = await send(seller, order.id, {
+      draftRevision: await revisionOf(seller, order.id),
+      priceConfirmationId: review?.confirmationId,
+    });
+
+    expectProblem(resent, 409, "order-credit-blocked");
+    expect(resent.body).toMatchObject({
+      creditDecision: { kind: "insufficient-credit" },
+    });
+    await expect(statusOf(order.id)).resolves.toMatchObject({
+      status: "DRAFT",
+    });
+    expect(erp.state.posts).toHaveLength(0);
+  });
+});
+
+function readSendStatus(actor: Actor, orderId: string) {
+  return request(app)
+    .get(`${ORDERS}/${orderId}/send`)
+    .set("Authorization", actor.authorization);
+}
+
+describe("finance on the seller send route", () => {
+  async function arrangeApprovedWithError() {
+    const arranged = await arrangeWaiting();
+    erp.state.postMode = "unavailable-503";
+    const approved = await approve(arranged.finance, arranged.order.id);
+    expect(approved.body).toMatchObject({ status: "SEND_ERROR" });
+    erp.state.postMode = "accept";
+    return arranged;
+  }
+
+  it("refuses finance sending an approved order", async () => {
+    const { finance, order } = await arrangeApprovedWithError();
+    const postsBefore = erp.state.posts.length;
+
+    expectProblem(await send(finance, order.id, {}), 403);
+
+    expect(erp.state.posts).toHaveLength(postsBefore);
+    await expect(statusOf(order.id)).resolves.toMatchObject({
+      status: "SEND_ERROR",
+    });
+  });
+
+  it("refuses finance reading the send status of an approved order", async () => {
+    const { finance, order } = await arrangeApprovedWithError();
+    const postsBefore = erp.state.posts.length;
+
+    expectProblem(await readSendStatus(finance, order.id), 403);
+
+    expect(erp.state.posts).toHaveLength(postsBefore);
+  });
+});

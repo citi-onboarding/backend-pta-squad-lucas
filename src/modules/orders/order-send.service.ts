@@ -261,7 +261,7 @@ export function transition(
   };
 }
 
-function localViolations(items: SendItem[]): Violation[] {
+export function localViolations(items: SendItem[]): Violation[] {
   if (items.length === 0) {
     return [{ code: "empty", productId: null }];
   }
