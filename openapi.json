@@ -606,6 +606,14 @@
               "calculatedAt"
             ],
             "additionalProperties": false
+          },
+          "erpRefreshedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When this customer's ERP data shown here was read, by the last refresh or synchronization (UTC). Null when it was never read with a recorded time."
           }
         },
         "required": [
@@ -622,7 +630,8 @@
           "credit",
           "overdueReceivables",
           "newOrder",
-          "risk"
+          "risk",
+          "erpRefreshedAt"
         ],
         "additionalProperties": false
       },
@@ -731,6 +740,151 @@
           "changePct",
           "bySeller",
           "byState"
+        ],
+        "additionalProperties": false
+      },
+      "MonthlyRevenueResponse": {
+        "type": "object",
+        "properties": {
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "totalCents": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "month",
+                "totalCents"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "months"
+        ],
+        "additionalProperties": false
+      },
+      "MonthlyRevenueDetail": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "totalCents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "previousYearTotalCents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "changePct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "bySeller": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sellerId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sellerName": {
+                  "type": "string"
+                },
+                "revenueCents": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sharePct": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "sellerId",
+                "sellerName",
+                "revenueCents",
+                "sharePct"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "categoryBreakdown": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "HISTORICAL_ORDER_ITEMS",
+                  "PORTAL_ORDER_ITEMS"
+                ]
+              },
+              "coverage": {
+                "type": "string",
+                "enum": [
+                  "AVAILABLE",
+                  "PARTIAL",
+                  "UNAVAILABLE"
+                ]
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "category": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "amountCents": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "category",
+                    "amountCents"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "source",
+              "coverage",
+              "items"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "month",
+          "totalCents",
+          "previousYearTotalCents",
+          "changePct",
+          "bySeller",
+          "categoryBreakdown"
         ],
         "additionalProperties": false
       },
@@ -3397,6 +3551,14 @@
                         "calculatedAt"
                       ],
                       "additionalProperties": false
+                    },
+                    "erpRefreshedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "When this customer's ERP data shown here was read, by the last refresh or synchronization (UTC). Null when it was never read with a recorded time."
                     }
                   },
                   "required": [
@@ -3413,7 +3575,8 @@
                     "credit",
                     "overdueReceivables",
                     "newOrder",
-                    "risk"
+                    "risk",
+                    "erpRefreshedAt"
                   ],
                   "additionalProperties": false
                 }
@@ -3463,6 +3626,301 @@
         }
       }
     },
+    "/api/v1/customers/{id}/refresh": {
+      "post": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Read one customer and its receivables from the ERP now",
+        "description": "Takes no body. Reads the customer's registration and every receivable of it from the ERP, stores them in one transaction and answers the card with the available credit recomputed. A refresh of the same customer already in progress is joined instead of starting another ERP read. When the ERP fails nothing is written.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card built from the stored data after the refresh, with the time the ERP data was read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "erpId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "cnpj": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "segment": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ACTIVE",
+                        "BLOCKED",
+                        "INACTIVE",
+                        "PROSPECT"
+                      ]
+                    },
+                    "seller": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "erpSellerName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "credit": {
+                      "type": "object",
+                      "properties": {
+                        "limitCents": {
+                          "type": "integer"
+                        },
+                        "openCents": {
+                          "type": "integer"
+                        },
+                        "overdueCents": {
+                          "type": "integer"
+                        },
+                        "availableCents": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "limitCents",
+                        "openCents",
+                        "overdueCents",
+                        "availableCents"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "overdueReceivables": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "erpId": {
+                            "type": "integer"
+                          },
+                          "installment": {
+                            "type": "string"
+                          },
+                          "amountCents": {
+                            "type": "integer"
+                          },
+                          "dueDate": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "daysOverdue": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0
+                          }
+                        },
+                        "required": [
+                          "erpId",
+                          "installment",
+                          "amountCents",
+                          "dueDate",
+                          "daysOverdue"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "newOrder": {
+                      "type": "object",
+                      "properties": {
+                        "allowed": {
+                          "type": "boolean"
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "customer-not-active",
+                            "role-cannot-order",
+                            null
+                          ]
+                        }
+                      },
+                      "required": [
+                        "allowed",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "risk": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "band": {
+                          "type": "string",
+                          "enum": [
+                            "HIGH",
+                            "MEDIUM",
+                            "LOW"
+                          ]
+                        },
+                        "mainReason": {
+                          "type": "string"
+                        },
+                        "calculatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "band",
+                        "mainReason",
+                        "calculatedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "erpRefreshedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "When this customer's ERP data shown here was read, by the last refresh or synchronization (UTC). Null when it was never read with a recorded time."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "erpId",
+                    "name",
+                    "cnpj",
+                    "city",
+                    "state",
+                    "segment",
+                    "status",
+                    "seller",
+                    "erpSellerName",
+                    "credit",
+                    "overdueReceivables",
+                    "newOrder",
+                    "risk",
+                    "erpRefreshedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid customer ID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Seller, manager or finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The customer is missing or outside the caller's portfolio, also when the refresh moved it to another seller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The ERP answered data that cannot be used; nothing was written",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The ERP did not answer, or kept answering a rate limit or a server error; nothing was written",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/customers": {
       "get": {
         "tags": [
@@ -3483,17 +3941,17 @@
               "type": "string",
               "maxLength": 100,
               "default": "",
-              "description": "Search text. Matches a customer whose name contains it, whose customer code starts with it (any case), or, when it is made only of digits and the CNPJ punctuation . / - and spaces, whose CNPJ digits start with its digits (at least 2). Empty lists the portfolio."
+              "description": "Search text. Matches a customer whose name contains it, whose customer code starts with it (any case), or, when it is made only of digits and the CNPJ punctuation . / - and spaces, whose CNPJ digits start with its digits (at least 1). Empty lists the portfolio."
             },
             "required": false,
-            "description": "Search text. Matches a customer whose name contains it, whose customer code starts with it (any case), or, when it is made only of digits and the CNPJ punctuation . / - and spaces, whose CNPJ digits start with its digits (at least 2). Empty lists the portfolio.",
+            "description": "Search text. Matches a customer whose name contains it, whose customer code starts with it (any case), or, when it is made only of digits and the CNPJ punctuation . / - and spaces, whose CNPJ digits start with its digits (at least 1). Empty lists the portfolio.",
             "name": "q",
             "in": "query"
           }
         ],
         "responses": {
           "200": {
-            "description": "Customers of the caller's portfolio, ordered by name and customer code: at most 100 for an empty q, at most 20 for a search, and none for a q shorter than 2 characters",
+            "description": "Customers of the caller's portfolio, ordered by name and customer code: at most 100 for an empty q (a missing q is empty), and at most 20 for a search",
             "content": {
               "application/json": {
                 "schema": {
@@ -3755,6 +4213,262 @@
           },
           "400": {
             "description": "Invalid query parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manager or finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/monthly-revenue": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "List monthly commercial revenue from January 2025 through the current month in Recife",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chronological monthly revenue in cents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "months": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "month": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                          },
+                          "totalCents": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "month",
+                          "totalCents"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "months"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Manager or finance role is required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/monthly-revenue/{month}": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Read a month's revenue by seller and recorded order amounts by product category",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "required": true,
+            "name": "month",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Monthly seller revenue and the available order-item category amounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                    },
+                    "totalCents": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "previousYearTotalCents": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "changePct": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "bySeller": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sellerId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "sellerName": {
+                            "type": "string"
+                          },
+                          "revenueCents": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "sharePct": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "sellerId",
+                          "sellerName",
+                          "revenueCents",
+                          "sharePct"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "categoryBreakdown": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "HISTORICAL_ORDER_ITEMS",
+                            "PORTAL_ORDER_ITEMS"
+                          ]
+                        },
+                        "coverage": {
+                          "type": "string",
+                          "enum": [
+                            "AVAILABLE",
+                            "PARTIAL",
+                            "UNAVAILABLE"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "category": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "amountCents": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "category",
+                              "amountCents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "coverage",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "totalCents",
+                    "previousYearTotalCents",
+                    "changePct",
+                    "bySeller",
+                    "categoryBreakdown"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid month format or month outside the revenue series",
             "content": {
               "application/problem+json": {
                 "schema": {

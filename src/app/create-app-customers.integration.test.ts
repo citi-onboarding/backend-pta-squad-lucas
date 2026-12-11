@@ -472,12 +472,23 @@ describe("customer search criteria", () => {
     await expectFound("557", [match]);
   });
 
-  it("does not search a CNPJ with fewer than 2 digits", async () => {
-    await createSearchable({ name: "Alfa", cnpj: "55794120000100" });
+  it("searches the start of a CNPJ with a single digit", async () => {
+    const match = await createSearchable({ cnpj: "55794120000100" });
+    await createSearchable({ cnpj: "66794120000100" });
 
-    await expectFound("5.", []);
-    await expectFound(" 5/", []);
+    await expectFound("5", [match]);
+    await expectFound("5.", [match]);
+    await expectFound(" 5/", [match]);
   });
+
+  it.each([".", "/", "-"])(
+    "does not compare the text %j, which has no digit, with CNPJs",
+    async (q) => {
+      await createSearchable({ name: "Alfa", cnpj: "55794120000100" });
+
+      await expectFound(q, []);
+    },
+  );
 
   it.each(["C009", "c009", "Loja 55", "55a"])(
     "does not turn the text %j into digits to compare with CNPJs",
@@ -548,6 +559,7 @@ describe("customer search criteria", () => {
     ["missing", {}],
     ["empty", { q: "" }],
     ["blank", { q: "   " }],
+    ["a single space", { q: " " }],
   ] as [string, Record<string, string>][])(
     "lists the customers by name for a %s query",
     async (_label, query) => {
@@ -561,14 +573,65 @@ describe("customer search criteria", () => {
     },
   );
 
-  it("returns an empty list for a one-character query", async () => {
-    await createSearchable({ name: "Alfa" });
+  it.each(["a", "A"])(
+    "searches a one-letter query %j by name and by the start of the code",
+    async (q) => {
+      const byName = await createSearchable({ name: "Maracatu", erpId: "X1" });
+      const byCode = await createSearchable({ name: "Beto", erpId: "A100" });
+      await createSearchable({ name: "Eloi", erpId: "X2" });
 
-    const response = await searchAsManager({ q: "a" });
+      // Ordered by name: Beto, Maracatu.
+      await expectFound(q, [byCode, byName]);
+    },
+  );
 
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({ customers: [] });
+  it("searches a one-digit query by name, by code and by CNPJ", async () => {
+    const byName = await createSearchable({
+      name: "Loja 5",
+      erpId: "A1",
+      cnpj: "11111111111111",
+    });
+    const byCode = await createSearchable({
+      name: "Beta",
+      erpId: "5X",
+      cnpj: "22222222222222",
+    });
+    const byCnpj = await createSearchable({
+      name: "Gama",
+      erpId: "G1",
+      cnpj: "55794120000100",
+    });
+    await createSearchable({ name: "Delta", erpId: "D1" });
+
+    // Ordered by name: Beta, Gama, Loja 5.
+    await expectFound("5", [byCode, byCnpj, byName]);
   });
+
+  it("lists the scope for a query that is a single space", async () => {
+    const beta = await createSearchable({ name: "Beta" });
+    const alfa = await createSearchable({ name: "Alfa" });
+
+    await expectFound(" ", [alfa, beta]);
+  });
+
+  it.each([
+    ["%", "100% Ferro", "%X1"],
+    ["_", "Beta_Cia", "_X1"],
+    ["\\", "Delta\\Sul", "\\X1"],
+  ])(
+    "finds the one-character query %j only by that character",
+    async (q, nameWithIt, codeWithIt) => {
+      const byName = await createSearchable({ name: nameWithIt, erpId: "N1" });
+      const byCode = await createSearchable({
+        name: "Omega",
+        erpId: codeWithIt,
+      });
+      await createSearchable({ name: "Alfa", erpId: "D1" });
+
+      // Ordered by name: the name with the character, then Omega.
+      await expectFound(q, [byName, byCode]);
+    },
+  );
 
   it("rejects a query longer than 100 characters", async () => {
     const response = await searchAsManager({ q: "a".repeat(101) });
@@ -669,8 +732,8 @@ describe("customer search criteria", () => {
     ]);
   });
 
-  // %, _ and \ are plain text, not pattern characters. One character is below
-  // the minimum query length, so each query carries its neighbours.
+  // %, _ and \ are plain text, not pattern characters. A query of one of them
+  // alone is tested apart; the ones below carry their neighbours.
   it("does not list every customer for a percent query", async () => {
     await createSearchable({ name: "Alfa" });
     await createSearchable({ name: "100% Ferro" });
@@ -971,6 +1034,7 @@ describe("customer card content", () => {
     overdueReceivables: [],
     newOrder: { allowed: true, reason: null },
     risk: null,
+    erpRefreshedAt: null,
   };
 
   it("carries the identity and the portfolio seller of a linked customer", async () => {

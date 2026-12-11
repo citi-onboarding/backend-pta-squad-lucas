@@ -46,6 +46,7 @@ export type CustomerMinAggregateOutputType = {
   creditLimitCents: number | null
   erpSellerName: string | null
   sellerId: string | null
+  erpRefreshedAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -62,6 +63,7 @@ export type CustomerMaxAggregateOutputType = {
   creditLimitCents: number | null
   erpSellerName: string | null
   sellerId: string | null
+  erpRefreshedAt: Date | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -78,6 +80,7 @@ export type CustomerCountAggregateOutputType = {
   creditLimitCents: number
   erpSellerName: number
   sellerId: number
+  erpRefreshedAt: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -104,6 +107,7 @@ export type CustomerMinAggregateInputType = {
   creditLimitCents?: true
   erpSellerName?: true
   sellerId?: true
+  erpRefreshedAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -120,6 +124,7 @@ export type CustomerMaxAggregateInputType = {
   creditLimitCents?: true
   erpSellerName?: true
   sellerId?: true
+  erpRefreshedAt?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -136,6 +141,7 @@ export type CustomerCountAggregateInputType = {
   creditLimitCents?: true
   erpSellerName?: true
   sellerId?: true
+  erpRefreshedAt?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -239,6 +245,7 @@ export type CustomerGroupByOutputType = {
   creditLimitCents: number
   erpSellerName: string | null
   sellerId: string | null
+  erpRefreshedAt: Date | null
   createdAt: Date
   updatedAt: Date
   _count: CustomerCountAggregateOutputType | null
@@ -278,6 +285,7 @@ export type CustomerWhereInput = {
   creditLimitCents?: Prisma.IntFilter<"Customer"> | number
   erpSellerName?: Prisma.StringNullableFilter<"Customer"> | string | null
   sellerId?: Prisma.StringNullableFilter<"Customer"> | string | null
+  erpRefreshedAt?: Prisma.DateTimeNullableFilter<"Customer"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"Customer"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Customer"> | Date | string
   seller?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
@@ -299,6 +307,7 @@ export type CustomerOrderByWithRelationInput = {
   creditLimitCents?: Prisma.SortOrder
   erpSellerName?: Prisma.SortOrderInput | Prisma.SortOrder
   sellerId?: Prisma.SortOrderInput | Prisma.SortOrder
+  erpRefreshedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   seller?: Prisma.UserOrderByWithRelationInput
@@ -323,6 +332,7 @@ export type CustomerWhereUniqueInput = Prisma.AtLeast<{
   creditLimitCents?: Prisma.IntFilter<"Customer"> | number
   erpSellerName?: Prisma.StringNullableFilter<"Customer"> | string | null
   sellerId?: Prisma.StringNullableFilter<"Customer"> | string | null
+  erpRefreshedAt?: Prisma.DateTimeNullableFilter<"Customer"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"Customer"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Customer"> | Date | string
   seller?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
@@ -344,6 +354,7 @@ export type CustomerOrderByWithAggregationInput = {
   creditLimitCents?: Prisma.SortOrder
   erpSellerName?: Prisma.SortOrderInput | Prisma.SortOrder
   sellerId?: Prisma.SortOrderInput | Prisma.SortOrder
+  erpRefreshedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.CustomerCountOrderByAggregateInput
@@ -368,6 +379,7 @@ export type CustomerScalarWhereWithAggregatesInput = {
   creditLimitCents?: Prisma.IntWithAggregatesFilter<"Customer"> | number
   erpSellerName?: Prisma.StringNullableWithAggregatesFilter<"Customer"> | string | null
   sellerId?: Prisma.StringNullableWithAggregatesFilter<"Customer"> | string | null
+  erpRefreshedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"Customer"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Customer"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Customer"> | Date | string
 }
@@ -383,6 +395,7 @@ export type CustomerCreateInput = {
   status: $Enums.CustomerStatus
   creditLimitCents: number
   erpSellerName?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   seller?: Prisma.UserCreateNestedOneWithoutCustomersInput
@@ -404,6 +417,7 @@ export type CustomerUncheckedCreateInput = {
   creditLimitCents: number
   erpSellerName?: string | null
   sellerId?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   receivables?: Prisma.ReceivableUncheckedCreateNestedManyWithoutCustomerInput
@@ -423,6 +437,7 @@ export type CustomerUpdateInput = {
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   seller?: Prisma.UserUpdateOneWithoutCustomersNestedInput
@@ -444,6 +459,7 @@ export type CustomerUncheckedUpdateInput = {
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sellerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   receivables?: Prisma.ReceivableUncheckedUpdateManyWithoutCustomerNestedInput
@@ -464,6 +480,7 @@ export type CustomerCreateManyInput = {
   creditLimitCents: number
   erpSellerName?: string | null
   sellerId?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -479,6 +496,7 @@ export type CustomerUpdateManyMutationInput = {
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -495,6 +513,7 @@ export type CustomerUncheckedUpdateManyInput = {
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sellerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -521,6 +540,7 @@ export type CustomerCountOrderByAggregateInput = {
   creditLimitCents?: Prisma.SortOrder
   erpSellerName?: Prisma.SortOrder
   sellerId?: Prisma.SortOrder
+  erpRefreshedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -541,6 +561,7 @@ export type CustomerMaxOrderByAggregateInput = {
   creditLimitCents?: Prisma.SortOrder
   erpSellerName?: Prisma.SortOrder
   sellerId?: Prisma.SortOrder
+  erpRefreshedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -557,6 +578,7 @@ export type CustomerMinOrderByAggregateInput = {
   creditLimitCents?: Prisma.SortOrder
   erpSellerName?: Prisma.SortOrder
   sellerId?: Prisma.SortOrder
+  erpRefreshedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -691,6 +713,7 @@ export type CustomerCreateWithoutSellerInput = {
   status: $Enums.CustomerStatus
   creditLimitCents: number
   erpSellerName?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   receivables?: Prisma.ReceivableCreateNestedManyWithoutCustomerInput
@@ -710,6 +733,7 @@ export type CustomerUncheckedCreateWithoutSellerInput = {
   status: $Enums.CustomerStatus
   creditLimitCents: number
   erpSellerName?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   receivables?: Prisma.ReceivableUncheckedCreateNestedManyWithoutCustomerInput
@@ -759,6 +783,7 @@ export type CustomerScalarWhereInput = {
   creditLimitCents?: Prisma.IntFilter<"Customer"> | number
   erpSellerName?: Prisma.StringNullableFilter<"Customer"> | string | null
   sellerId?: Prisma.StringNullableFilter<"Customer"> | string | null
+  erpRefreshedAt?: Prisma.DateTimeNullableFilter<"Customer"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"Customer"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Customer"> | Date | string
 }
@@ -774,6 +799,7 @@ export type CustomerCreateWithoutReceivablesInput = {
   status: $Enums.CustomerStatus
   creditLimitCents: number
   erpSellerName?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   seller?: Prisma.UserCreateNestedOneWithoutCustomersInput
@@ -794,6 +820,7 @@ export type CustomerUncheckedCreateWithoutReceivablesInput = {
   creditLimitCents: number
   erpSellerName?: string | null
   sellerId?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   orders?: Prisma.OrderUncheckedCreateNestedManyWithoutCustomerInput
@@ -828,6 +855,7 @@ export type CustomerUpdateWithoutReceivablesInput = {
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   seller?: Prisma.UserUpdateOneWithoutCustomersNestedInput
@@ -848,6 +876,7 @@ export type CustomerUncheckedUpdateWithoutReceivablesInput = {
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sellerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   orders?: Prisma.OrderUncheckedUpdateManyWithoutCustomerNestedInput
@@ -866,6 +895,7 @@ export type CustomerCreateWithoutOrdersInput = {
   status: $Enums.CustomerStatus
   creditLimitCents: number
   erpSellerName?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   seller?: Prisma.UserCreateNestedOneWithoutCustomersInput
@@ -886,6 +916,7 @@ export type CustomerUncheckedCreateWithoutOrdersInput = {
   creditLimitCents: number
   erpSellerName?: string | null
   sellerId?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   receivables?: Prisma.ReceivableUncheckedCreateNestedManyWithoutCustomerInput
@@ -920,6 +951,7 @@ export type CustomerUpdateWithoutOrdersInput = {
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   seller?: Prisma.UserUpdateOneWithoutCustomersNestedInput
@@ -940,6 +972,7 @@ export type CustomerUncheckedUpdateWithoutOrdersInput = {
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sellerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   receivables?: Prisma.ReceivableUncheckedUpdateManyWithoutCustomerNestedInput
@@ -958,6 +991,7 @@ export type CustomerCreateWithoutContractsInput = {
   status: $Enums.CustomerStatus
   creditLimitCents: number
   erpSellerName?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   seller?: Prisma.UserCreateNestedOneWithoutCustomersInput
@@ -978,6 +1012,7 @@ export type CustomerUncheckedCreateWithoutContractsInput = {
   creditLimitCents: number
   erpSellerName?: string | null
   sellerId?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   receivables?: Prisma.ReceivableUncheckedCreateNestedManyWithoutCustomerInput
@@ -1012,6 +1047,7 @@ export type CustomerUpdateWithoutContractsInput = {
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   seller?: Prisma.UserUpdateOneWithoutCustomersNestedInput
@@ -1032,6 +1068,7 @@ export type CustomerUncheckedUpdateWithoutContractsInput = {
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sellerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   receivables?: Prisma.ReceivableUncheckedUpdateManyWithoutCustomerNestedInput
@@ -1050,6 +1087,7 @@ export type CustomerCreateWithoutChurnContactsInput = {
   status: $Enums.CustomerStatus
   creditLimitCents: number
   erpSellerName?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   seller?: Prisma.UserCreateNestedOneWithoutCustomersInput
@@ -1070,6 +1108,7 @@ export type CustomerUncheckedCreateWithoutChurnContactsInput = {
   creditLimitCents: number
   erpSellerName?: string | null
   sellerId?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
   receivables?: Prisma.ReceivableUncheckedCreateNestedManyWithoutCustomerInput
@@ -1104,6 +1143,7 @@ export type CustomerUpdateWithoutChurnContactsInput = {
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   seller?: Prisma.UserUpdateOneWithoutCustomersNestedInput
@@ -1124,6 +1164,7 @@ export type CustomerUncheckedUpdateWithoutChurnContactsInput = {
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sellerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   receivables?: Prisma.ReceivableUncheckedUpdateManyWithoutCustomerNestedInput
@@ -1142,6 +1183,7 @@ export type CustomerCreateManySellerInput = {
   status: $Enums.CustomerStatus
   creditLimitCents: number
   erpSellerName?: string | null
+  erpRefreshedAt?: Date | string | null
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -1157,6 +1199,7 @@ export type CustomerUpdateWithoutSellerInput = {
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   receivables?: Prisma.ReceivableUpdateManyWithoutCustomerNestedInput
@@ -1176,6 +1219,7 @@ export type CustomerUncheckedUpdateWithoutSellerInput = {
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   receivables?: Prisma.ReceivableUncheckedUpdateManyWithoutCustomerNestedInput
@@ -1195,6 +1239,7 @@ export type CustomerUncheckedUpdateManyWithoutSellerInput = {
   status?: Prisma.EnumCustomerStatusFieldUpdateOperationsInput | $Enums.CustomerStatus
   creditLimitCents?: Prisma.IntFieldUpdateOperationsInput | number
   erpSellerName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  erpRefreshedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -1269,6 +1314,7 @@ export type CustomerSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   creditLimitCents?: boolean
   erpSellerName?: boolean
   sellerId?: boolean
+  erpRefreshedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   seller?: boolean | Prisma.Customer$sellerArgs<ExtArgs>
@@ -1291,6 +1337,7 @@ export type CustomerSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   creditLimitCents?: boolean
   erpSellerName?: boolean
   sellerId?: boolean
+  erpRefreshedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   seller?: boolean | Prisma.Customer$sellerArgs<ExtArgs>
@@ -1308,6 +1355,7 @@ export type CustomerSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   creditLimitCents?: boolean
   erpSellerName?: boolean
   sellerId?: boolean
+  erpRefreshedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   seller?: boolean | Prisma.Customer$sellerArgs<ExtArgs>
@@ -1325,11 +1373,12 @@ export type CustomerSelectScalar = {
   creditLimitCents?: boolean
   erpSellerName?: boolean
   sellerId?: boolean
+  erpRefreshedAt?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type CustomerOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "erpId" | "name" | "cnpj" | "city" | "state" | "segment" | "status" | "creditLimitCents" | "erpSellerName" | "sellerId" | "createdAt" | "updatedAt", ExtArgs["result"]["customer"]>
+export type CustomerOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "erpId" | "name" | "cnpj" | "city" | "state" | "segment" | "status" | "creditLimitCents" | "erpSellerName" | "sellerId" | "erpRefreshedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["customer"]>
 export type CustomerInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   seller?: boolean | Prisma.Customer$sellerArgs<ExtArgs>
   receivables?: boolean | Prisma.Customer$receivablesArgs<ExtArgs>
@@ -1366,6 +1415,7 @@ export type $CustomerPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     creditLimitCents: number
     erpSellerName: string | null
     sellerId: string | null
+    erpRefreshedAt: Date | null
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["customer"]>
@@ -1807,6 +1857,7 @@ export interface CustomerFieldRefs {
   readonly creditLimitCents: Prisma.FieldRef<"Customer", 'Int'>
   readonly erpSellerName: Prisma.FieldRef<"Customer", 'String'>
   readonly sellerId: Prisma.FieldRef<"Customer", 'String'>
+  readonly erpRefreshedAt: Prisma.FieldRef<"Customer", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"Customer", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Customer", 'DateTime'>
 }

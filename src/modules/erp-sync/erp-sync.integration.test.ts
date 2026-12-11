@@ -243,3 +243,88 @@ describe("erp sync with PostgreSQL", () => {
     expect(next.result).toBe("SUCCESS");
   });
 });
+
+// Change s3-09-customer-refresh: the synchronization records when it read each
+// customer and never replaces data refreshed after it started reading.
+describe("erp sync read time", () => {
+  it("records the time the run started reading on every customer it read, without moving updated_at", async () => {
+    const context = setup();
+    await runToEnd(context);
+    const { database } = testDatabase;
+    const before = await database.customer.findMany({
+      orderBy: { erpId: "asc" },
+    });
+    context.clock.time = Date.parse("2026-11-27T10:30:00.000Z");
+
+    await runToEnd(context);
+
+    const after = await database.customer.findMany({
+      orderBy: { erpId: "asc" },
+    });
+    expect(before.map((row) => row.erpRefreshedAt)).toEqual([
+      new Date("2026-11-27T10:00:00.000Z"),
+      new Date("2026-11-27T10:00:00.000Z"),
+      new Date("2026-11-27T10:00:00.000Z"),
+    ]);
+    expect(after.map((row) => row.erpRefreshedAt)).toEqual([
+      new Date("2026-11-27T10:30:00.000Z"),
+      new Date("2026-11-27T10:30:00.000Z"),
+      new Date("2026-11-27T10:30:00.000Z"),
+    ]);
+    expect(after.map((row) => row.updatedAt)).toEqual(
+      before.map((row) => row.updatedAt),
+    );
+  });
+
+  it("does not record a read time on a customer whose record was rejected", async () => {
+    const context = setup({
+      customers: [erpCustomer(1), erpCustomer(2, { cnpj: "invalid" })],
+      products: [],
+      receivables: [],
+    });
+
+    await runToEnd(context);
+
+    const stored = await testDatabase.database.customer.findMany();
+    expect(stored.map((row) => row.erpId)).toEqual(["C1"]);
+    expect(stored[0]?.erpRefreshedAt).toEqual(
+      new Date("2026-11-27T10:00:00.000Z"),
+    );
+  });
+
+  it("keeps a customer refreshed after the run started reading, with its receivables and read time", async () => {
+    const context = setup();
+    await runToEnd(context);
+    const { database } = testDatabase;
+    const refreshedAt = new Date("2026-11-27T10:40:00.000Z");
+    await database.customer.update({
+      where: { erpId: "C1" },
+      data: { name: "Refreshed name", erpRefreshedAt: refreshedAt },
+    });
+    context.erpState.data.customers[0] = erpCustomer(1, {
+      razaoSocial: "Older sync name",
+    });
+    context.erpState.data.customers[1] = erpCustomer(2, {
+      razaoSocial: "Changed C2",
+    });
+    context.erpState.data.receivables.push(erpReceivable(9, "C1"));
+    context.clock.time = Date.parse("2026-11-27T10:30:00.000Z");
+
+    const run = await runToEnd(context);
+
+    expect(run.result).toBe("SUCCESS");
+    const c1 = await database.customer.findUniqueOrThrow({
+      where: { erpId: "C1" },
+    });
+    expect(c1.name).toBe("Refreshed name");
+    expect(c1.erpRefreshedAt).toEqual(refreshedAt);
+    expect(
+      await database.receivable.findUnique({ where: { erpId: 1_009 } }),
+    ).toBeNull();
+    const c2 = await database.customer.findUniqueOrThrow({
+      where: { erpId: "C2" },
+    });
+    expect(c2.name).toBe("Changed C2");
+    expect(c2.erpRefreshedAt).toEqual(new Date("2026-11-27T10:30:00.000Z"));
+  });
+});
