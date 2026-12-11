@@ -82,6 +82,7 @@ export class PrismaCustomersRepository implements CustomersRepository {
         ...summarySelect,
         erpSellerName: true,
         creditLimitCents: true,
+        erpRefreshedAt: true,
         receivables: unpaidReceivables,
       },
     });

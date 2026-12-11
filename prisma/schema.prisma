@@ -144,6 +144,9 @@ model Customer {
   // Seller text exactly as the ERP sends it; sellerId is filled by matching it.
   erpSellerName    String?        @map("erp_seller_name")
   sellerId         String?        @map("seller_id")
+  // When this customer's ERP data was last read, by a refresh or a
+  // synchronization. Null until the first read after the column was added.
+  erpRefreshedAt   DateTime?      @map("erp_refreshed_at")
   createdAt        DateTime       @default(now()) @map("created_at")
   updatedAt        DateTime       @updatedAt @map("updated_at")
 

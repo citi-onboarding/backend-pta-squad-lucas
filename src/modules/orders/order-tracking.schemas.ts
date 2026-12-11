@@ -5,9 +5,11 @@ import { draftItemSchema } from "./orders.schemas.js";
 
 export const ORDER_PAGE_SIZE = 20;
 
-// Strict: no query parameter can choose the scope (RN-08).
+// Strict: unknown parameters are refused; sellerId narrows within the actor's
+// role scope (RN-08).
 export const orderTrackingQuerySchema = z.strictObject({
   customerId: z.uuid().optional(),
+  sellerId: z.uuid().optional(),
   status: orderStatusSchema.optional(),
   cursor: cursorSchema.optional(),
 });
@@ -18,11 +20,17 @@ export const trackedCustomerSchema = z.strictObject({
   name: z.string(),
 });
 
+export const trackedSellerSchema = z.strictObject({
+  id: z.uuid(),
+  name: z.string(),
+});
+
 export const trackedOrderSummarySchema = z.strictObject({
   id: z.uuid(),
   status: orderStatusSchema,
   createdAt: z.iso.datetime(),
   customer: trackedCustomerSchema,
+  seller: trackedSellerSchema.nullable(),
   totalCents: z.int(),
   erpOrderNumber: z.int().nullable(),
 });

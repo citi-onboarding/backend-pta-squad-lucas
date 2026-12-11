@@ -2,11 +2,19 @@ import { openApiRegistry } from "../../shared/http/openapi.js";
 import { problemContent } from "../../shared/http/problem-openapi.js";
 import {
   dashboardSummaryResponseSchema,
+  monthlyRevenueDetailSchema,
+  monthlyRevenueParamsSchema,
+  monthlyRevenueResponseSchema,
   weeklyRevenueQuerySchema,
   weeklyRevenueResponseSchema,
 } from "./dashboard.schemas.js";
 
 openApiRegistry.register("WeeklyRevenueResponse", weeklyRevenueResponseSchema);
+openApiRegistry.register(
+  "MonthlyRevenueResponse",
+  monthlyRevenueResponseSchema,
+);
+openApiRegistry.register("MonthlyRevenueDetail", monthlyRevenueDetailSchema);
 openApiRegistry.register(
   "DashboardSummaryResponse",
   dashboardSummaryResponseSchema,
@@ -38,6 +46,52 @@ openApiRegistry.registerPath({
       description: "Authentication is required",
       content: problemContent,
     },
+    403: {
+      description: "Manager or finance role is required",
+      content: problemContent,
+    },
+  },
+});
+
+openApiRegistry.registerPath({
+  method: "get",
+  path: "/api/v1/dashboard/monthly-revenue",
+  tags: ["Dashboard"],
+  summary:
+    "List monthly commercial revenue from January 2025 through the current month in Recife",
+  security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  responses: {
+    200: {
+      description: "Chronological monthly revenue in cents",
+      content: { "application/json": { schema: monthlyRevenueResponseSchema } },
+    },
+    401: { description: "Authentication is required", content: problemContent },
+    403: {
+      description: "Manager or finance role is required",
+      content: problemContent,
+    },
+  },
+});
+
+openApiRegistry.registerPath({
+  method: "get",
+  path: "/api/v1/dashboard/monthly-revenue/{month}",
+  tags: ["Dashboard"],
+  summary:
+    "Read a month's revenue by seller and recorded order amounts by product category",
+  security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  request: { params: monthlyRevenueParamsSchema },
+  responses: {
+    200: {
+      description:
+        "Monthly seller revenue and the available order-item category amounts",
+      content: { "application/json": { schema: monthlyRevenueDetailSchema } },
+    },
+    400: {
+      description: "Invalid month format or month outside the revenue series",
+      content: problemContent,
+    },
+    401: { description: "Authentication is required", content: problemContent },
     403: {
       description: "Manager or finance role is required",
       content: problemContent,

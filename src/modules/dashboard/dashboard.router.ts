@@ -5,6 +5,9 @@ import type { ZodType } from "zod";
 import { HttpProblem } from "../../shared/http/problem.js";
 import {
   dashboardSummaryResponseSchema,
+  monthlyRevenueDetailSchema,
+  monthlyRevenueParamsSchema,
+  monthlyRevenueResponseSchema,
   weeklyRevenueQuerySchema,
   weeklyRevenueResponseSchema,
 } from "./dashboard.schemas.js";
@@ -42,6 +45,29 @@ export function createDashboardRouter(
     );
     response.json(serialize(weeklyRevenueResponseSchema, result));
   });
+
+  router.get("/monthly-revenue", accessGuard, async (_request, response) => {
+    response.json(
+      serialize(
+        monthlyRevenueResponseSchema,
+        await service.getMonthlyRevenue(),
+      ),
+    );
+  });
+
+  router.get(
+    "/monthly-revenue/:month",
+    accessGuard,
+    async (request, response) => {
+      const { month } = monthlyRevenueParamsSchema.parse(request.params);
+      response.json(
+        serialize(
+          monthlyRevenueDetailSchema,
+          await service.getMonthlyRevenueDetail(month),
+        ),
+      );
+    },
+  );
 
   router.get("/summary", managerGuard, async (_request, response) => {
     const result = await service.getSummary();

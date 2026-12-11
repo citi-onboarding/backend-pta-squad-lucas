@@ -1,5 +1,5 @@
 ---
-title: ADR-0020
+title: ADR-0021
 status: proposed
 date: 2026-12-10
 owners:
@@ -13,7 +13,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# 0020: The historical load records a per-run file summary and the original row of each issue
+# 0021: The historical load records a per-run file summary and the original row of each issue
 
 ## Context
 

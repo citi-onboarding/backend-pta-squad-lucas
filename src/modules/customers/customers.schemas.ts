@@ -1,7 +1,7 @@
 import { z } from "../../shared/http/openapi-zod.js";
 
 export const SEARCH_RULES = {
-  minQueryLength: 2,
+  minQueryLength: 1,
   maxQueryLength: 100,
   maxResults: 20,
   // The list of an empty text, which has no search to narrow it.
@@ -83,6 +83,12 @@ export const customerCardSchema = z.strictObject({
       calculatedAt: z.iso.datetime(),
     })
     .nullable(),
+  erpRefreshedAt: z.iso
+    .datetime()
+    .nullable()
+    .describe(
+      "When this customer's ERP data shown here was read, by the last refresh or synchronization (UTC). Null when it was never read with a recorded time.",
+    ),
 });
 
 export type CustomerSummary = z.infer<typeof customerSummarySchema>;
