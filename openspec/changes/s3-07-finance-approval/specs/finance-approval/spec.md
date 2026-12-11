@@ -6,7 +6,7 @@ Lets a seller forward an order blocked for insufficient credit to finance, and l
 
 ### Requirement: Forward a credit-blocked draft to finance
 
-The system SHALL let a `SELLER` who owns the customer of a draft, or a `MANAGER`, forward that draft to finance when its total exceeds the available credit. When the last submission of the unchanged draft was refused for insufficient credit, that refusal SHALL decide. Otherwise the system SHALL check the current ERP credit for the draft total, and only an `insufficient-credit` answer allows the forward; the system SHALL store that credit decision as the block of the order, so that finance sees the same amounts. The request MUST carry the reviewed draft revision and a justification with 1 to 500 characters after trimming. The system SHALL store the trimmed justification, move the order from `DRAFT` to `AWAITING_FINANCE`, and record the transition with the current date, time and user and the reason `finance-forwarded`. A block for a customer that is not active MUST NOT be forwardable (RN-02). Another seller's order SHALL answer like a missing order.
+The system SHALL let a `SELLER` who owns the customer of a draft, or a `MANAGER`, forward that draft to finance when its total exceeds the available credit. When the last submission of the unchanged draft was refused for insufficient credit, that refusal SHALL decide. Otherwise the system SHALL check the current ERP credit for the draft total, and only an `insufficient-credit` answer allows the forward; the system SHALL store that credit decision as the block of the order, so that finance sees the same amounts. The request MUST carry the reviewed draft revision and a justification with 1 to 500 characters after trimming. The system SHALL store the trimmed justification, move the order from `DRAFT` to `AWAITING_FINANCE`, and record the transition with the current date, time and user and the reason `finance-forwarded`. A block for a customer that is not active MUST NOT be forwardable (RN-02). The draft MUST pass the same item checks as a submission (at least one item, at most 50 items, every quantity within the submission range); otherwise the forward is not allowed. When the ERP prices of the draft changed and the new prices wait for the seller's confirmation, the request MUST carry that price confirmation; a forward with it SHALL count as the seller's confirmation of the new prices, so the approved order is submitted only with confirmed prices (RN-05). The forward SHALL be decided on the order as it is when it moves: a block that a concurrent submission replaced MUST NOT be forwarded. Another seller's order SHALL answer like a missing order.
 
 #### Scenario: Seller forwards an order blocked for insufficient credit
 
@@ -37,6 +37,21 @@ The system SHALL let a `SELLER` who owns the customer of a draft, or a `MANAGER`
 #### Scenario: Block for an inactive customer
 
 - **WHEN** the owner forwards a draft whose submission was refused with `customer-not-active`, or whose current ERP credit answers `customer-not-active`
+- **THEN** the system answers `409` with `order-not-forwardable` and changes nothing
+
+#### Scenario: New prices waiting for confirmation
+
+- **WHEN** the owner forwards a draft whose new ERP prices wait for confirmation, without the price confirmation or with a different one
+- **THEN** the system answers `409` with the problem type `order-price-changed` and changes nothing
+
+#### Scenario: Forward confirms the new prices
+
+- **WHEN** the owner forwards that draft with its price confirmation and finance approves it
+- **THEN** the order moves to `AWAITING_FINANCE`, the prices no longer wait for confirmation, and the ERP receives the order once with the confirmed prices
+
+#### Scenario: Draft that fails the item checks
+
+- **WHEN** the owner forwards a draft without items, or with a quantity outside the submission range
 - **THEN** the system answers `409` with `order-not-forwardable` and changes nothing
 
 #### Scenario: Draft changed after the block
@@ -104,6 +119,16 @@ The system SHALL let only `FINANCE` users approve an order in `AWAITING_FINANCE`
 - **THEN** the approval answers `200` with the status `DRAFT` and the outcome `order-credit-blocked` with `customer-not-active`
 - **AND** the ERP received no order
 
+#### Scenario: A return to draft voids the approval
+
+- **WHEN** the submission of an approved order returns it to `DRAFT` because an ERP price changed, and the seller then sends the repriced draft with the price confirmation while the credit is still insufficient
+- **THEN** the submission is refused with `order-credit-blocked` and `insufficient-credit`, the order stays in `DRAFT`, and the ERP receives no order
+
+#### Scenario: Finance cannot use the seller send route
+
+- **WHEN** a `FINANCE` user sends, or reads the send status of, an approved order through the seller send route
+- **THEN** the system answers `403` and the ERP receives nothing
+
 #### Scenario: Order not waiting for finance
 
 - **WHEN** finance approves an order in `DRAFT`, `REJECTED` or `SENT_TO_ERP`
@@ -152,3 +177,12 @@ The tracked order detail SHALL include the justification sent to finance and the
 
 - **WHEN** the seller reads the detail of an order that was never forwarded
 - **THEN** the justification and the rejection reason are null
+
+### Requirement: Published contract of the finance operations
+
+The published API contract SHALL describe the forward, the finance queue, the approval and the rejection with their request bodies, responses and problem types, generated from the same schemas that validate them.
+
+#### Scenario: Contract lists the finance operations
+
+- **WHEN** the API contract is generated
+- **THEN** it contains `POST /api/v1/orders/{id}/forward`, `GET /api/v1/orders/finance-queue`, `POST /api/v1/orders/{id}/approve` and `POST /api/v1/orders/{id}/reject`

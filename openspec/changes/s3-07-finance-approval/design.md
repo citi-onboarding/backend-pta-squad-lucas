@@ -21,6 +21,10 @@ See proposal.md for the motivation. Today a credit refusal during submission (S2
 - **D8 · Queue values.** Total, available credit and excess come from the stored credit decision, which is the amount the seller saw at the block. The total equals the current order total because the revision is unchanged since the block. The queue has no pagination: the challenge has few testers.
 - **D9 · Text rules.** Justification and rejection reason are trimmed, 1 to 500 characters. History reasons stay codes (`finance-forwarded`, `finance-approved`, `finance-rejected`); the free text lives in the order fields.
 
+- **D10 · The forward applies the submission checks (PR review, 11/12).** An approved order skips the `DRAFT`-only checks of the claim, so they run at the forward instead: the item checks, and the price confirmation when the draft waits for one. The forward body gains an optional `priceConfirmationId`; a matching one clears the pending price review under the lock, a missing or different one answers `409 order-price-changed`. Refusing without accepting the confirmation was rejected: the builder hides the price review while the synchronized credit is insufficient, so the seller could neither confirm nor forward.
+- **D11 · The stored block is decided under the lock.** The stored refusal is read again under the row lock; if a concurrent submission replaced it, the forward answers `409 order-not-forwardable`.
+- **D12 · The contract imports the finance OpenAPI module** with the send and tracking ones, so the generated `openapi.json` lists the four routes.
+
 ## Risks / Trade-offs
 
 - [The `CREDIT_BLOCKED` status is never written] → documented here and in the change document; the history still shows the refusal and the forward.
