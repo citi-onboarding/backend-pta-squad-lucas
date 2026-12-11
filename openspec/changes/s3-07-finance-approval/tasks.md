@@ -43,3 +43,12 @@
 - [x] 7.5 Red: OpenAPI test for the four finance paths
 - [x] 7.6 Green: forward body, checks and lock; OpenAPI import; regenerate `openapi.json`
 - [x] 7.7 Refactor if needed, then run the gates and update the change document (ADR-0022, gate numbers)
+
+## 8. Only finance resends an approved order (Lucas, 11/12)
+
+- [x] 8.1 Update the spec and design (D13 to D15)
+- [ ] 8.2 Red: unit tests for the approval resuming `SEND_ERROR`, interrupted `SENDING` and `APPROVED` without a new approval entry, `409` for an unapproved `SEND_ERROR`, and the seller or manager send refused with `order-finance-resend`
+- [ ] 8.3 Red: unit tests for the queue entries (`status`, `nextAction`, approved orders listed, unapproved or sent orders left out) and for `financeApproved` in the send result
+- [ ] 8.4 Red: integration tests for the finance retry after an unavailable ERP (one ERP order, no new approval entry), the seller send refused with no ERP request, the seller status read, and the queue listing the approved `SEND_ERROR` order
+- [ ] 8.5 Green: approval states, send claim refusal, queue repository and entry fields, `financeApproved`; regenerate `openapi.json`
+- [ ] 8.6 Refactor if needed, then run the gates and update the change document and ADR-0022

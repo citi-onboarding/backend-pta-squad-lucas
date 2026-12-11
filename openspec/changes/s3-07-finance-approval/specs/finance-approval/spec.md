@@ -73,13 +73,23 @@ The system SHALL let a `SELLER` who owns the customer of a draft, or a `MANAGER`
 
 ### Requirement: Finance queue
 
-The system SHALL give `FINANCE` users the list of every order in `AWAITING_FINANCE`, oldest forward first. Each entry MUST carry the order ID, the customer (ID, ERP code and name), the seller (ID and current name, or null when the order has no seller), the order total, the available credit and the excess recorded by the credit refusal that blocked it, the justification, and the date, time and current name of the user who forwarded it. Orders in any other status MUST NOT appear. Other roles SHALL receive `403`.
+The system SHALL give `FINANCE` users the list of every order in `AWAITING_FINANCE` and of every order that finance approved and that is not yet in the ERP (`APPROVED`, `SENDING` or `SEND_ERROR` without a return to `DRAFT` since the approval), oldest forward first. Each entry MUST carry the order ID, the status, the next action (`none` for an order waiting for a decision; for an approved order, `wait` while a submission is in progress, otherwise `retry-send` or `reconcile`), the customer (ID, ERP code and name), the seller (ID and current name, or null when the order has no seller), the order total, the available credit and the excess recorded by the credit refusal that blocked it (null once a submission outcome replaced it), the justification, and the date, time and current name of the user who forwarded it. Orders in any other status, and orders that a seller sent without a finance approval, MUST NOT appear. Other roles SHALL receive `403`.
 
 #### Scenario: Finance reads the queue
 
 - **WHEN** a `FINANCE` user reads the queue while two orders wait and a third is still a draft
 - **THEN** the system answers `200` with the two waiting orders, the one forwarded first at the top
-- **AND** each entry shows the total, the available credit, the excess equal to the total minus the available credit, and the justification
+- **AND** each entry shows the status `AWAITING_FINANCE`, the next action `none`, the total, the available credit, the excess equal to the total minus the available credit, and the justification
+
+#### Scenario: Approved order with a send error stays in the queue
+
+- **WHEN** a `FINANCE` user reads the queue after approving an order whose submission ended in `SEND_ERROR` without reaching the ERP
+- **THEN** the entry of that order shows the status `SEND_ERROR` and the next action `retry-send`
+
+#### Scenario: Orders that do not belong to finance
+
+- **WHEN** the queue is read while one order was sent to the ERP after approval and another ended in `SEND_ERROR` after a seller's send without approval
+- **THEN** neither order appears
 
 #### Scenario: Empty queue
 
@@ -93,7 +103,7 @@ The system SHALL give `FINANCE` users the list of every order in `AWAITING_FINAN
 
 ### Requirement: Finance approval submits the order to the ERP
 
-The system SHALL let only `FINANCE` users approve an order in `AWAITING_FINANCE`. The approval SHALL move the order to `APPROVED` and record the transition with the finance user and the reason `finance-approved`, then submit the order through the same submission flow as a seller's send, with the same single-dispatch guarantee (RN-07), the same validation of current products, and the same handling of every ERP outcome. For an approved order the insufficient credit MUST NOT block the submission (RN-03), while a customer that is not active MUST still refuse it (RN-02). The approval SHALL answer `200` with the submission result even when the submission did not reach `SENT_TO_ERP`, because the approval itself is recorded. While a later submission attempt of the same order follows the approval without the order returning to `DRAFT`, the approval SHALL keep allowing the excess. Any return to `DRAFT` MUST void the approval.
+The system SHALL let only `FINANCE` users approve an order in `AWAITING_FINANCE`. The approval SHALL move the order to `APPROVED` and record the transition with the finance user and the reason `finance-approved`, then submit the order through the same submission flow as a seller's send, with the same single-dispatch guarantee (RN-07), the same validation of current products, and the same handling of every ERP outcome. For an approved order the insufficient credit MUST NOT block the submission (RN-03), while a customer that is not active MUST still refuse it (RN-02). The approval SHALL answer `200` with the submission result even when the submission did not reach `SENT_TO_ERP`, because the approval itself is recorded. While the order is approved and not yet in the ERP, only `FINANCE` SHALL start a new submission attempt: a new approval of an approved order in `APPROVED`, `SENDING` or `SEND_ERROR` SHALL resume its submission with the same single-dispatch guarantee and without recording a new approval, and a send by a `SELLER` or `MANAGER` MUST be refused with `409 order-finance-resend` before any ERP request. Every submission result SHALL tell whether the order is approved by finance, so the seller knows who resends it. While a later submission attempt of the same order follows the approval without the order returning to `DRAFT`, the approval SHALL keep allowing the excess. Any return to `DRAFT` MUST void the approval.
 
 #### Scenario: Approval sends the order once
 
@@ -111,7 +121,7 @@ The system SHALL let only `FINANCE` users approve an order in `AWAITING_FINANCE`
 
 - **WHEN** the ERP cannot receive the approved order
 - **THEN** the approval answers `200` with the status `SEND_ERROR` and the outcome `order-send-unavailable`
-- **AND** a later send by the order's seller retries it without a credit block
+- **AND** a new approval of that order by finance retries it without a credit block and without a new approval entry in the history, and the ERP receives the order once
 
 #### Scenario: Customer no longer active
 
@@ -129,9 +139,15 @@ The system SHALL let only `FINANCE` users approve an order in `AWAITING_FINANCE`
 - **WHEN** a `FINANCE` user sends, or reads the send status of, an approved order through the seller send route
 - **THEN** the system answers `403` and the ERP receives nothing
 
+#### Scenario: Only finance resends an approved order
+
+- **WHEN** the order's seller or a `MANAGER` sends an approved order in `APPROVED`, `SENDING` or `SEND_ERROR` through the seller send route
+- **THEN** the system answers `409` with the problem type `order-finance-resend`, changes nothing, and the ERP receives nothing
+- **AND** the send status read by the seller still answers `200`, with the indication that finance resends the order
+
 #### Scenario: Order not waiting for finance
 
-- **WHEN** finance approves an order in `DRAFT`, `REJECTED` or `SENT_TO_ERP`
+- **WHEN** finance approves an order in `DRAFT`, `REJECTED` or `SENT_TO_ERP`, or an order in `SEND_ERROR` that a seller sent without a finance approval
 - **THEN** the system answers `409` with the problem type `order-not-awaiting-finance` and changes nothing
 
 #### Scenario: Another role approves
