@@ -28,14 +28,14 @@ The customer export MUST admit exactly the roles that may search customers, and 
 - **WHEN** a request without a session asks for the order export
 - **THEN** the system answers `401` with a Problem Details body and no file
 
-#### Scenario: Order export by finance and administrator
+#### Scenario: Order export by administrator
 
-- **WHEN** a `FINANCE` or an `ADMIN` user asks for the order export
+- **WHEN** an `ADMIN` user asks for the order export
 - **THEN** the system answers `403` with a Problem Details body and no file
 
-#### Scenario: Order export by seller and manager
+#### Scenario: Order export by seller, manager and finance
 
-- **WHEN** a `SELLER` or a `MANAGER` asks for the order export
+- **WHEN** a `SELLER`, a `MANAGER` or a `FINANCE` user asks for the order export
 - **THEN** the system answers `200` with an Excel file
 
 ### Requirement: Customer export holds the customer search result
@@ -64,7 +64,7 @@ The customer export MUST hold the customers the customer search returns for the 
 
 ### Requirement: Order export holds the "My orders" result
 
-The order export MUST hold the orders "My orders" lists for the same user and the same `customerId` and `status` filters, newest first, without pagination. The query MUST accept only `customerId` and `status`, validated as in "My orders"; any other parameter, `cursor` included, MUST answer `400`.
+The order export MUST hold the orders "My orders" lists for the same user and the same `customerId`, `sellerId` and `status` filters, newest first, without pagination. `sellerId` MUST only narrow the user's own scope, as in "My orders": a manager or a finance user gets that seller's orders, a seller never gets another seller's. The query MUST accept only `customerId`, `sellerId` and `status`, validated as in "My orders"; any other parameter, `cursor` included, MUST answer `400`.
 
 #### Scenario: Seller exports only their own orders
 
@@ -75,6 +75,21 @@ The order export MUST hold the orders "My orders" lists for the same user and th
 
 - **WHEN** a user exports orders with `customerId` set to one of their customers
 - **THEN** the file holds only their orders of that customer
+
+#### Scenario: Manager and finance export every seller's orders
+
+- **WHEN** a manager or a finance user exports orders without `sellerId`
+- **THEN** the file holds the orders of every seller, newest first
+
+#### Scenario: Seller filter for manager and finance
+
+- **WHEN** a manager or a finance user exports orders with `sellerId` set to one seller
+- **THEN** the file holds only that seller's orders
+
+#### Scenario: Seller filter never widens a seller's scope
+
+- **WHEN** a seller exports orders with `sellerId` set to another seller
+- **THEN** the file holds the header only
 
 #### Scenario: Status filter
 

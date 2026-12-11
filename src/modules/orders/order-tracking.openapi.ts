@@ -55,8 +55,8 @@ openApiRegistry.registerPath({
   responses: {
     200: spreadsheetFileResponse("The user's orders as an Excel attachment"),
     400: problem("Invalid request"),
-    401: problem("Seller or manager credentials are required"),
-    403: problem("Seller or manager role is required"),
+    401: problem("Seller, manager, or finance credentials are required"),
+    403: problem("Seller, manager, or finance role is required"),
     500: problem("Unexpected error"),
   },
 });

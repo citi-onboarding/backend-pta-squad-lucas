@@ -238,7 +238,7 @@ describe("order export OpenAPI contract", () => {
     expect(operation()).toBeDefined();
     expect(
       (operation()?.parameters ?? []).map((parameter) => parameter.name).sort(),
-    ).toEqual(["customerId", "status"]);
+    ).toEqual(["customerId", "sellerId", "status"]);
   });
 
   it("documents an Excel attachment with the row limit", () => {

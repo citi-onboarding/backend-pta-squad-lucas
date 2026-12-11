@@ -30,7 +30,7 @@ History: the first version shipped a `;`-separated CSV (commit `249b3bf`). On 20
 ## Resulting behavior
 
 - Customer export: `401` without a session, `403` for `ADMIN`, an Excel file for `SELLER` (own portfolio only), `MANAGER` and `FINANCE` (every customer, unlinked ones included). `q` narrows the file as the search does; any other parameter answers `400`.
-- Order export: `401` without a session, `403` for `FINANCE` and `ADMIN`, an Excel file for `SELLER` and `MANAGER` with the orders "My orders" lists for them, newest first. `customerId` and `status` filter; `cursor` or an unknown status answers `400`.
+- Order export: `401` without a session, `403` for `ADMIN`, an Excel file for `SELLER`, `MANAGER` and `FINANCE` with the orders "My orders" lists for them, newest first (since s3-08, every seller's orders for `MANAGER` and `FINANCE`). `customerId`, `sellerId` and `status` filter; `sellerId` only narrows the user's scope, so a seller never exports another seller's orders. `cursor` or an unknown status answers `400`.
 - At most 5,000 data rows, taken after the scope and filters. A cut file is named `clientes-AAAA-MM-DD-incompleto.xlsx` or `pedidos-AAAA-MM-DD-incompleto.xlsx`; the worksheet carries no warning row.
 - `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment; filename="clientes-AAAA-MM-DD.xlsx"` (or `pedidos-…`) with the day in America/Recife, `Cache-Control: no-store`.
 - One worksheet, "Clientes" or "Pedidos". The header is the first row, in bold. Each column is as wide as its longest shown value plus 2 characters, between 10 and 60.

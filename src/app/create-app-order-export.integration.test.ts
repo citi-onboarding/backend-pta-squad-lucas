@@ -178,13 +178,14 @@ describe("order export access", () => {
     expectProblem(await exportOrders(null), 401);
   });
 
-  it.each(["FINANCE", "ADMIN"] as const)("answers 403 to %s", async (role) => {
-    const user = await createUser(role);
+  it("answers 403 to ADMIN", async () => {
+    const user = await createUser("ADMIN");
 
     expectProblem(await exportOrders(user), 403);
   });
 
-  it.each(["SELLER", "MANAGER"] as const)(
+  // FINANCE reads "My orders" since s3-08, so it exports the same list.
+  it.each(["SELLER", "MANAGER", "FINANCE"] as const)(
     "answers an Excel file to %s",
     async (role) => {
       const user = await createUser(role);
@@ -248,6 +249,61 @@ describe("order export scope and filters", () => {
     const sheet = await exportedSheet(manager, { status: "SENT_TO_ERP" });
 
     expect(columnOf(sheet, NUMBER)).toEqual([2]);
+  });
+
+  it.each(["MANAGER", "FINANCE"] as const)(
+    "gives %s the orders of every seller",
+    async (role) => {
+      const user = await createUser(role);
+      const first = await createUser("SELLER");
+      const second = await createUser("SELLER");
+      await createOrder(first, (await createCustomer(first.id)).id, {
+        erpOrderNumber: 1,
+        createdAt: new Date("2026-12-01T12:00:00.000Z"),
+      });
+      await createOrder(second, (await createCustomer(second.id)).id, {
+        erpOrderNumber: 2,
+        createdAt: new Date("2026-12-02T12:00:00.000Z"),
+      });
+
+      const sheet = await exportedSheet(user);
+
+      expect(columnOf(sheet, NUMBER)).toEqual([2, 1]);
+    },
+  );
+
+  it.each(["MANAGER", "FINANCE"] as const)(
+    "filters %s by seller, like the list",
+    async (role) => {
+      const user = await createUser(role);
+      const first = await createUser("SELLER");
+      const second = await createUser("SELLER");
+      await createOrder(first, (await createCustomer(first.id)).id, {
+        erpOrderNumber: 1,
+      });
+      await createOrder(second, (await createCustomer(second.id)).id, {
+        erpOrderNumber: 2,
+      });
+
+      const sheet = await exportedSheet(user, { sellerId: second.id });
+
+      expect(columnOf(sheet, NUMBER)).toEqual([2]);
+    },
+  );
+
+  it("never lets a seller use sellerId to export another seller's orders", async () => {
+    const seller = await createUser("SELLER");
+    const otherSeller = await createUser("SELLER");
+    await createOrder(seller, (await createCustomer(seller.id)).id, {
+      erpOrderNumber: 1,
+    });
+    await createOrder(otherSeller, (await createCustomer(otherSeller.id)).id, {
+      erpOrderNumber: 2,
+    });
+
+    const sheet = await exportedSheet(seller, { sellerId: otherSeller.id });
+
+    expect(rowsOf(sheet)).toEqual([HEADER]);
   });
 
   it("rejects a cursor, since the file has no pages", async () => {

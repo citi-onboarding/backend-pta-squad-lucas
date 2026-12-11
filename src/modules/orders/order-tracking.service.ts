@@ -127,12 +127,13 @@ export class OrderTrackingService {
   // the screen.
   async exportList(
     actor: OrderActor,
-    { customerId, status }: OrderExportQuery,
+    { customerId, sellerId, status }: OrderExportQuery,
   ): Promise<OrderExport> {
     const generatedAt = this.now();
     const { rows, truncated } = cutAtExportLimit(
       await this.repository.list(actor, {
         customerId,
+        sellerId,
         status,
         take: EXPORT_READ_LIMIT,
       }),

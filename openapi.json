@@ -6685,7 +6685,7 @@
             }
           },
           "401": {
-            "description": "Seller or manager credentials are required",
+            "description": "Seller, manager, or finance credentials are required",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6695,7 +6695,7 @@
             }
           },
           "403": {
-            "description": "Seller or manager role is required",
+            "description": "Seller, manager, or finance role is required",
             "content": {
               "application/problem+json": {
                 "schema": {
