@@ -26,6 +26,9 @@ import { createDashboardRouter } from "../modules/dashboard/dashboard.router.js"
 import { createDashboardService } from "../modules/dashboard/dashboard.service.js";
 import { createErpSyncRouter } from "../modules/erp-sync/erp-sync.router.js";
 import type { ErpSyncService } from "../modules/erp-sync/erp-sync.service.js";
+import { createHistoricalLoadRepository } from "../modules/historical-load/historical-load.repository.js";
+import { createHistoricalLoadRouter } from "../modules/historical-load/historical-load.router.js";
+import { createHistoricalLoadService } from "../modules/historical-load/historical-load.service.js";
 import { createCreditCheck } from "../modules/orders/credit-check.js";
 import { PrismaOrderFinanceRepository } from "../modules/orders/order-finance.repository.js";
 import { OrderFinanceService } from "../modules/orders/order-finance.service.js";
@@ -232,6 +235,16 @@ export function createApp(options: CreateAppOptions): Express {
     "/api/v1/sync",
     createErpSyncRouter({
       service: options.erpSyncService,
+      adminGuard: requireRole("ADMIN"),
+    }),
+  );
+
+  app.use(
+    "/api/v1/historical-load",
+    createHistoricalLoadRouter({
+      service: createHistoricalLoadService(
+        createHistoricalLoadRepository(database),
+      ),
       adminGuard: requireRole("ADMIN"),
     }),
   );
