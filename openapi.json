@@ -1164,6 +1164,26 @@
             ],
             "additionalProperties": false
           },
+          "seller": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
           "totalCents": {
             "type": "integer"
           },
@@ -1179,6 +1199,7 @@
           "status",
           "createdAt",
           "customer",
+          "seller",
           "totalCents",
           "erpOrderNumber"
         ],
@@ -1225,6 +1246,26 @@
             "required": [
               "id",
               "erpId",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "seller": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
               "name"
             ],
             "additionalProperties": false
@@ -1389,6 +1430,7 @@
           "status",
           "createdAt",
           "customer",
+          "seller",
           "totalCents",
           "erpOrderNumber",
           "updatedAt",
@@ -6264,7 +6306,7 @@
         "tags": [
           "Orders"
         ],
-        "summary": "List the orders the user created, newest first",
+        "summary": "List orders visible to the authenticated user by role (RN-08), newest first",
         "description": "Pages hold up to 20 orders. Send nextCursor as cursor, with the same filters, to read the next page.",
         "security": [
           {
@@ -6282,6 +6324,15 @@
             },
             "required": false,
             "name": "customerId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "sellerId",
             "in": "query"
           },
           {
@@ -6313,7 +6364,7 @@
         ],
         "responses": {
           "200": {
-            "description": "A page of the user's orders",
+            "description": "A page of orders within the actor's role scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -6366,6 +6417,26 @@
                             ],
                             "additionalProperties": false
                           },
+                          "seller": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
                           "totalCents": {
                             "type": "integer"
                           },
@@ -6381,6 +6452,7 @@
                           "status",
                           "createdAt",
                           "customer",
+                          "seller",
                           "totalCents",
                           "erpOrderNumber"
                         ],
@@ -6415,7 +6487,7 @@
             }
           },
           "401": {
-            "description": "Seller or manager credentials are required",
+            "description": "Seller, manager, or finance credentials are required",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6425,7 +6497,7 @@
             }
           },
           "403": {
-            "description": "Seller or manager role is required",
+            "description": "Seller, manager, or finance role is required",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6452,7 +6524,7 @@
         "tags": [
           "Orders"
         ],
-        "summary": "Read one of the user's orders with its items and status history",
+        "summary": "Read one order visible to the authenticated user with its items and status history",
         "security": [
           {
             "bearerAuth": []
@@ -6518,6 +6590,26 @@
                       "required": [
                         "id",
                         "erpId",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "seller": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
                         "name"
                       ],
                       "additionalProperties": false
@@ -6682,6 +6774,7 @@
                     "status",
                     "createdAt",
                     "customer",
+                    "seller",
                     "totalCents",
                     "erpOrderNumber",
                     "updatedAt",
@@ -6706,7 +6799,7 @@
             }
           },
           "401": {
-            "description": "Seller or manager credentials are required",
+            "description": "Seller, manager, or finance credentials are required",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6716,7 +6809,7 @@
             }
           },
           "403": {
-            "description": "Seller or manager role is required",
+            "description": "Seller, manager, or finance role is required",
             "content": {
               "application/problem+json": {
                 "schema": {
