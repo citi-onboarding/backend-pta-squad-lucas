@@ -61,6 +61,8 @@ const summarySelect = {
 const detailSelect = {
   ...summarySelect,
   updatedAt: true,
+  justification: true,
+  rejectionReason: true,
   items: orderItemsQuery,
   statusHistory: {
     orderBy: [{ occurredAt: "asc" }, { sequence: "asc" }],

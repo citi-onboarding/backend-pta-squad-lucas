@@ -83,6 +83,8 @@ export interface SendChange {
     dispatchedAt?: Date | null;
     priceReview?: PriceReview | null;
     sendOutcome?: StoredOutcome | null;
+    justification?: string;
+    rejectionReason?: string;
   };
   prices?: { id: string; unitPriceCents: number; subtotalCents: number }[];
   history?: HistoryEntry;
@@ -103,7 +105,7 @@ type Claim =
   | { kind: "refused" }
   | { kind: "preflight" | "reconcile"; attempt: number };
 
-function conflict(
+export function conflict(
   code: string,
   detail: string,
   extensions: Record<string, unknown> = {},
@@ -117,11 +119,31 @@ function conflict(
   );
 }
 
-function canAccess(state: SendState, actor: OrderActor): boolean {
-  return actor.role === "MANAGER" || state.customer.sellerId === actor.id;
+// Approved while the last approval is newer than the last return to a draft.
+// Any return to DRAFT voids it.
+export function isFinanceApproved(state: SendState): boolean {
+  for (let index = state.statusHistory.length - 1; index >= 0; index -= 1) {
+    const next = state.statusHistory[index]?.nextStatus;
+    if (next === "APPROVED") {
+      return true;
+    }
+    if (next === "DRAFT") {
+      return false;
+    }
+  }
+  return false;
 }
 
-function isLeaseActive(state: SendState): boolean {
+// Finance reaches an order only to submit what it approved.
+function canAccess(state: SendState, actor: OrderActor): boolean {
+  return (
+    actor.role === "MANAGER" ||
+    state.customer.sellerId === actor.id ||
+    (actor.role === "FINANCE" && isFinanceApproved(state))
+  );
+}
+
+function isLeaseActive(state: { sendClaimedAt: Date | null }): boolean {
   return (
     state.sendClaimedAt !== null &&
     Date.now() - state.sendClaimedAt.getTime() < LEASE_MS
@@ -143,7 +165,11 @@ function outcomeOf(state: SendState): SendResult["outcome"] {
   return priceChange ? { code: outcome.code, priceChange } : null;
 }
 
-function nextActionOf(state: SendState): SendResult["nextAction"] {
+export function nextActionOf(state: {
+  status: OrderStatus;
+  sendClaimedAt: Date | null;
+  dispatchedAt: Date | null;
+}): SendResult["nextAction"] {
   if (state.status !== "SENDING" && state.status !== "SEND_ERROR") {
     return "none";
   }
@@ -177,6 +203,7 @@ function toResult(state: SendState): SendResult {
     erpTotalCents: state.erpTotalCents,
     erpPriceDiffers: state.erpPriceDiffers,
     nextAction: nextActionOf(state),
+    financeApproved: isFinanceApproved(state),
     priceChange: priceChangeOf(state),
     outcome: outcomeOf(state),
     history: state.statusHistory.map(
@@ -189,8 +216,17 @@ function toResult(state: SendState): SendResult {
   };
 }
 
+// Problems that report a persisted outcome, as opposed to a refused claim.
+const outcomeProblems = new WeakSet<HttpProblem>();
+
 // The problem that reports a persisted outcome of the current request.
 function outcomeProblem(state: SendState): HttpProblem {
+  const problem = describeOutcome(state);
+  outcomeProblems.add(problem);
+  return problem;
+}
+
+function describeOutcome(state: SendState): HttpProblem {
   const outcome = outcomeOf(state);
   switch (outcome?.code) {
     case "order-price-changed":
@@ -224,7 +260,7 @@ function outcomeProblem(state: SendState): HttpProblem {
   }
 }
 
-function transition(
+export function transition(
   state: SendState,
   nextStatus: OrderStatus,
   actor: OrderActor,
@@ -239,7 +275,7 @@ function transition(
   };
 }
 
-function localViolations(items: SendItem[]): Violation[] {
+export function localViolations(items: SendItem[]): Violation[] {
   if (items.length === 0) {
     return [{ code: "empty", productId: null }];
   }
@@ -270,6 +306,17 @@ function decideClaim(
   }
   if (
     state.status !== "DRAFT" &&
+    actor.role !== "FINANCE" &&
+    isFinanceApproved(state)
+  ) {
+    throw conflict(
+      "order-finance-resend",
+      "Finance approved this order, so only finance resends it.",
+    );
+  }
+  if (
+    state.status !== "DRAFT" &&
+    state.status !== "APPROVED" &&
     state.status !== "SENDING" &&
     state.status !== "SEND_ERROR"
   ) {
@@ -570,6 +617,10 @@ async function verify(
   if (credit.kind === "allowed" || credit.kind === "unavailable") {
     return { kind: credit.kind };
   }
+  // Finance accepted the excess (RN-03); an inactive customer still refuses.
+  if (credit.kind === "insufficient-credit" && isFinanceApproved(state)) {
+    return { kind: "allowed" };
+  }
   return {
     kind: "refused",
     outcome: { code: "order-credit-blocked", creditDecision: credit },
@@ -615,6 +666,25 @@ export class OrderSendService {
         return this.reconcile(actor, session, state, claim.attempt);
       case "preflight":
         return this.dispatch(actor, session, state, claim.attempt);
+    }
+  }
+
+  // Submits an order that finance approved. The approval is already recorded,
+  // so a send outcome that is not SENT_TO_ERP is answered as the current state
+  // instead of a problem. Any other refusal is surfaced.
+  async sendApproved(actor: OrderActor, orderId: string): Promise<SendResult> {
+    try {
+      return await this.send(actor, orderId, {});
+    } catch (error) {
+      if (!(error instanceof HttpProblem) || !outcomeProblems.has(error)) {
+        throw error;
+      }
+      // A refusal may have voided the approval, so access is not checked again.
+      const state = await this.repository.read(orderId);
+      if (!state) {
+        throw notFound();
+      }
+      return toResult(state);
     }
   }
 

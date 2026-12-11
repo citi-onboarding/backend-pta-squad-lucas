@@ -106,6 +106,8 @@ export const sendResultSchema = z.strictObject({
   erpTotalCents: z.int().nullable(),
   erpPriceDiffers: z.boolean(),
   nextAction: z.enum(["none", "wait", "retry-send", "reconcile"]),
+  // True while finance approved the order; then only finance resends it.
+  financeApproved: z.boolean(),
   priceChange: priceChangeSchema.nullable(),
   outcome: outcomeSchema.nullable(),
   history: z.array(
@@ -139,6 +141,7 @@ export const sendConflictSchema = z.object({
   type: z.enum([
     `${PROBLEM_PREFIX}order-draft-changed`,
     `${PROBLEM_PREFIX}order-not-editable`,
+    `${PROBLEM_PREFIX}order-finance-resend`,
     `${PROBLEM_PREFIX}order-price-changed`,
     `${PROBLEM_PREFIX}order-credit-blocked`,
     `${PROBLEM_PREFIX}order-items-invalid`,
