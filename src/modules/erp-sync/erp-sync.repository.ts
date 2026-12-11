@@ -8,6 +8,7 @@ import type {
   RunCompletion,
   RunRecord,
   SyncKind,
+  SyncRead,
   SyncRunResult,
   SyncSnapshot,
 } from "./erp-sync.service.js";
@@ -115,12 +116,29 @@ export class PrismaErpSyncRepository implements ErpSyncRepository {
   }
 
   // One transaction: if any write fails, nothing from the run is stored.
-  async applyChanges(changes: SyncSnapshot): Promise<void> {
+  async applyChanges(changes: SyncSnapshot, read: SyncRead): Promise<void> {
     await this.database.$transaction(
       async (transaction) => {
         // Validated ERP data is already in memory; only now is the lock taken.
+        // A refresh takes the same lock, so the check below cannot go stale.
         await lockCustomerPortfolio(transaction);
-        for (const customer of changes.customers) {
+        const refreshedLater = new Set(
+          (
+            await transaction.customer.findMany({
+              where: { erpRefreshedAt: { gt: read.startedAt } },
+              select: { erpId: true },
+            })
+          ).map((customer) => customer.erpId),
+        );
+        const current = {
+          customers: changes.customers.filter(
+            (customer) => !refreshedLater.has(customer.erpId),
+          ),
+          receivables: changes.receivables.filter(
+            (receivable) => !refreshedLater.has(receivable.customerErpId),
+          ),
+        };
+        for (const customer of current.customers) {
           await transaction.customer.upsert({
             where: { erpId: customer.erpId },
             create: customer,
@@ -135,14 +153,14 @@ export class PrismaErpSyncRepository implements ErpSyncRepository {
           });
         }
         const codes = [
-          ...new Set(changes.receivables.map((r) => r.customerErpId)),
+          ...new Set(current.receivables.map((r) => r.customerErpId)),
         ];
         const customers = await transaction.customer.findMany({
           where: { erpId: { in: codes } },
           select: { id: true, erpId: true },
         });
         const idByCode = new Map(customers.map((c) => [c.erpId, c.id]));
-        for (const receivable of changes.receivables) {
+        for (const receivable of current.receivables) {
           const { customerErpId, ...fields } = receivable;
           const customerId = idByCode.get(customerErpId);
           if (customerId === undefined) {
@@ -156,6 +174,13 @@ export class PrismaErpSyncRepository implements ErpSyncRepository {
             update: { ...fields, customerId },
           });
         }
+        // Only this column, so updated_at of an unchanged row stays as it was.
+        // Never moves the read time back.
+        await transaction.$executeRaw`
+          UPDATE "customers" SET "erp_refreshed_at" = ${read.startedAt}
+          WHERE "erp_id" = ANY(${read.customerErpIds}::text[])
+            AND ("erp_refreshed_at" IS NULL
+              OR "erp_refreshed_at" < ${read.startedAt})`;
         await reconcileCustomerPortfolio(transaction);
       },
       { timeout: WRITE_TRANSACTION_TIMEOUT_MS },

@@ -4,7 +4,7 @@ date: 2026-12-09
 status: in-progress
 owners: [Benja]
 tags: [customers, orders, export, xlsx, dependency, security, s3-12]
-related_adrs: [ADR-0020]
+related_adrs: [ADR-0021]
 openspec_change: openspec/changes/s3-12-csv-export/
 ---
 
@@ -23,7 +23,7 @@ History: the first version shipped a `;`-separated CSV (commit `249b3bf`). On 20
 - `src/shared/spreadsheet/spreadsheet.ts` (second version): `buildSpreadsheet(sheetName, columns, rows)` returns the `.xlsx` bytes; `textCell`, `reaisCell`, `dateCell` and `wholeNumberCell` build typed cells; `exportFileName`, `EXPORT_MAX_ROWS`, `EXPORT_READ_LIMIT`, `cutAtExportLimit`, `formatReais` and `XLSX_CONTENT_TYPE`. It is the only file that imports `exceljs`, and the only place for styling. `src/shared/http/spreadsheet-response.ts` sends the file; `src/shared/http/spreadsheet-openapi.ts` describes it as a binary answer. No module import.
 - `customers.export.ts` and `order-export.ts` declare their columns and hold the Portuguese status labels copied from the web screens.
 - `OrderTrackingService` receives the app clock, for the date of the file name.
-- New runtime dependency `exceljs` pinned at `4.4.0`, with `overrides` for `unzipper` 0.12.4 and `uuid` 11.1.1 in `pnpm-workspace.yaml` (design D9 and D10, ADR-0020).
+- New runtime dependency `exceljs` pinned at `4.4.0`, with `overrides` for `unzipper` 0.12.4 and `uuid` 11.1.1 in `pnpm-workspace.yaml` (design D9 and D10, ADR-0021).
 - Removed with the CSV version: `src/shared/csv/` (byte order mark, quoting, `;` separator), `src/shared/http/csv-response.ts`, `src/shared/http/csv-openapi.ts`, their tests and `tests/support/csv-download.ts`. The tests read files through `tests/support/xlsx-download.ts`.
 - `openapi.json` regenerated.
 
@@ -73,7 +73,7 @@ First version (CSV, commit `249b3bf`): Red unit 40 of 40 CSV tests failing on as
 - Specification: `openspec/changes/s3-12-csv-export/specs/list-export/spec.md`
 - Design: `openspec/changes/s3-12-csv-export/design.md`
 - Tasks: `openspec/changes/s3-12-csv-export/tasks.md`
-- ADR: [ADR-0020](../adr/0020-excel-exports-with-exceljs.md) — list exports are Excel files written with `exceljs` behind one shared function. It records a significant runtime dependency and its security overrides (design D11). The CSV version needed no ADR.
+- ADR: [ADR-0021](../adr/0021-excel-exports-with-exceljs.md) — list exports are Excel files written with `exceljs` behind one shared function. It records a significant runtime dependency and its security overrides (design D11). The CSV version needed no ADR.
 
 ## Usage
 

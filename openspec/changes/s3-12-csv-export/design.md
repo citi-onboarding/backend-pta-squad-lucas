@@ -85,11 +85,11 @@ Two options were weighed: pin the patched releases with `overrides` in `pnpm-wor
 
 ### D11. ADR
 
-`docs/adr/README.md` asks for an ADR when a change introduces a significant dependency. `exceljs` is a runtime dependency with a large transitive tree, needs security overrides, and is no longer actively released: a choice that future contributors need to understand and that is costly to reverse once more lists use it. It is recorded in ADR-0020. The CSV version needed no ADR; the rest of this change stays local and follows the existing layering.
+`docs/adr/README.md` asks for an ADR when a change introduces a significant dependency. `exceljs` is a runtime dependency with a large transitive tree, needs security overrides, and is no longer actively released: a choice that future contributors need to understand and that is costly to reverse once more lists use it. It is recorded in ADR-0021. The CSV version needed no ADR; the rest of this change stays local and follows the existing layering.
 
 ## Risks / Trade-offs
 
-- [`exceljs` without a stable release since 2023] → Wrapped by one shared function; `pnpm audit` in CI-equivalent runs; ADR-0020 names the exit route.
+- [`exceljs` without a stable release since 2023] → Wrapped by one shared function; `pnpm audit` in CI-equivalent runs; ADR-0021 names the exit route.
 - [The overrides move `unzipper` and `uuid` one major release past what `exceljs` asks for] → The tests write and read real workbooks; the conditional-formatting path was checked by hand.
 - [The labels are copied from the web and can drift] → Each label table is typed by the status enum, so a new status fails the typecheck; the spec lists the texts and the tests assert them.
 - [A seller with more than 5,000 customers or orders gets a cut file] → The `-incompleto` suffix tells them; the screen's filters narrow the export.

@@ -12,12 +12,14 @@ import {
   customerSearchQuerySchema,
   customerSearchResultSchema,
 } from "./customers.schemas.js";
+import type { CustomerRefreshService } from "./customer-refresh.service.js";
 import { customersSpreadsheet } from "./customers.export.js";
 import type { CustomersService } from "./customers.service.js";
 import "./customers.openapi.js";
 
 export interface CustomersRouterOptions {
   service: CustomersService;
+  refreshService: Pick<CustomerRefreshService, "refresh">;
   accessGuard: RequestHandler;
 }
 
@@ -38,7 +40,7 @@ function serialize<T>(schema: ZodType<T>, value: unknown): T {
 export function createCustomersRouter(
   options: CustomersRouterOptions,
 ): ExpressRouter {
-  const { service, accessGuard } = options;
+  const { service, refreshService, accessGuard } = options;
   const router = Router();
 
   router.use(accessGuard);
@@ -70,6 +72,13 @@ export function createCustomersRouter(
   router.get("/:id", async (request, response) => {
     const { id } = customerParamsSchema.parse(request.params);
     const card = await service.readCard(getRequestIdentity(response), id);
+    response.json(serialize(customerCardSchema, card));
+  });
+
+  // No body: only the server calls the ERP (RN-14).
+  router.post("/:id/refresh", async (request, response) => {
+    const { id } = customerParamsSchema.parse(request.params);
+    const card = await refreshService.refresh(getRequestIdentity(response), id);
     response.json(serialize(customerCardSchema, card));
   });
 

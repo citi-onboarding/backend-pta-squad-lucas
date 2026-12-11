@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 
 import { LOGO_PNG_BASE64 } from "./logo.js";
 
-// The Excel files of the list exports (change s3-12-csv-export, ADR-0020).
+// The Excel files of the list exports (change s3-12-csv-export, ADR-0021).
 // Modules describe columns and rows; this file alone knows the library, the
 // cell types and the styling, so a later visual finish changes one place.
 // No module import: every export shares this.

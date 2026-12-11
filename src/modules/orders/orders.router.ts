@@ -44,6 +44,9 @@ export interface ProductsRouterOptions {
 export interface OrdersRouterOptions extends ProductsRouterOptions {
   sendService: OrderSendService;
   trackingService: OrderTrackingService;
+  // Read-only guard for tracked orders (SELLER, MANAGER, FINANCE); defaults to
+  // accessGuard when omitted.
+  trackingGuard?: RequestHandler;
   // Runs after the role guard on each send request; absent means no limit.
   sendLimiter?: RequestHandler;
 }
@@ -75,14 +78,20 @@ function serialize<T>(schema: ZodType<T>, value: unknown): T {
 export function createOrdersRouter(
   options: OrdersRouterOptions,
 ): ExpressRouter {
-  const { service, sendService, trackingService, accessGuard, sendLimiter } =
-    options;
+  const {
+    service,
+    sendService,
+    trackingService,
+    accessGuard,
+    trackingGuard,
+    sendLimiter,
+  } = options;
   const router = Router();
+  const readGuard = trackingGuard ?? accessGuard;
 
-  router.use(accessGuard);
-
-  // Before the "/:id" routes, which would read "mine" as an order ID.
-  router.get("/mine", async (request, response) => {
+  // Before the "/:id" routes, which would read "mine" as an order ID, and
+  // guarded separately so FINANCE can read orders without creating/editing.
+  router.get("/mine", readGuard, async (request, response) => {
     const query = orderTrackingQuerySchema.parse(request.query);
     const page = await trackingService.list(
       getRequestIdentity(response),
@@ -92,7 +101,7 @@ export function createOrdersRouter(
   });
 
   // Before "/mine/:id", which would read "export" as an order ID.
-  router.get("/mine/export", async (request, response) => {
+  router.get("/mine/export", readGuard, async (request, response) => {
     const query = orderExportQuerySchema.parse(request.query);
     const result = await trackingService.exportList(
       getRequestIdentity(response),
@@ -112,11 +121,13 @@ export function createOrdersRouter(
     );
   });
 
-  router.get("/mine/:id", async (request, response) => {
+  router.get("/mine/:id", readGuard, async (request, response) => {
     const { id } = draftParamsSchema.parse(request.params);
     const order = await trackingService.read(getRequestIdentity(response), id);
     response.json(serialize(trackedOrderSchema, order));
   });
+
+  router.use(accessGuard);
 
   const limited = sendLimiter ? [sendLimiter] : [];
   router.post("/:id/send", ...limited, async (request, response) => {

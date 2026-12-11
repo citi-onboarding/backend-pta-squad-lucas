@@ -63,7 +63,7 @@ describe("order tracking list OpenAPI contract", () => {
     }
   });
 
-  it("documents the optional customer, status and cursor parameters", () => {
+  it("documents the optional customer, seller, status and cursor parameters", () => {
     const parameters = operation()?.parameters ?? [];
 
     expect(
@@ -74,10 +74,14 @@ describe("order tracking list OpenAPI contract", () => {
       ]),
     ).toEqual([
       ["customerId", "query", false],
+      ["sellerId", "query", false],
       ["status", "query", false],
       ["cursor", "query", false],
     ]);
-    expect(parameters[1]?.schema?.enum).toEqual([
+    const statusParam = parameters.find(
+      (parameter) => parameter.name === "status",
+    );
+    expect(statusParam?.schema?.enum).toEqual([
       "DRAFT",
       "SENDING",
       "SEND_ERROR",
@@ -104,6 +108,7 @@ describe("order tracking list OpenAPI contract", () => {
       "customer",
       "erpOrderNumber",
       "id",
+      "seller",
       "status",
       "totalCents",
     ]);
@@ -175,6 +180,7 @@ describe("order tracking detail OpenAPI contract", () => {
       "id",
       "items",
       "reviewedTotalCents",
+      "seller",
       "status",
       "totalCents",
       "updatedAt",

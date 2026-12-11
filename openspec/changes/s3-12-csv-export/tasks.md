@@ -33,7 +33,7 @@ Sections 1 to 5 record the CSV version. The author of the idea asked for `.xlsx`
 
 - [x] 6.1 Read the dependency rules (`CONTRIBUTING.md`, `pnpm-workspace.yaml`, `docs/adr/README.md`) and compare candidate libraries; the author chose `exceljs` 4.4.0
 - [x] 6.2 Install `exceljs@4.4.0 --save-exact`, run `pnpm audit`, apply the `overrides` of design D10 and audit again (39 findings before, 41 after the install, 39 after the overrides; no ignored build script)
-- [x] 6.3 Update `proposal.md`, `design.md`, `specs/list-export/spec.md` and this task list, write ADR-0020, and run `pnpm exec openspec validate s3-12-csv-export --strict --no-interactive`
+- [x] 6.3 Update `proposal.md`, `design.md`, `specs/list-export/spec.md` and this task list, write ADR-0021, and run `pnpm exec openspec validate s3-12-csv-export --strict --no-interactive`
 - [x] 6.4 Red: the developer rewrites the tests for `.xlsx` before production code, reading the file back with `exceljs`: `src/shared/spreadsheet/spreadsheet.test.ts`, `src/shared/http/spreadsheet-response.test.ts`, both export integration files and the export OpenAPI tests; run them and record that they fail on their assertions
 - [x] 6.5 Green: add the spreadsheet helper, the response and OpenAPI helpers, the module columns and the routes; regenerate `openapi.json`; run the same tests and record that they pass
 - [x] 6.6 Refactor: remove `src/shared/csv/`, the CSV response and OpenAPI helpers and their tests; rerun the tests, typecheck and lint

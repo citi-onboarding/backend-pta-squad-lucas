@@ -1,5 +1,5 @@
 ---
-title: ADR-0020
+title: ADR-0021
 status: proposed
 date: 2026-12-09
 owners: [Benja]
@@ -8,7 +8,7 @@ supersedes: null
 superseded_by: null
 ---
 
-# 0020: List exports are Excel files written with `exceljs` behind one shared function
+# 0021: List exports are Excel files written with `exceljs` behind one shared function
 
 ## Context
 

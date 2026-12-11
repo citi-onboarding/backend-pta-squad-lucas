@@ -33,6 +33,7 @@ export type TrackedOrderDetailRow = TrackedOrderRow & {
 
 export interface OrderListCriteria {
   customerId?: string | undefined;
+  sellerId?: string | undefined;
   status?: OrderStatus | undefined;
   after?: CursorPosition | undefined;
   take: number;
@@ -101,11 +102,12 @@ export class OrderTrackingService {
 
   async list(
     actor: OrderActor,
-    { customerId, status, cursor }: OrderTrackingQuery,
+    { customerId, sellerId, status, cursor }: OrderTrackingQuery,
   ): Promise<TrackedOrderList> {
     // One row beyond the page tells whether more orders follow.
     const rows = await this.repository.list(actor, {
       customerId,
+      sellerId,
       status,
       after: cursor,
       take: ORDER_PAGE_SIZE + 1,

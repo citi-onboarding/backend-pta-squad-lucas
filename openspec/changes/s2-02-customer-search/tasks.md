@@ -90,3 +90,19 @@ Correction requested by the client in a meeting; it replaces the exact code and 
   - Characterization test, not Red evidence (it passed at once, as the code already existed): `does not compare the text %j with CNPJs` (`55,7` and `55_7` find nothing for a CNPJ `55794120000100`) in `src/app/create-app-customers.integration.test.ts`; the CNPJs of the 20-limit test were also made 14 digits long
 - [x] 8.3 Code: `startsWith` for the code and the CNPJ in `customers.repository.ts`; `cnpjPrefixOf` in `customers.service.ts`; `SEARCH_RULES.minCnpjDigits` removed from `customers.schemas.ts`; `openapi.json` regenerated
 - [x] 8.4 Run `pnpm test:integration` and `pnpm verify`, and record the results in `docs/changes/s2-02-search-by-prefix.md`
+
+## 9. Search from 1 character
+
+Correction requested by the client after the prefix search: the minimum drops from 2 to 1 character, for the name, the code and the CNPJ digits (A4, A5, D2). Only an empty trimmed text lists the scope. The earlier tasks stay as they were recorded.
+
+- [x] 9.1 SDD: update `specs/customer-search/spec.md` (CNPJ text from 1 digit; a 1-character text is searched; scenarios for a letter, a digit, spaces, and `%`, `_` and `\` alone; "Fewer than 2 digits" and "A one-character query returns nothing" replaced), `design.md` (D2, A4, A5) and `proposal.md`
+- [x] 9.2 Red: the developer adjusts and writes the tests, in `src/app/create-app-customers.integration.test.ts`, `src/modules/customers/customers.service.test.ts` and `src/modules/customers/customers.openapi.test.ts`; run only those files and record the command and the failing output
+  - Red, 2026-12-09: `pnpm exec vitest run src/modules/customers/customers.service.test.ts src/modules/customers/customers.openapi.test.ts` gave `14 failed | 30 passed` (a text of 1 character never reached the repository, `5` and `5.` gave no CNPJ prefix, and the `q` description said `(at least 2)`); `pnpm exec vitest run --config vitest.integration.config.ts src/app/create-app-customers.integration.test.ts` gave `7 failed | 101 passed` (a letter, a digit, `%`, `_` and `\` alone returned `[]` instead of the customers, all on assertions). The tests for a single space and for text without digits passed at once (characterization, not Red evidence)
+- [x] 9.3 STOP: explain the Green phase in Portuguese and wait for confirmation
+- [x] 9.4 Green: `SEARCH_RULES.minQueryLength` becomes 1; run `pnpm openapi:generate` and the same test files, and record that they pass
+  - Green, 2026-12-09: only `minQueryLength: 1` changed in `customers.schemas.ts`, plus `openapi.json` regenerated; the service logic needed no change. The unit and OpenAPI files gave `44 passed`, and the integration file `108 passed`. The first integration run had 1 failure, a test data error (the backslash row lost its backslashes in the string literals), fixed in the test, not in the code
+- [x] 9.5 STOP: explain the Refactor phase in Portuguese and wait for confirmation
+- [x] 9.6 Refactor: remove what the new minimum makes useless without changing behavior; rerun the same files
+  - Refactor, 2026-12-09: removed the branch `text.length < minQueryLength` of `customers.service.ts` (unreachable: an empty text returns before it and any other text has at least 1 character) and rewrote the `200` description of `GET /api/v1/customers`; `openapi.json` regenerated; the unit and OpenAPI files gave `44 passed` and the integration file `108 passed`
+- [x] 9.7 Consolidation: update `docs/changes/s2-02-search-by-prefix.md`, run `pnpm verify` and `pnpm test:integration`, and record the results
+  - Consolidation, 2026-12-09: `pnpm verify` exit 0 (1192 unit tests, 3 architecture tests, 31 OpenSpec items); `pnpm test:integration` exit 0 (35 files, 678 tests)

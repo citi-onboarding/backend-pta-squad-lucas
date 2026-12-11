@@ -17,7 +17,7 @@ The change ID `s3-12-csv-export` is kept so the history stays in one place.
 - One worksheet per file, named "Clientes" or "Pedidos", with a bold header row and column widths fitted to the content up to a maximum. Amounts are numbers in reais formatted `#,##0.00`, dates are dates formatted `dd/mm/yyyy` on the calendar day in America/Recife, and codes, CNPJ and names are text. Status labels are in Portuguese as the screens show them.
 - Every text cell is written as text, never as a formula, and a text that starts with `=`, `+`, `-` or `@` gets a leading `'`.
 - The file is named `clientes-AAAA-MM-DD.xlsx` or `pedidos-AAAA-MM-DD.xlsx` with the current day in America/Recife (ADR-0007).
-- A new runtime dependency, `exceljs` 4.4.0, writes the file (ADR-0020).
+- A new runtime dependency, `exceljs` 4.4.0, writes the file (ADR-0021).
 - Both routes are registered in OpenAPI as binary `.xlsx` answers, and `openapi.json` is regenerated.
 
 ### In scope
@@ -51,8 +51,8 @@ None. The customer search and "My orders" keep their behavior; the export follow
 
 - **Business:** users take their own lists into a spreadsheet that opens formatted, without retyping them. A seller still only reaches their own portfolio and their own orders (RN-08).
 - **API:** two `GET` routes answering `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`; `openapi.json` changes additively. `/export` is registered before `/:id` and `/mine/export` before `/mine/:id`, so neither is read as an ID. Against the CSV version, the content type and the file extension change; the web link must expect `.xlsx`.
-- **Dependencies:** `exceljs` 4.4.0 (MIT) at runtime, with security overrides for two of its transitive packages (`unzipper` 0.12.4, `uuid` 11.1.1). See design D9 and ADR-0020.
+- **Dependencies:** `exceljs` 4.4.0 (MIT) at runtime, with security overrides for two of its transitive packages (`unzipper` 0.12.4, `uuid` 11.1.1). See design D9 and ADR-0021.
 - **Database / migrations:** none. Reads the same tables as the customer search and "My orders".
 - **Security:** session required (`401`), the role allow-list of each screen (`403`), the scope taken from the session only (unknown query parameters answer `400`), text cells never written as formulas and guarded with a leading `'`, Problem Details errors without internal detail, `Cache-Control: no-store` on a file that holds customer data.
 - **Observability:** the existing request log only (method, URL, status, request ID). No new log line; the file content is never logged.
-- **Documentation:** this OpenSpec change, `docs/changes/s3-12-csv-export.md` and ADR-0020.
+- **Documentation:** this OpenSpec change, `docs/changes/s3-12-csv-export.md` and ADR-0021.
