@@ -279,6 +279,7 @@ describe("churn risk with PostgreSQL", () => {
     await database.receivable.create({
       data: receivableData({
         erpId: 78202,
+        erpOrderNumber: 9091,
         customerId: customer.id,
         issuedAt: new Date("2026-10-01"),
         amountCents: 40_000,
@@ -297,6 +298,48 @@ describe("churn risk with PostgreSQL", () => {
         calculatedAt: calculatedAt.toISOString(),
         contact: null,
       },
+    ]);
+  });
+
+  it("uses the first ERP title issue date for a purchase without a portal order", async () => {
+    const { database } = testDatabase;
+    const seller = await createUser("SELLER");
+    const customer = await createRisk(
+      "ERP-PURCHASE-1",
+      seller.id,
+      "Retail",
+      "HIGH",
+      0.71,
+    );
+    await database.historicalOrderItem.create({
+      data: historicalItemData({
+        customerCode: customer.erpId,
+        orderNumber: 9093,
+        date: new Date("2026-09-14"),
+      }),
+    });
+    await database.receivable.createMany({
+      data: [
+        receivableData({
+          customerId: customer.id,
+          erpOrderNumber: 9094,
+          issuedAt: new Date("2026-10-12"),
+          installment: "1/2",
+        }),
+        receivableData({
+          customerId: customer.id,
+          erpOrderNumber: 9094,
+          issuedAt: new Date("2026-10-15"),
+          installment: "2/2",
+        }),
+      ],
+    });
+
+    const response = await readList(seller);
+
+    expect(response.status).toBe(200);
+    expect(response.body.items).toMatchObject([
+      { customerCode: customer.erpId, lastPurchaseDate: "2026-10-12" },
     ]);
   });
 
