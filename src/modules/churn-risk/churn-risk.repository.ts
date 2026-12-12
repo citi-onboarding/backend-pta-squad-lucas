@@ -61,10 +61,22 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
       JOIN customers c ON c.erp_id = r.customer_code
       LEFT JOIN users seller ON seller.id = c.seller_id
       CROSS JOIN LATERAL (
+        WITH erp_purchases AS (
+          SELECT e.erp_order_number, MIN(e.issued_at) AS order_day
+          FROM receivables e
+          WHERE e.customer_id = c.id
+            AND NOT EXISTS (
+              SELECT 1 FROM orders o WHERE o.erp_order_number = e.erp_order_number
+                AND o.status IN ('SENT_TO_ERP', 'APPROVED')
+            )
+          GROUP BY e.erp_order_number
+        )
         SELECT MAX(order_day) AS day FROM (
           SELECT o.created_at AS order_day
           FROM orders o
           WHERE o.customer_id = c.id AND o.status IN ('SENT_TO_ERP', 'APPROVED')
+          UNION ALL
+          SELECT order_day FROM erp_purchases
           UNION ALL
           SELECT MIN(h.date)
           FROM historical_order_items h
@@ -72,6 +84,9 @@ export class PrismaChurnRiskRepository implements ChurnRiskRepository {
             AND NOT EXISTS (
               SELECT 1 FROM orders o WHERE o.erp_order_number = h.order_number
                 AND o.status IN ('SENT_TO_ERP', 'APPROVED')
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM erp_purchases e WHERE e.erp_order_number = h.order_number
             )
           GROUP BY h.order_number
         ) AS orders_for_customer
